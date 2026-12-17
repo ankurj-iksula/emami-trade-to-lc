@@ -18,6 +18,10 @@ def fill_bank(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
+    # Each step commits on its own: PostgreSQL refuses to alter the bank column in the same
+    # transaction as the data step that fills it.
+    atomic = False
+
 
     dependencies = [
         ('financing', '0003_allocation_approval_auto'),

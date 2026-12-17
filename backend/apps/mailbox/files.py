@@ -19,7 +19,7 @@ from apps.core.errors import AccessDenied, NotFound
 from apps.core.providers import file_store
 from apps.core.roles import Area, can_view
 from apps.mailbox.links import reading_trades
-from apps.mailbox.models import Attachment, InboundEmail
+from apps.mailbox.models import Attachment, DocumentKind, InboundEmail
 from apps.trades.api import trades_for
 
 # File types the document viewer may show inline.
@@ -80,6 +80,36 @@ def require_trade_view(user, trade_id) -> None:
         raise missing()
 
 
+def reading_kind(field: str, owner_id: int | None) -> str:
+    """Purpose:  The document kind of the newest reading of an email or a file.
+    Inputs:   field - "email_id" or "attachment_id"; owner_id - its id, or None.
+    Output:   the kind, or "" when it has no reading.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S6-A06-1
+    """
+    # No owner, no kind.
+    if owner_id is None:
+        # Empty.
+        return ""
+    # Kind of the newest reading.
+    return reading_trades(field, [owner_id]).get(owner_id, ("", None))[0]
+
+
+def require_kind_view(user, kind: str) -> None:
+    """Purpose:  Refuse a bank quote to a user without the financing view right.
+    Inputs:   user - who asks; kind - the document kind of the file.
+    Output:   none.
+    Errors:   NotFound (same answer as a missing file) for a quote and a user without that right.
+    Security: OWASP A01 - quotes hold funding codes and costs (default Q-S6-A06-1).
+    Scope:    default Q-S6-A06-1
+    """
+    # Quotes need the financing view.
+    if kind == DocumentKind.BANK_QUOTE and not can_view(user, Area.FINANCING):
+        # Same answer as a missing file.
+        raise missing()
+
+
 def attachment_trade(item: Attachment) -> int | None:
     """Purpose:  The trade a stored file belongs to.
     Inputs:   item - the Attachment.
@@ -108,8 +138,10 @@ def attachment_resolver(pk: int, user) -> tuple[str, str, bytes]:
     if item is None:
         # Not found.
         raise missing()
-    # Access to the file's trade.
+    # Access to the file's trade, and to quotes.
     require_trade_view(user, attachment_trade(item))
+    # A bank quote file only for financing viewers.
+    require_kind_view(user, reading_kind("email_id", item.email_id) or reading_kind("attachment_id", item.pk))
     # File parts.
     return item.filename, item.content_type, file_store().read(item.blob_path)
 
@@ -128,8 +160,10 @@ def email_resolver(pk: int, user) -> tuple[str, str, bytes]:
     if email is None:
         # Not found.
         raise missing()
-    # Access.
+    # Access to the email's trade, and to quotes.
     require_trade_view(user, email.trade_id)
+    # A bank quote only for financing viewers.
+    require_kind_view(user, reading_kind("email_id", pk))
     # Body as a text file.
     return f"email-{pk}.txt", "text/plain; charset=utf-8", email.body_text.encode("utf-8")
 

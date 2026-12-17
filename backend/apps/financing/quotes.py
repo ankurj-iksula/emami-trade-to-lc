@@ -16,6 +16,7 @@ from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
 from apps.financing.records import LIVE, LOCKED, refresh_status
 from apps.financing.terms import from_reading
 from apps.mailbox.models import InboundEmail
+from apps.mailbox.outbound import domain_of
 
 # Reference an RFQ subject may carry: RFQ-<trade id>-<bank id>.
 REFERENCE = re.compile(r"\bRFQ-(\d{1,9})-(\d{1,9})\b", re.IGNORECASE)
@@ -92,7 +93,23 @@ def match_line(extraction: Extraction) -> BankAllocation | None:
     # The email it came in.
     email = extraction.email
     # Thread first, then the reference.
-    return (by_thread(email) or by_reference(email.subject)) if email is not None else None
+    line = (by_thread(email) or by_reference(email.subject)) if email is not None else None
+    # Only a reply from the bank's own domain counts; anything else waits for Treasury.
+    return line if line is not None and from_bank(email.sender, line.bank.rfq_email) else None
+
+
+def from_bank(sender: str, bank_address: str) -> bool:
+    """Purpose:  Say whether a reply comes from the same domain as the bank's RFQ address.
+    Inputs:   sender - who sent the reply; bank_address - the RFQ address in the Bank Master.
+    Output:   True when both domains are known and equal.
+    Errors:   none.
+    Security: OWASP A04/A07 - an outsider who guesses an RFQ reference cannot change a bank's quote.
+    Scope:    BRD S4-A04
+    """
+    # Domain of the bank.
+    domain = domain_of(bank_address)
+    # Known and equal.
+    return bool(domain) and domain_of(sender) == domain
 
 
 def on_bank_quote(extraction: Extraction) -> FinancingRequest | None:
@@ -118,10 +135,24 @@ def on_bank_quote(extraction: Extraction) -> FinancingRequest | None:
     return line.request
 
 
+def keeps_hand_values(line: BankAllocation) -> bool:
+    """Purpose:  Say whether a line's quote was typed or corrected by Treasury.
+    Inputs:   line - the RFQ line.
+    Output:   True when its quote has no reading (typed) or holds edits.
+    Errors:   none.
+    Security: OWASP A04 - a later email never silently overwrites a person's values.
+    Scope:    BRD S4-A04
+    """
+    # The current quote, if any.
+    quote = BankQuote.objects.filter(allocation=line).first()
+    # Typed by hand, or edited.
+    return quote is not None and (quote.extraction_id is None or bool(quote.edits))
+
+
 def store_quote(line: BankAllocation, extraction: Extraction) -> BankQuote | None:
     """Purpose:  Store a reply's terms on a line, unless the allocation is submitted or approved.
     Inputs:   line - the matched line; extraction - the reading of the reply.
-    Output:   the quote, or None when the allocation is locked.
+    Output:   the quote, or None when the allocation is locked or Treasury's values are kept.
     Errors:   none.
     Security: OWASP A04 - a locked allocation never changes on its own.
     Scope:    BRD S4-A04; defaults Q-S4-A04-2 (values are proposals), Q-S4-F08-1 (expired kept, flagged)
@@ -133,6 +164,14 @@ def store_quote(line: BankAllocation, extraction: Extraction) -> BankQuote | Non
         # Recorded, not applied.
         record_action(
             None, "QUOTE_NOT_APPLIED", request, f"Quote from {line.bank.name} arrived after submission."
+        )
+        # Nothing stored.
+        return None
+    # A quote Treasury typed or corrected is never replaced by an email.
+    if keeps_hand_values(line):
+        # Recorded, not applied.
+        record_action(
+            None, "QUOTE_NOT_APPLIED", request, f"Quote from {line.bank.name} kept as Treasury entered it."
         )
         # Nothing stored.
         return None

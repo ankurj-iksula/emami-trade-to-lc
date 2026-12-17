@@ -8,6 +8,7 @@ Scope: BRD S6-A02, S6-F01 to S6-F08, S6-F16, S6-F17; defaults Q-S6-F05-1, Q-S6-F
 from collections import defaultdict
 
 from django.db.models import Min, Q, Sum
+from django.utils import timezone
 
 from apps.core.models import AuditEntry
 from apps.mailbox.models import DocumentKind, InboundEmail
@@ -83,7 +84,7 @@ def approval_dates(trade_ids: list[int]) -> dict[str, dict[str, str]]:
     # Latest per stamp.
     for ref, note, at in rows.order_by("created_at").values_list("trade_ref", "note", "created_at"):
         # Overwrite with later ones.
-        dates[ref][stamp_of[note]] = at.isoformat(timespec="minutes")
+        dates[ref][stamp_of[note]] = timezone.localtime(at).isoformat(timespec="minutes")
     # Plain dict.
     return dict(dates)
 
@@ -103,7 +104,7 @@ def tc_received(trade_ids: list[int]) -> dict[int, str]:
         .annotate(first=Min("received_at"))
     )
     # Lookup.
-    return {row["trade_id"]: row["first"].isoformat(timespec="minutes") for row in rows}
+    return {row["trade_id"]: timezone.localtime(row["first"]).isoformat(timespec="minutes") for row in rows}
 
 
 def vessels_of(trade_ids: list[int]) -> dict[int, tuple]:
@@ -134,7 +135,7 @@ def etd_of(nomination):
     # ETD, else the first load date when the model keeps one.
     moment = nomination.etd or getattr(nomination, "load_date", None)
     # Date part.
-    return moment.date() if hasattr(moment, "date") else moment
+    return timezone.localdate(moment) if hasattr(moment, "date") else moment
 
 
 def discharged_of(trade_ids: list[int]) -> dict[int, float]:

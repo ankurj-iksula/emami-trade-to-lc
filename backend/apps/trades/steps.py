@@ -26,6 +26,8 @@ STEP_AREA = {
     4: Area.FINANCING,
     5: Area.LC,
 }
+# Step whose document each revision kind replaces (apps/trades/revision.py).
+REVISION_STEP = {"tc": 1, "contract": 2}
 # Plain step names for messages.
 STEP_NAMES = {
     1: "Trade confirmation",
@@ -126,6 +128,24 @@ def must_be_open(trade: Trade, step: int) -> None:
         refuse(f"{STEP_NAMES[step]} is not open.", code="STEP_NOT_OPEN")
 
 
+def no_waiting_revision(trade: Trade, step: int) -> None:
+    """Purpose:  Refuse to approve a step while a revised TC or contract for it, or an earlier step, waits.
+    Inputs:   trade - the trade; step - the step to approve.
+    Output:   none.
+    Errors:   InvalidTransition (409) with a plain sentence.
+    Security: OWASP A04 - the server enforces what the screen shows; nothing is approved over a revision.
+    Scope:    defaults Q1, Q5
+    """
+    # The waiting revision, if any.
+    note = trade.step_notes.get("revision") or {}
+    # Its step: a TC belongs to Step 1, a contract to Step 2.
+    owner = REVISION_STEP.get(note.get("kind"))
+    # It blocks its own step and every later one.
+    if owner is not None and owner <= step:
+        # Plain sentence.
+        refuse("Accept or reject the revised document first.", code="REVISION_PENDING")
+
+
 def approve(trade: Trade, body: dict, user) -> str:
     """Purpose:  Approve the open step after its readiness check, and open the next step.
     Inputs:   trade - the trade; body - {step, note}; user - who approves.
@@ -136,8 +156,10 @@ def approve(trade: Trade, body: dict, user) -> str:
     """
     # Step from the body, checked.
     step = step_of(body)
-    # Only the open step can be approved.
+    # Only the open step can be approved, and not while its document has a revision waiting.
     must_be_open(trade, step)
+    # A waiting revision of this step or an earlier one decides first.
+    no_waiting_revision(trade, step)
     # Reasons from the step module.
     reasons = RULES[step].ready(trade)
     # Anything open blocks approval.

@@ -155,17 +155,18 @@ def user_save(request: Request, pk: str) -> Response:
     Inputs:   request - PUT with a User body; pk - user id, or a screen id for a new user.
     Output:   the saved User dict.
     Errors:   AccessDenied, ValidationFailed, NotFound, InvalidTransition (own account switched off).
-    Security: OWASP A01 admin only; A09 audited; an admin cannot switch off their own account.
+    Security: OWASP A01 admin only; an admin cannot switch off their own account or change their own
+              roles (separation of duties); A09 audited.
     Scope:    API_CONTRACT PUT /users
     """
     # Admin only.
     require_admin(request.user)
     # Checked values and the user to change.
     values, user = clean_user(request.data), target_user(pk, request.user)
-    # Nobody locks themselves out.
-    if user == request.user and not request.data.get("active"):
-        # Plain message.
-        raise InvalidTransition(code="USER_SELF", message="You cannot switch off your own account.")
+    # Own account: no lock-out and no new roles.
+    if user == request.user:
+        # Refused when it would change either.
+        check_own_account(user, values, bool(request.data.get("active")))
     # One address per user.
     if User.objects.filter(email__iexact=values["email"]).exclude(pk=getattr(user, "pk", None)).exists():
         # Plain message.
@@ -178,6 +179,26 @@ def user_save(request: Request, pk: str) -> Response:
         record_action(request.user, "USER_SAVED", user, f"Saved user {user.email}: {user_view(user)['role']}")
     # Screen shape.
     return Response(user_view(user))
+
+
+def check_own_account(user: User, values: dict, active: bool) -> None:
+    """Purpose:  Refuse changes an admin may not make to their own account.
+    Inputs:   user - the admin's own user; values - from clean_user; active - the new flag.
+    Output:   none.
+    Errors:   InvalidTransition when the account would be switched off or its roles would change.
+    Security: OWASP A01 - nobody grants themselves a role; another admin or a superuser must do it.
+    Scope:    admin users screen
+    """
+    # Never switched off.
+    if not active:
+        # Plain message.
+        raise InvalidTransition(code="USER_SELF", message="You cannot switch off your own account.")
+    # Roles held now.
+    held = set(user.groups.filter(name__in=list(Role)).values_list("name", flat=True))
+    # Roles stay as they are, unless a superuser acts.
+    if set(values["roles"]) != held and not user.is_superuser:
+        # Plain message.
+        raise InvalidTransition(code="USER_SELF_ROLES", message="Another admin must change your own roles.")
 
 
 def store_user(user: User, values: dict, active: bool) -> User:

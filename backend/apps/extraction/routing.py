@@ -6,6 +6,8 @@ Scope: SOW steps 1-4
 
 from collections.abc import Callable
 
+from django.db import transaction
+
 # Kind to handler(extraction) function; filled at start-up.
 HANDLERS: dict[str, Callable] = {}
 
@@ -40,10 +42,12 @@ def route(extraction) -> bool:
     if handler is None:
         # Not taken.
         return False
-    # Owner creates or updates its business record.
-    record = handler(extraction)
-    # The email belongs to the record's trade from now on.
-    link_email(extraction, getattr(record, "trade", None))
+    # Record and email link together, or neither (no half-made trade on a failure).
+    with transaction.atomic():
+        # Owner creates or updates its business record.
+        record = handler(extraction)
+        # The email belongs to the record's trade from now on.
+        link_email(extraction, getattr(record, "trade", None))
     # Taken.
     return True
 

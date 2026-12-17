@@ -47,6 +47,8 @@ def recipients_of(app, email: dict) -> tuple[str, ...]:
         raise ValidationFailed(
             code="MAIL_TO_INVALID", message=f"Send the pack to the bank's address: {bank_address}."
         )
+    # Only the bank and the company.
+    outbound.bank_and_company_only(listed, bank_address)
     # Addresses.
     return listed
 

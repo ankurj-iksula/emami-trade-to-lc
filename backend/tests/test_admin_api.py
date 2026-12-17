@@ -256,3 +256,13 @@ def test_short_names_are_stored_or_made_from_the_name(db):
     assert supplier_view(supplier)["short"] == "Test"
     # A stored one wins.
     assert bank_view(Bank.objects.create(name="Test Bank", short_name="TB"))["short"] == "TB"
+
+
+def test_audit_role_sees_admin_area(make_user):
+    """The Audit role's /me gives admin "view", so the audit log opens; a Trade user gets "none"."""
+    # Audit user.
+    audit = client_for(make_user(Role.AUDIT)).get("/api/me").json()["access"]["admin"]
+    # Trade user.
+    trade = client_for(make_user(Role.TRADE)).get("/api/me").json()["access"]["admin"]
+    # Checked.
+    assert (audit, trade) == ("view", "none")

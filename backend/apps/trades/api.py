@@ -58,7 +58,11 @@ def trade_list(request: Request) -> Response:
     Scope:    SOW step 6 automation line 2
     """
     # Visible trades, newest first, capped.
-    trades = trades_for(request.user).order_by("-created_at")[:500]
+    trades = (
+        trades_for(request.user)
+        .select_related("confirmation__extraction", "supplier")
+        .order_by("-created_at")[:500]
+    )
     # Screen shape.
     return Response([trade_card(trade, request.user) for trade in trades])
 

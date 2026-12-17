@@ -6,6 +6,8 @@ contract status and the pending revision. File ids carry a prefix naming what th
 Scope: BRD S1-D01, S1-W05, S2-D01, S2-W05; defaults Q1, Q5
 """
 
+from django.utils import timezone
+
 from apps.extraction.models import Extraction
 from apps.mailbox.models import Attachment, InboundEmail
 from apps.trades import revision
@@ -89,7 +91,7 @@ def doc_view(email: InboundEmail, attachment: Attachment | None) -> dict:
         "scanned": bool(reading and reading.reader == "document_intelligence"),
         "extraction": extraction_state(reading),
         "receivedAt": email.received_at.isoformat(),
-        "mailId": str(email.pk),
+        "mailId": f"in-{email.pk}",
     }
 
 
@@ -126,7 +128,7 @@ def intake_card(trade: Trade) -> dict:
     return {
         "brokerEmail": first.sender if first else "",
         "receivedAt": first.received_at.isoformat() if first else None,
-        "received": (first.received_at if first else trade.created_at).date().isoformat(),
+        "received": timezone.localdate(first.received_at if first else trade.created_at).isoformat(),
         "contractStatus": CONTRACT_STATUS.get(contract.status, "received") if contract else "awaited",
         "waiting": trade.step_notes.get("waiting"),
     } | confirmed_of(trade)

@@ -35,11 +35,13 @@ def hold(trade: Trade, kind: str, reading: Extraction) -> None:
     """
     # Email it came in, if any.
     email = reading.email
+    # Fresh, locked copy of the notes, so a user's command in progress cannot overwrite the note.
+    trade.step_notes = Trade.objects.select_for_update().values_list("step_notes", flat=True).get(pk=trade.pk)
     # Stored on the trade.
     trade.step_notes[NOTE_KEY] = {
         "kind": kind,
         "reading": reading.pk,
-        "mailId": str(email.pk) if email else None,
+        "mailId": f"in-{email.pk}" if email else None,
         "receivedAt": email.received_at.isoformat() if email else reading.created_at.isoformat(),
     }
     # Save the notes.
@@ -159,8 +161,10 @@ def accept(trade: Trade, note: dict, step: int, user) -> None:
     reading = Extraction.objects.get(pk=note["reading"])
     # Replace it.
     replace_reading(trade, note["kind"], reading)
-    # Back to the step; later steps undo their effects.
-    steps.undo_from(trade, step, user)
+    # Back to the step when the trade has reached it; a trade before it only gets the new reading.
+    if step <= steps.current_step(trade):
+        # Later steps undo their effects.
+        steps.undo_from(trade, step, user)
     # The step's own refresh, for example the contract comparison runs again.
     for hook in REFRESH.get(note["kind"], []):
         # One hook.

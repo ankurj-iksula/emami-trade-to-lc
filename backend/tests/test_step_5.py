@@ -333,3 +333,19 @@ def test_policy_copy_of_another_trade_is_refused(world):
     body = {"type": "setDeclaration", "bank": str(world["banks"][0].pk), "key": "policyFileId"}
     # Same answer as a missing file.
     assert act(world["users"][0], world["trade"], body | {"value": f"att-{other.pk}"}).status_code == 404
+
+
+def test_pack_export_is_one_drafts_fields(world):
+    """POST /exports/pack gives one draft's MT 700 fields; an unknown bank is 404."""
+    # Drafts.
+    act(world["users"][0], world["trade"], {"type": "createLc"})
+    # Export filters of the first bank.
+    body = {"filters": {"trade": str(world["trade"].pk), "bank": str(world["banks"][0].pk)}}
+    # Export.
+    answer = client_for(world["users"][0]).post("/api/exports/pack", body, format="json")
+    # Stored file.
+    assert answer.status_code in (200, 201) and "/api/files/rep-" in answer.json()["url"]
+    # Unknown bank.
+    body["filters"]["bank"] = "999999"
+    # Not found.
+    assert client_for(world["users"][0]).post("/api/exports/pack", body, format="json").status_code == 404

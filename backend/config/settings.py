@@ -4,6 +4,8 @@ Must never hold a secret value; secrets come from the environment (Azure Key Vau
 Scope: infra
 """
 
+from django.core.exceptions import ImproperlyConfigured
+
 from config.env import (
     BACKEND_DIR,
     database_settings,
@@ -16,10 +18,16 @@ from config.env import (
 # Read backend/.env first so the readers below see local values.
 load_env_file()
 
+# Key used only on a developer machine when none is set.
+DEV_ONLY_KEY = "local-development-only-key"
 # Signing key; production gets it from Key Vault through the environment.
-SECRET_KEY = env_text("DJANGO_SECRET_KEY", "local-development-only-key")
+SECRET_KEY = env_text("DJANGO_SECRET_KEY") or DEV_ONLY_KEY
 # Debug pages only on a developer machine.
 DEBUG = env_flag("DJANGO_DEBUG", False)
+# Outside a developer machine the app never starts with the public development key.
+if not DEBUG and SECRET_KEY == DEV_ONLY_KEY:
+    # Fail safe at start-up (OWASP A02 security misconfiguration).
+    raise ImproperlyConfigured("Set DJANGO_SECRET_KEY: the app does not start without it when DEBUG is off.")
 # Host names this app answers to.
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
@@ -145,6 +153,8 @@ GRAPH = {
     "client_secret": env_text("GRAPH_CLIENT_SECRET"),
     "mailbox": env_text("GRAPH_MAILBOX"),
 }
+# Company email domain: outbound bank emails may copy only this domain and the bank's own.
+COMPANY_MAIL_DOMAIN = env_text("COMPANY_MAIL_DOMAIN") or "emamiagrotech.com"
 # Local mail folder used when Graph is not configured: drop .eml files in maildrop/inbox.
 MAIL_DROP_DIR = BACKEND_DIR / "maildrop"
 # Azure OpenAI deployments for classification and extraction.

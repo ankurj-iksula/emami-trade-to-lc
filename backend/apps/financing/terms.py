@@ -113,7 +113,9 @@ TEXT_COLUMNS = frozenset(TEXT_LIMITS)
 def from_reading(values: dict[str, str]) -> dict:
     """Purpose:  Turn a bank reply's read values into quote columns.
     Inputs:   values - reader key to value text (edited values win).
-    Output:   model field to value; an unreadable value is empty, never guessed.
+    Output:   model field to value; an unreadable value is empty, never guessed. An unreadable validity
+              keeps its text on the reading, and allocation.validity_unread blocks submission until it is
+              typed by hand.
     Errors:   none.
     Security: none.
     Scope:    BRD S4-W04, S4-A04; default Q-S4-A04-2 (reference rate and validity read when stated)

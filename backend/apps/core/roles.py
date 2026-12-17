@@ -102,10 +102,14 @@ def roles_of(user) -> frozenset[Role]:
     if not has_live_session(user):
         # Deny by default.
         return frozenset()
-    # Group names that match a role name become roles; any other group is ignored.
-    names = set(user.groups.values_list("name", flat=True))
-    # Keep only known roles.
-    return frozenset(role for role in Role if role.value in names)
+    # Read once per user object (one request), not once per row of a list.
+    if getattr(user, "_role_cache", None) is None:
+        # Group names that match a role name become roles; any other group is ignored.
+        names = set(user.groups.values_list("name", flat=True))
+        # Keep only known roles.
+        user._role_cache = frozenset(role for role in Role if role.value in names)
+    # Roles.
+    return user._role_cache
 
 
 def can_change(user, area: Area) -> bool:

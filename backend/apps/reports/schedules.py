@@ -23,7 +23,7 @@ TIME = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 RUNS_SHOWN = 10
 # Period key of a moment, by frequency: two moments in one period share a key.
 PERIOD = {
-    "day": lambda moment: moment.date(),
+    "day": timezone.localdate,
     "week": lambda moment: moment.isocalendar()[:2],
     "month": lambda moment: (moment.year, moment.month),
 }

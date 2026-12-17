@@ -12,6 +12,7 @@ from decimal import Decimal
 from django.utils import timezone
 
 from apps.core.errors import NotFound, ValidationFailed
+from apps.extraction import review
 from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
 from apps.financing.records import allocated_total, open_request
 from apps.masters.models import Bank
@@ -220,6 +221,22 @@ def is_expired(quote: BankQuote | None) -> bool:
     return bool(quote and quote.valid_until and quote.valid_until < timezone.localdate())
 
 
+def validity_unread(quote: BankQuote | None) -> bool:
+    """Purpose:  Say whether the bank's reply states a validity that could not be read as a date.
+    Inputs:   quote - the quote or None.
+    Output:   True when the quote has no validity date but the reply it was read from has validity text.
+    Errors:   none.
+    Security: OWASP A04 - an unreadable validity is never taken as "no expiry".
+    Scope:    BRD S4-W04, S4-F08; default Q-S4-F08-1
+    """
+    # A dated quote, a quote typed by hand or no quote: nothing unread.
+    if quote is None or quote.valid_until or quote.extraction_id is None:
+        # Nothing to flag.
+        return False
+    # Validity text as read from the reply (edited value wins); the stored date stays empty when unreadable.
+    return bool(review.values_of(quote.extraction).get("valid_until", "").strip())
+
+
 def banks_where(lines, test) -> list[str]:
     """Purpose:  The names of the banks whose line's quote passes a test.
     Inputs:   lines - allocation lines with bank and quote joined; test - function(quote or None).
@@ -237,7 +254,8 @@ def quote_reasons(request: FinancingRequest) -> list[str]:
     Inputs:   request - the request.
     Output:   reasons; empty when every line with a quantity has a valid quote with a funding code.
     Errors:   none.
-    Security: OWASP A04 - an expired quote or a line without a funding code is never approved.
+    Security: OWASP A04 - an expired quote, an unreadable validity or a line without a funding code is
+              never approved.
     Scope:    BRD S4-W06; defaults Q-S4-F03-1 (funding code needed), Q-S4-F08-1 (no expired quote)
     """
     # Lines with a quantity, with bank and quote.
@@ -251,9 +269,12 @@ def quote_reasons(request: FinancingRequest) -> list[str]:
     # Plain reasons.
     reasons = [f"No funding code yet from: {', '.join(no_code)}."] if no_code else []
     # Expired quotes need a new quote or an extension first.
-    return reasons + (
-        [f"Quote validity has passed for: {', '.join(late)}. Get a new quote first."] if late else []
-    )
+    reasons += [f"Quote validity has passed for: {', '.join(late)}. Get a new quote first."] if late else []
+    # A validity the bank wrote that could not be read is not taken as valid.
+    return reasons + [
+        f"The validity date of {name}'s quote could not be read. Enter it by hand."
+        for name in banks_where(lines, validity_unread)
+    ]
 
 
 def split_open(trade: Trade, request: FinancingRequest | None) -> list[str]:

@@ -61,7 +61,11 @@ def recipients(email: dict, bank: Bank) -> tuple[str, ...]:
     # Copies, checked when given.
     cc = str(email.get("cc") or "")
     # Both lists; the mail engine has no separate copy line.
-    return to + (outbound.addresses(cc) if cc.strip() else ())
+    listed = to + (outbound.addresses(cc) if cc.strip() else ())
+    # Only the bank and the company.
+    outbound.bank_and_company_only(listed, bank.rfq_email)
+    # Checked list.
+    return listed
 
 
 def text_of(email: dict, key: str, limit: int) -> str:

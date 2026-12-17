@@ -309,6 +309,18 @@ def approve_high(trade: Trade, _body: dict, _user) -> str:
     return f"Approved {count} high confidence lines"
 
 
+def is_usable(contract: SalesContract | None) -> bool:
+    """Purpose:  Say whether a trade's contract can be approved at all.
+    Inputs:   contract - the trade's contract, or None.
+    Output:   False when there is none or it was rejected.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S2-A05
+    """
+    # Present and not rejected.
+    return contract is not None and contract.status != ReviewStatus.REJECTED
+
+
 def ready(trade: Trade) -> list[str]:
     """Purpose:  Reasons Step 2 cannot be approved yet.
     Inputs:   trade - the trade.
@@ -319,10 +331,10 @@ def ready(trade: Trade) -> list[str]:
     """
     # The contract.
     contract = contract_of(trade)
-    # None yet.
-    if contract is None:
+    # None yet, or rejected.
+    if not is_usable(contract):
         # Plain reason.
-        return ["No sales contract has arrived for this trade."]
+        return ["There is no sales contract to approve: none has arrived or it was rejected."]
     # Differences with no decision yet (accepted or rejected both count, default Q4).
     open_lines = contract.reconciliation.filter(outcome__in=DECIDE).exclude(decision__in=DECISIONS)
     # Lines of a contract with no TC that are not approved or edited.
@@ -398,6 +410,10 @@ def reopened(trade: Trade, user) -> None:
     Security: none.
     Scope:    BRD S2-A04
     """
+    # A rejected contract stays rejected.
+    if getattr(contract_of(trade), "status", ReviewStatus.REJECTED) == ReviewStatus.REJECTED:
+        # Nothing to open.
+        return
     # Both records.
     set_state(trade, ReviewStatus.PENDING, Extraction.Status.READY, user)
 

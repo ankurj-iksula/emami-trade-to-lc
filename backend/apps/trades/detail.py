@@ -7,6 +7,8 @@ Scope: SOW step 6 automation line 2 (consolidated stage-wise view); every step's
 
 from collections.abc import Callable
 
+from django.utils import timezone
+
 from apps.core.audit import trade_history
 from apps.core.roles import can_change
 from apps.trades.models import Trade
@@ -115,7 +117,7 @@ def terms_of(trade: Trade) -> dict:
         "contractNo": trade.contract_reference,
         "loadPort": trade.load_port,
         "port": trade.discharge_port,
-        "received": trade.created_at.date().isoformat(),
+        "received": timezone.localdate(trade.created_at).isoformat(),
     }
 
 

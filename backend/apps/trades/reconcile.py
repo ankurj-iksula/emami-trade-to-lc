@@ -1,14 +1,16 @@
 """Module: trades / TC vs SC field comparison.
 Pure comparison of the Trade Confirmation values with the Sales Contract values, field by field.
 Numbers are compared as numbers, dates as dates, and text by meaning-bearing words, so
-"5,000 MT" matches "5,000.000 Metric Tonnes" and a different origin shows as a variance.
+"5,000 MT" matches "5,000.000 Metric Tonnes" and a different origin shows as a variance. Every number
+in a text must agree, so "LC 90 days" never matches "LC 60 days"; a price must also be in the same currency.
 Scope: SOW step 2 (reconciliation)
 """
 
 import re
 from dataclasses import dataclass
+from decimal import Decimal
 
-from apps.trades.values import date_window, first_number
+from apps.trades.values import NUMBER, currency_of, date_window, first_number
 
 # Fields compared as numbers.
 NUMBER_KEYS = frozenset({"quantity", "price"})
@@ -71,26 +73,49 @@ def words(text: str) -> set[str]:
     Security: none.
     Scope:    SOW step 2
     """
-    # Letters and digits only.
-    return {word for word in re.findall(r"[a-z0-9]+", (text or "").lower()) if word not in FILLER_WORDS}
+    # Letters and digits; numbers are checked on their own (see numbers).
+    return {
+        word
+        for word in re.findall(r"[a-z0-9]+", (text or "").lower())
+        if not (word in FILLER_WORDS or word.isdigit())
+    }
+
+
+def numbers(text: str) -> set[Decimal]:
+    """Purpose:  Every number in a text, so "1,174.00" and "1174" are the same number.
+    Inputs:   text - a field value.
+    Output:   set of numbers without thousands separators.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW step 2
+    """
+    # Separators dropped; Decimal("1174.00") equals Decimal("1174").
+    return {Decimal(token.replace(",", "")) for token in NUMBER.findall(text or "")}
 
 
 def same_text(left: str, right: str) -> bool:
     """Purpose:  Say whether two texts say the same thing.
     Inputs:   left, right - field values.
-    Output:   True when most words of the shorter text appear in the longer one.
+    Output:   True when every number is the same on both sides and most words of the shorter text
+              appear in the longer one.
     Errors:   none.
     Security: none.
     Scope:    SOW step 2
     """
+    # Every number must agree: "+/-10%" is not "+/-5%".
+    if numbers(left) != numbers(right):
+        # A real commercial difference.
+        return False
     # Word sets of both sides.
     left_words, right_words = words(left), words(right)
     # The shorter side must be mostly inside the longer side.
     smaller = min(left_words, right_words, key=len)
-    # Empty after filler removal: compare raw text.
+    # No words on one side: both must be numbers only, or the same raw text.
     if not smaller:
-        # Raw comparison.
-        return left.strip().lower() == right.strip().lower()
+        # Same (empty) words with numbers, or raw comparison.
+        return left_words == right_words and (
+            bool(numbers(left)) or left.strip().lower() == right.strip().lower()
+        )
     # Share of shared words.
     return len(left_words & right_words) / len(smaller) >= WORD_MATCH_SHARE
 
@@ -105,14 +130,31 @@ def same_value(key: str, left: str, right: str) -> bool:
     """
     # Numbers as numbers.
     if key in NUMBER_KEYS:
-        # Equal numbers, ignoring units and formatting.
-        return first_number(left) is not None and first_number(left) == first_number(right)
+        # Equal numbers ignoring units and formatting; a price also in the same currency.
+        return same_number(key, left, right)
     # Windows as dates.
     if key in WINDOW_KEYS:
         # Same first and last day.
         return date_window(left) == date_window(right) and date_window(left) != (None, None)
     # Everything else as text.
     return same_text(left, right)
+
+
+def same_number(key: str, left: str, right: str) -> bool:
+    """Purpose:  Say whether two values carry the same first number (and, for a price, the same currency).
+    Inputs:   key - field key; left, right - values such as "USD 1,174.00 PMT" and "USD 1174 per MT".
+    Output:   True when both have a number and it is the same; a price also needs the same currency,
+              so "USD 1,174.00" is not "EUR 1,174.00" (no currency written reads as USD).
+    Errors:   none.
+    Security: none.
+    Scope:    SOW step 2
+    """
+    # First number of the left side.
+    number = first_number(left)
+    # Only a price carries a currency.
+    same_unit = key != "price" or currency_of(left) == currency_of(right)
+    # Same unit, present and equal.
+    return same_unit and number is not None and number == first_number(right)
 
 
 def compare_field(key: str, label: str, tc_value: str, sc_value: str) -> Line:

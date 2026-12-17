@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import PurePosixPath
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django_q.tasks import async_task
@@ -63,6 +64,38 @@ def addresses(text: str) -> tuple[str, ...]:
         check_address(part)
     # Checked list.
     return parts
+
+
+def domain_of(address: str) -> str:
+    """Purpose:  The domain of an email address, in lower case.
+    Inputs:   address - the address.
+    Output:   the part after the last "@", or "" when there is none.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S4-W03, S5-W09
+    """
+    # After the last "@".
+    return address.rpartition("@")[2].strip().lower() if "@" in (address or "") else ""
+
+
+def bank_and_company_only(listed: tuple[str, ...], bank_address: str) -> None:
+    """Purpose:  Refuse a bank email that is also sent to an address outside the bank and the company.
+    Inputs:   listed - checked To and cc addresses; bank_address - the bank's address in the Bank Master.
+    Output:   none.
+    Errors:   ValidationFailed naming the first address that is not allowed.
+    Security: OWASP A01 - trade, LC and quote data never leave by a copy to a private or outside address.
+    Scope:    BRD S4-W03, S5-W09
+    """
+    # Domains that may receive it.
+    allowed = {domain_of(bank_address), settings.COMPANY_MAIL_DOMAIN.lower()}
+    # First address outside them.
+    outside = next((address for address in listed if domain_of(address) not in allowed), None)
+    # Refuse it.
+    if outside is not None:
+        # Plain message.
+        raise ValidationFailed(
+            code="MAIL_TO_OUTSIDE", message=f"{outside} is outside the bank and the company. Remove it."
+        )
 
 
 def check_address(address: str) -> None:

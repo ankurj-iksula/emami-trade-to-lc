@@ -5,6 +5,7 @@ and who submitted and approved the allocation. Unknown values are null; nothing 
 Scope: SOW step 4, BRD S4-D01, S4-W05, S4-W07, S4-A05, S4-F01..S4-F10; defaults Q-S4-A05-1, Q-S4-A06-2
 """
 
+from apps.core.roles import Area, can_view
 from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
 from apps.financing.records import live_request
 from apps.financing.terms import shown
@@ -21,6 +22,10 @@ STATUS_VIEW = {
 }
 # Readers that mean the quote came from a scanned file.
 SCANNED_READERS = frozenset({"document_intelligence"})
+
+
+# Quote values only financing viewers see (default Q-S6-A06-1).
+COST_KEYS = ("fundingCode", "confPct", "marginPct", "refRate")
 
 
 def when(value) -> str | None:
@@ -242,15 +247,37 @@ def financing_view(trade: Trade, request: FinancingRequest) -> dict:
     )
 
 
-def financing_section(trade: Trade, _user) -> dict:
+def financing_section(trade: Trade, user) -> dict:
     """Purpose:  Section "financing" of the trade screen; null when the trade has no request.
-    Inputs:   trade - the trade; _user - unused (the caller checked the view right).
-    Output:   {"financing": Financing dict or None}.
+    Inputs:   trade - the trade; user - who asks.
+    Output:   {"financing": Financing dict or None}; costs are null for users without the
+              financing view right.
     Errors:   none.
-    Security: none beyond the caller's view check.
+    Security: OWASP A01 - funding codes, confirmation cost, margin and reference rate only for
+              financing viewers (default Q-S6-A06-1).
     Scope:    SOW step 4
     """
     # The request, if any.
     request = live_request(trade)
+    # Nothing to show.
+    if request is None:
+        # Null section.
+        return {"financing": None}
     # Screen shape.
-    return {"financing": financing_view(trade, request) if request else None}
+    view = financing_view(trade, request)
+    # Costs only for financing viewers.
+    return {"financing": view if can_view(user, Area.FINANCING) else without_costs(view)}
+
+
+def without_costs(view: dict) -> dict:
+    """Purpose:  The financing shape with every quote's cost values set to null.
+    Inputs:   view - the full Financing dict.
+    Output:   a copy whose quotes hold no funding code, confirmation cost, margin or reference rate.
+    Errors:   none.
+    Security: OWASP A01 - default Q-S6-A06-1.
+    Scope:    SOW step 4
+    """
+    # Each quote without its costs; banks that have not replied stay null.
+    quotes = {bank: quote and quote | dict.fromkeys(COST_KEYS) for bank, quote in view["quotes"].items()}
+    # Same shape.
+    return view | {"quotes": quotes}

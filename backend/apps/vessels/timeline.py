@@ -9,6 +9,8 @@ defaults Q-S3-F01-1, Q-S3-F01-2, Q-S3-A06-1, Q-S3-A06-2
 import re
 from datetime import UTC, datetime
 
+from django.utils import timezone
+
 from apps.core.audit import record_action
 from apps.extraction import review
 from apps.extraction.models import Extraction
@@ -77,7 +79,9 @@ def describe(kind: str, when: datetime, values: dict[str, str]) -> str:
     # Quantity and port, when written.
     parts = [f"{values[key]}" for key in ("quantity_mt", "port") if values.get(key)]
     # Kind, date and the rest.
-    return ", ".join([f"{VesselEvent.Kind(kind).label}: {when.date().isoformat()}", *parts])[:300]
+    return ", ".join([f"{VesselEvent.Kind(kind).label}: {timezone.localdate(when).isoformat()}", *parts])[
+        :300
+    ]
 
 
 def add_event(nomination: VesselNomination, extraction: Extraction) -> VesselEvent:

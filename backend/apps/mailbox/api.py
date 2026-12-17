@@ -13,7 +13,7 @@ from rest_framework.response import Response
 
 from apps.core.audit import record_action
 from apps.core.errors import AccessDenied, ValidationFailed
-from apps.core.roles import can_change, can_view
+from apps.core.roles import Area, can_change, can_view
 from apps.core.views import require_admin
 from apps.mailbox import panel
 from apps.mailbox.mails import all_mails
@@ -26,6 +26,8 @@ from apps.trades.steps import STEP_AREA
 INBOUND_ID = re.compile(r"^in-(\d{1,12})$")
 # Most emails one request may re-read.
 PROCESS_MAX = 100
+# Step of bank quotes and RFQs.
+FINANCING_STEP = 4
 # Email states a user may send for reading again (failed or not linked).
 REREAD_STATES = (
     InboundEmail.Status.RECEIVED,
@@ -62,8 +64,20 @@ def mail_list(request: Request) -> Response:
     """
     # View right.
     require_step_right(request.user, change=False)
-    # Screen shape.
-    return Response(all_mails())
+    # Screen shape; bank quotes and RFQs only for financing viewers (default Q-S6-A06-1).
+    return Response(visible_mails(all_mails(), can_view(request.user, Area.FINANCING)))
+
+
+def visible_mails(rows: list[dict], financing: bool) -> list[dict]:
+    """Purpose:  Leave out the Step 4 mails (bank quotes and RFQs) for users without the financing view.
+    Inputs:   rows - Mail dicts; financing - the user may view financing.
+    Output:   the rows the user may see.
+    Errors:   none.
+    Security: OWASP A01 - quotes hold funding codes and costs (default Q-S6-A06-1).
+    Scope:    contract mails; SOW step 4
+    """
+    # Every row for financing viewers, else all but Step 4 mails.
+    return rows if financing else [row for row in rows if row.get("step") != FINANCING_STEP]
 
 
 @api_view(["PATCH"])

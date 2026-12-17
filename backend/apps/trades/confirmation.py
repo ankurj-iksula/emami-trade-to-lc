@@ -137,10 +137,10 @@ def ready(trade: Trade) -> list[str]:
     """
     # The reading.
     reading = tc_reading(trade)
-    # A trade with no TC cannot pass Step 1 by approval.
-    if reading is None:
+    # A trade with no TC, or a rejected one, cannot pass Step 1 by approval.
+    if reading is None or trade.confirmation.status == ReviewStatus.REJECTED:
         # Plain reason.
-        return ["There is no trade confirmation to approve."]
+        return ["There is no trade confirmation to approve: it is missing or was rejected."]
     # Threshold once.
     high = review.high_threshold()
     # Any unchecked field blocks.
@@ -213,6 +213,10 @@ def reopened(trade: Trade, user) -> None:
     Security: none.
     Scope:    BRD S1-A04
     """
+    # A rejected TC stays rejected.
+    if getattr(trade, "confirmation", None) is None or trade.confirmation.status == ReviewStatus.REJECTED:
+        # Nothing to open.
+        return
     # Both records.
     set_state(trade, ReviewStatus.PENDING, Extraction.Status.READY, user)
 

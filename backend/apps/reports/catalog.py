@@ -11,7 +11,7 @@ from apps.core.errors import NotFound
 from apps.core.roles import Area, require_view
 from apps.core.views import require_audit_view
 from apps.financing.models import BankAllocation
-from apps.reports import mistables, tables
+from apps.reports import mistables, tables, view_exports
 from apps.reports.mis import sees_costs
 from apps.reports.tables import scoped
 from apps.reports.values import related
@@ -194,13 +194,13 @@ REPORTS = {
 VIEWS = {
     "trades": Entry("Trades", "", mistables.trade_list, mis_viewer),
     "allocation": Entry("Allocation", "", allocation, finance_viewer, True),
-    "pack": Entry("LC pack", "", mistables.r5_lcs, lc_viewer),
+    "pack": Entry("LC pack", "", view_exports.pack_fields, lc_viewer),
     "lcs": Entry("LC register", "", mistables.r5_lcs, lc_viewer),
     "audit": Entry("Audit trail", "", tables.r9_audit, require_audit_view),
     "mis": Entry("MIS", "", mistables.mis_rows, mis_viewer, True),
     "mis-suppliers": Entry("Supplier performance", "", mistables.r6_suppliers, mis_viewer, True),
     "mis-banks": Entry("Bank-wise LC distribution", "", mistables.r7_banks, mis_viewer, True),
-    "mis-compare": Entry("Cycle time", "", mistables.r8_cycle, mis_viewer),
+    "mis-compare": Entry("Compare", "", view_exports.compare_table, mis_viewer, True),
 }
 
 

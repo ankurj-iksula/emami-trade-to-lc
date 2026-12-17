@@ -23,6 +23,8 @@ PINNED = {
 
 # Pin each one in the process environment.
 os.environ.update(PINNED)
+# A signing key for test runs only, when none is set (the app refuses the development key with DEBUG off).
+os.environ.setdefault("DJANGO_SECRET_KEY", "test-run-only-key")
 
 # The normal settings, now reading the pinned values.
 from config.settings import *  # noqa: E402, F403 - settings module pattern
