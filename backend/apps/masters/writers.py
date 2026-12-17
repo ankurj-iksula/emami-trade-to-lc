@@ -37,6 +37,7 @@ def rfq_template(value) -> str:
 SPECS = {
     "suppliers": (
         ("name", "name", p.text("Name", 200, required=True)),
+        ("short", "short_name", p.text("Short name", 30)),
         ("country", "country", p.text("Country", 80)),
         ("lcType", "preferred_lc_type", p.text("LC type", 120)),
         ("status", "is_active", p.choice("Status", {"Active": True, "Draft": False})),
@@ -44,6 +45,7 @@ SPECS = {
     ),
     "banks": (
         ("name", "name", p.text("Name", 120, required=True)),
+        ("short", "short_name", p.text("Short name", 30)),
         ("branch", "branch", p.text("Branch", 120)),
         ("swift", "swift_code", p.swift),
         ("email", "rfq_email", p.email),

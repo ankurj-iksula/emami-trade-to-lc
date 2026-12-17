@@ -13,6 +13,7 @@ from django.contrib.auth.models import User
 from apps.core.audit import record_action
 from apps.core.roles import Role
 from apps.masters.models import AppSetting, Bank, BankTemplate, Supplier
+from apps.masters.shapes import bank_view, initials, supplier_view
 from tests.helpers import client_for
 
 # Made-up company address.
@@ -239,3 +240,19 @@ def test_bank_template_upload_replace_and_remove(admin, settings, tmp_path):
     assert admin[0].post(url, bad, format="multipart").status_code == 422
     # Removed.
     assert admin[0].delete(f"{url}/{new.pk}").json()["templates"] == []
+
+
+def test_short_names_are_stored_or_made_from_the_name(db):
+    """A stored short name wins; without one, banks use initials and suppliers the first word."""
+    # Made from the names.
+    assert (initials("Union Bank of India"), initials("Indian Bank"), initials("Axis")) == (
+        "UBI",
+        "IB",
+        "Axis",
+    )
+    # Supplier without a stored short name.
+    supplier = Supplier.objects.create(name="Test Seller SA")
+    # First word.
+    assert supplier_view(supplier)["short"] == "Test"
+    # A stored one wins.
+    assert bank_view(Bank.objects.create(name="Test Bank", short_name="TB"))["short"] == "TB"

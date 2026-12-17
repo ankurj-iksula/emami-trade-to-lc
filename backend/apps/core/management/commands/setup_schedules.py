@@ -27,8 +27,8 @@ def poll_minutes() -> int:
     Security: none.
     Scope:    BRD S1-A01
     """
-    # Setting as text.
-    text = env_text("MAILBOX_POLL_MINUTES", DEFAULT_POLL_MINUTES)
+    # Setting as text; empty means the default.
+    text = env_text("MAILBOX_POLL_MINUTES") or DEFAULT_POLL_MINUTES
     # Whole minutes only.
     if not text.isdigit() or int(text) < 1:
         # Plain message.

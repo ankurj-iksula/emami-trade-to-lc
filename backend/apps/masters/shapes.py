@@ -28,7 +28,7 @@ def million(value) -> float | None:
 def supplier_view(row: Supplier) -> dict:
     """Purpose:  One supplier in the Supplier shape.
     Inputs:   row - supplier with preferred banks prefetched and a "trade_count" annotation.
-    Output:   the Supplier dict; short code is not stored, so it is empty.
+    Output:   the Supplier dict; with no stored short name, the first word of the name.
     Errors:   none.
     Security: none.
     Scope:    SOW step 5 (Supplier Master)
@@ -37,7 +37,7 @@ def supplier_view(row: Supplier) -> dict:
     return {
         "id": str(row.pk),
         "name": row.name,
-        "short": "",
+        "short": row.short_name or row.name.split()[0],
         "country": row.country,
         "banks": [str(bank.pk) for bank in row.preferred_banks.all()],
         "lcType": row.preferred_lc_type or None,
@@ -91,10 +91,36 @@ def template_view(row: BankTemplate) -> dict:
     }
 
 
+def initials(name: str) -> str:
+    """Purpose:  A short bank name made from its full name, for example UBI for Union Bank of India.
+    Inputs:   name - the bank's full name.
+    Output:   the capital initials of its words, or the name itself when it has one word.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW step 5 (Bank Master)
+    """
+    # Words that start with a capital letter ("of" and "the" are left out).
+    words = [word for word in name.replace(",", " ").split() if word[:1].isupper()]
+    # One word stays whole.
+    return "".join(word[0] for word in words) if len(words) > 1 else name
+
+
+def bank_short(row: Bank) -> str:
+    """Purpose:  The short name of a bank: the stored one, else its initials.
+    Inputs:   row - the bank.
+    Output:   the short name.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW step 5 (Bank Master)
+    """
+    # Stored short name wins.
+    return row.short_name or initials(row.name)
+
+
 def bank_view(row: Bank) -> dict:
     """Purpose:  One bank in the Bank shape.
     Inputs:   row - bank with templates prefetched.
-    Output:   the Bank dict; short name and amount used are not stored (empty / null).
+    Output:   the Bank dict; with no stored short name, the name's initials; amount used is null.
     Errors:   none.
     Security: none.
     Scope:    SOW step 4 (RFQ), step 5 (Bank Master, document set)
@@ -105,7 +131,7 @@ def bank_view(row: Bank) -> dict:
     return {
         "id": str(row.pk),
         "name": row.name,
-        "short": "",
+        "short": bank_short(row),
         "swift": row.swift_code,
         "branch": row.branch or None,
         "email": row.rfq_email,

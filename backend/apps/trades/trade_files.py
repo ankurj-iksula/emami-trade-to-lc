@@ -112,7 +112,8 @@ def documents_of(trade: Trade, _user) -> dict:
 def intake_card(trade: Trade) -> dict:
     """Purpose:  List fields that come from the TC email and the contract.
     Inputs:   trade.
-    Output:   {"brokerEmail", "receivedAt", "contractStatus", "waiting", "confirmedBy", "confirmedAt"}.
+    Output:   {"brokerEmail", "receivedAt", "received" (date of the first email), "contractStatus",
+              "waiting", "confirmedBy", "confirmedAt"}.
     Errors:   none.
     Security: none.
     Scope:    BRD S1-W05, S2-D01
@@ -125,6 +126,7 @@ def intake_card(trade: Trade) -> dict:
     return {
         "brokerEmail": first.sender if first else "",
         "receivedAt": first.received_at.isoformat() if first else None,
+        "received": (first.received_at if first else trade.created_at).date().isoformat(),
         "contractStatus": CONTRACT_STATUS.get(contract.status, "received") if contract else "awaited",
         "waiting": trade.step_notes.get("waiting"),
     } | confirmed_of(trade)

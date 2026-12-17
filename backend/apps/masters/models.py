@@ -18,6 +18,8 @@ class Supplier(models.Model):
 
     # Legal name as it appears on contracts.
     name = models.CharField(max_length=200, unique=True)
+    # Short name shown in lists, for example ADM; empty means one is made from the name.
+    short_name = models.CharField(max_length=30, blank=True)
     # Supplier's address, used as the LC beneficiary address.
     address = models.TextField(blank=True)
     # Supplier's country.
@@ -70,6 +72,8 @@ class Bank(models.Model):
 
     # Bank name, for example Axis Bank.
     name = models.CharField(max_length=120)
+    # Short name shown in lists, for example UBI; empty means one is made from the name.
+    short_name = models.CharField(max_length=30, blank=True)
     # Branch that handles Emami's trade finance.
     branch = models.CharField(max_length=120, blank=True)
     # SWIFT / BIC code of the branch.

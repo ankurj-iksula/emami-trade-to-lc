@@ -94,11 +94,15 @@ def add_masters(seed: dict) -> None:
     # Banks by name.
     for row in seed["banks"]:
         # Create once.
-        Bank.objects.get_or_create(name=row["name"], defaults={"branch": row.get("country", "")})
+        Bank.objects.get_or_create(
+            name=row["name"], defaults={"branch": row.get("country", ""), "short_name": row.get("short", "")}
+        )
     # Suppliers by name.
     for row in seed["suppliers"]:
         # Create once.
-        Supplier.objects.get_or_create(name=row["name"], defaults={"country": row["country"]})
+        Supplier.objects.get_or_create(
+            name=row["name"], defaults={"country": row["country"], "short_name": row.get("short", "")}
+        )
     # Commodities by HS code.
     for row in seed["commodities"]:
         # Create once.

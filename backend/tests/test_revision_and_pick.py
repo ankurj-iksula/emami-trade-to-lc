@@ -206,3 +206,11 @@ def test_contract_fields_are_edited_with_doc_contract(new_trade, api, mail_world
     kinds = {d["kind"] for d in client.get(f"/api/trades/{new_trade.pk}").json()["documents"]}
     # TC and contract.
     assert kinds == {"trade_confirmation", "sales_contract"}
+
+
+def test_list_shows_tc_values_before_approval(api, new_trade):
+    """Before Step 1 is approved, the trade list shows the TC values read, not empty columns."""
+    # The trade in the list.
+    row = next(item for item in api[0].get("/api/trades").json() if item["id"] == str(new_trade.pk))
+    # Read values, not zero; received is the email's date.
+    assert row["qty"] > 0 and row["commodity"] and row["received"] == row["receivedAt"][:10]
