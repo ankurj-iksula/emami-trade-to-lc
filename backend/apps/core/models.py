@@ -1,0 +1,46 @@
+"""Module: core / audit trail table.
+One row for every action a user or the system takes on a business record.
+Rows are only ever added; nothing in the application updates or deletes them.
+Scope: SOW step 4 (audit trail of allocation, quotes and approval) and every step's user actions
+"""
+from django.conf import settings
+from django.db import models
+
+
+class AuditEntry(models.Model):
+    """Purpose:  Store one action taken on one business record.
+    Inputs:   none.
+    Output:   none.
+    Errors:   none.
+    Security: OWASP A09 - who did what and when; no document text or secrets in the note.
+    Scope:    SOW steps 1-6
+    """
+
+    # When the action happened.
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    # Who acted; empty when the system acted (for example the mail reader).
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
+    # What happened, for example CONTRACT_APPROVED.
+    action = models.CharField(max_length=64, db_index=True)
+    # Which kind of record, for example trades.TradeConfirmation.
+    record_type = models.CharField(max_length=64)
+    # Which record, by id.
+    record_id = models.CharField(max_length=64, db_index=True)
+    # Short note, for example the changed field names.
+    note = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        """Purpose:  Table options for the audit trail.
+        Inputs:   none.
+        Output:   none.
+        Errors:   none.
+        Security: none.
+        Scope:    infra
+        """
+
+        # Table name carries the module name.
+        db_table = "core_audit_entry"
+        # Newest first in lists.
+        ordering = ["-created_at"]
+        # Lookups by record are the common query.
+        indexes = [models.Index(fields=["record_type", "record_id"])]

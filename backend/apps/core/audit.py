@@ -1,0 +1,29 @@
+"""Module: core / audit writer.
+The only function that writes audit rows. Every module calls record_action after a change.
+Scope: SOW steps 1-6
+"""
+from apps.core.models import AuditEntry
+
+# Longest note kept; longer notes are cut, never rejected.
+NOTE_MAX_CHARS = 500
+
+
+def record_action(actor, action: str, record, note: str = "") -> AuditEntry:
+    """Purpose:  Write one audit row for an action on a business record.
+    Inputs:   actor - the user, or None for the system; action - upper-case action code;
+              record - the saved model instance; note - short text without document content.
+    Output:   the saved audit row.
+    Errors:   none beyond database errors, which stop the caller's transaction.
+    Security: OWASP A09 - logs the action, never the document text.
+    Scope:    SOW steps 1-6
+    """
+    # Name the record by app and model, for example trades.TradeConfirmation.
+    record_type = f"{record._meta.app_label}.{record.__class__.__name__}"
+    # Save the row; the note is cut to the column size.
+    return AuditEntry.objects.create(
+        actor=actor,
+        action=action,
+        record_type=record_type,
+        record_id=str(record.pk),
+        note=note[:NOTE_MAX_CHARS],
+    )

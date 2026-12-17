@@ -1,0 +1,34 @@
+# Ruff config for the Trade to LC backend. Mirrors check-standards.js; thresholds are proposals.
+line-length = 110
+target-version = "py312"
+# Django writes the numbered migrations; the human standards do not apply to them.
+extend-exclude = [".venv", "**/migrations/0001_initial.py"]
+
+[lint]
+select = [
+  "E", "F", "W",   # pycodestyle + pyflakes
+  "B",             # bugbear
+  "S",             # bandit: security (OWASP)
+  "C90",           # mccabe complexity
+  "PL",            # pylint rules incl. argument count
+  "D",             # docstrings on every function
+  "T20",           # no print: use the logger
+  "BLE",           # no blind except
+  "TRY",           # exception handling hygiene
+  "UP", "SIM", "RET", "I",
+]
+# D205/D400/D415: the house header starts with "Purpose:" and has no summary line.
+# TRY003: typed errors carry a safe user message by design (core/errors.py).
+ignore = ["D203", "D213", "D205", "D400", "D415", "TRY003"]
+
+[lint.mccabe]
+max-complexity = 5
+
+[lint.pylint]
+max-args = 4
+max-branches = 5
+max-statements = 20
+max-nested-blocks = 2
+
+[lint.per-file-ignores]
+"tests/**" = ["S101", "S106", "D"]

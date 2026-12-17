@@ -1,0 +1,10 @@
+{
+  "_status": "Proposed thresholds (decisions register D08, Open) until the user confirms. A project copies this file to its repo root and the checker reads it with --config.",
+  "maxFunctionLines": 20,
+  "maxParams": 4,
+  "maxNesting": 2,
+  "maxComplexity": 5,
+  "maxFileLines": 300,
+  "headerTags": ["Purpose:", "Inputs:", "Output:", "Errors:", "Security:", "Scope:"],
+  "designSystemPaths": ["design_system", "packages/ds/", "/theme/"]
+}
