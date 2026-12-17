@@ -2,7 +2,7 @@
 line-length = 110
 target-version = "py312"
 # Django writes the numbered migrations; the human standards do not apply to them.
-extend-exclude = [".venv", "**/migrations/0001_initial.py"]
+extend-exclude = [".venv", "**/migrations/*_initial.py"]
 
 [lint]
 select = [

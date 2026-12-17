@@ -3,6 +3,7 @@ The one place that decides which role may view or change which area of the appli
 Roles map to Django groups of the same name. Every API view checks access through this file only.
 Scope: SOW steps 1-6 (role-based access shown in the users screen of the prototype)
 """
+
 from enum import StrEnum
 
 from apps.core.errors import AccessDenied

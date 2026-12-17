@@ -2,6 +2,7 @@
 Registers the master data app with Django.
 Scope: infra
 """
+
 from django.apps import AppConfig
 
 

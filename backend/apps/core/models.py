@@ -3,6 +3,7 @@ One row for every action a user or the system takes on a business record.
 Rows are only ever added; nothing in the application updates or deletes them.
 Scope: SOW step 4 (audit trail of allocation, quotes and approval) and every step's user actions
 """
+
 from django.conf import settings
 from django.db import models
 
@@ -44,3 +45,18 @@ class AuditEntry(models.Model):
         ordering = ["-created_at"]
         # Lookups by record are the common query.
         indexes = [models.Index(fields=["record_type", "record_id"])]
+
+
+class TrackedModel(models.Model):
+    """Base for every business table: creation and last-change times."""
+
+    # When the row was created.
+    created_at = models.DateTimeField(auto_now_add=True)
+    # When the row last changed.
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        """Abstract: no table of its own."""
+
+        # Only child tables are created.
+        abstract = True

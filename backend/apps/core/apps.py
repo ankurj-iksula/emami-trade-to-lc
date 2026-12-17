@@ -2,6 +2,7 @@
 Registers the core app with Django.
 Scope: infra
 """
+
 from django.apps import AppConfig
 
 

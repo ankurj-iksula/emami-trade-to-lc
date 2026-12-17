@@ -3,6 +3,7 @@ All settings for the Trade to LC backend. Values that differ by environment come
 Must never hold a secret value; secrets come from the environment (Azure Key Vault in production).
 Scope: infra
 """
+
 from config.env import (
     BACKEND_DIR,
     database_settings,
@@ -34,6 +35,13 @@ INSTALLED_APPS = [
     "django_q",
     "apps.core",
     "apps.masters",
+    "apps.mailbox",
+    "apps.extraction",
+    "apps.trades",
+    "apps.vessels",
+    "apps.financing",
+    "apps.lc",
+    "apps.reports",
 ]
 
 # Request pipeline; security middleware first.

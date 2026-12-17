@@ -2,6 +2,7 @@
 The only function that writes audit rows. Every module calls record_action after a change.
 Scope: SOW steps 1-6
 """
+
 from apps.core.models import AuditEntry
 
 # Longest note kept; longer notes are cut, never rejected.

@@ -2,6 +2,7 @@
 Maps the admin pages and the API to their handlers. Holds no business logic.
 Scope: infra
 """
+
 from django.contrib import admin
 from django.urls import include, path
 

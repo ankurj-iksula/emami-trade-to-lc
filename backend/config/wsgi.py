@@ -2,6 +2,7 @@
 The web container starts the app from here.
 Scope: infra
 """
+
 import os
 
 from django.core.wsgi import get_wsgi_application

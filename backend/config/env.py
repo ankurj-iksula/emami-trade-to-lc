@@ -3,6 +3,7 @@ Small typed readers for environment variables so settings never parse strings in
 Never holds secrets itself; values come only from the process environment or backend/.env.
 Scope: infra
 """
+
 import os
 from pathlib import Path
 from urllib.parse import urlparse

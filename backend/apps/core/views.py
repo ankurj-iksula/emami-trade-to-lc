@@ -2,6 +2,7 @@
 Health check for Azure Container Apps, and the signed-in user's roles for the screens.
 Scope: infra
 """
+
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny
 from rest_framework.request import Request

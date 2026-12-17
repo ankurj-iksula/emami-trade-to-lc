@@ -3,6 +3,7 @@ Every module raises these instead of bare exceptions, so the API maps each one t
 and one stable code. Never put personal data or document text in the safe message.
 Scope: infra
 """
+
 from dataclasses import dataclass
 
 

@@ -2,6 +2,7 @@
 Standard Django admin pages to load and update master data. No custom master data screens are built.
 Scope: SOW step 5 (Supplier Master, Bank Master), step 3 (vessels)
 """
+
 from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError

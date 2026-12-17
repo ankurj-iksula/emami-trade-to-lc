@@ -3,6 +3,7 @@ Suppliers, banks, bank LC templates, vessels, commodities and ports. Fields foll
 screen of the prototype. Business records in other modules point to these rows; they are never copied.
 Scope: SOW step 5 (Supplier Master, Bank Master), step 3 (vessels), step 4 (banks and RFQ email)
 """
+
 from django.db import models
 
 

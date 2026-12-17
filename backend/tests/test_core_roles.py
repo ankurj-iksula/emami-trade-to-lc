@@ -2,6 +2,7 @@
 Checks every role against every area for view and change, so a rule change shows up as a failing test.
 Scope: SOW steps 1-6 (role-based access)
 """
+
 import pytest
 from django.contrib.auth.models import Group, User
 

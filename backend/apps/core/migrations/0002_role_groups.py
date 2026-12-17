@@ -2,6 +2,7 @@
 Creates one Django group per application role, so an admin assigns roles by group.
 Scope: SOW steps 1-6 (role-based access)
 """
+
 from django.db import migrations
 
 # Role names; must match apps.core.roles.Role values.
