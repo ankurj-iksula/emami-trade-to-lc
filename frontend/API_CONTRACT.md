@@ -77,7 +77,7 @@ audit entries for that trade.
 | PUT | `/api/reports/{id}/schedule` | `{ "schedule": ReportSchedule or null }`; scheduled reports are saved for download only, never emailed | `Report` |
 | POST | `/api/exports/{view}` | `{ "filters": { ... } }`; `view` is trades, allocation, pack, lcs, audit, mis, mis-suppliers, mis-banks or mis-compare | `{ "fileName", "url" }`: an Excel file with exactly the rows and columns on screen |
 
-User emails must end in `@emamiagrotech.example`. The server checks this too.
+User emails must end in `@emamiagrotech.com`. The server checks this too.
 
 ## Trade actions
 
