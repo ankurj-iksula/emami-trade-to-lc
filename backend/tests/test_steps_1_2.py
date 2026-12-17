@@ -9,12 +9,10 @@ Scope: SOW steps 1-2; BRD S1-A01..S1-A05, S2-A01..S2-A05
 from decimal import Decimal
 from pathlib import Path
 
-import pytest
 from rest_framework.test import APIClient
 
 from apps.core.audit import trade_history
 from apps.core.roles import Role
-from apps.masters.models import AppSetting
 from apps.trades.models import Stage, Trade
 
 # Folder of made-up test documents.
@@ -23,44 +21,6 @@ DATA = Path(__file__).parent / "data"
 TC_BODY = (DATA / "trade_confirmation.txt").read_text(encoding="utf-8")
 # Made-up Sales Contract body; origin differs on purpose.
 SC_BODY = (DATA / "sales_contract.txt").read_text(encoding="utf-8")
-
-
-@pytest.fixture
-def api(make_user):
-    """Purpose:  An API client signed in as a Trade team user.
-    Inputs:   make_user - fixture.
-    Output:   (client, user).
-    Errors:   none.
-    Security: test data only.
-    Scope:    tooling
-    """
-    # Trade team user.
-    user = make_user(Role.TRADE)
-    # Signed-in client.
-    client = APIClient()
-    # Session sign-in.
-    client.force_login(user)
-    # Both.
-    return client, user
-
-
-@pytest.fixture
-def new_trade(mail_world):
-    """Purpose:  A trade made from a TC email, with no field auto-checked.
-    Inputs:   mail_world - fixture.
-    Output:   the trade.
-    Errors:   none.
-    Security: test data only.
-    Scope:    SOW step 1
-    """
-    # Every field needs a click.
-    AppSetting.objects.filter(key="confidence_high").update(value="101")
-    # Email arrives.
-    mail_world["drop"]("Trade confirmation TST-TC-001", TC_BODY)
-    # Read it.
-    mail_world["intake"].poll()
-    # The trade.
-    return Trade.objects.get()
 
 
 def act(client, trade, body: dict):
@@ -202,39 +162,77 @@ def test_undo_only_the_latest_approval(new_trade, api, make_user):
     assert act(client, new_trade, {"type": "undoApprove", "step": 1}).status_code == 409
 
 
-def test_contract_links_by_tc_number_and_needs_decisions(new_trade, api, mail_world):
-    """The contract links through the TC number in its subject; differences block approval until decided."""
-    # Client.
-    client, _ = api
+def open_differences(client, trade, mail_world) -> list[dict]:
+    """Purpose:  Approve Step 1, deliver the test contract and return the rows that need a decision.
+    Inputs:   client; trade; mail_world - fixture.
+    Output:   the var and new CompareRow dicts.
+    Errors:   none.
+    Security: test data only.
+    Scope:    tooling
+    """
     # Step 1 done.
-    approve_step_1(client, new_trade)
+    approve_step_1(client, trade)
     # Contract email whose subject carries the TC number.
     mail_world["drop"]("Sales contract ALPHA-520-77 / TST-TC-001", SC_BODY)
     # Read it.
     mail_world["intake"].poll()
     # Rows on screen that need a decision.
-    rows = [
-        r for r in client.get(f"/api/trades/{new_trade.pk}").json()["compare"] if r["kind"] in ("var", "new")
-    ]
+    return [r for r in client.get(f"/api/trades/{trade.pk}").json()["compare"] if r["kind"] in ("var", "new")]
+
+
+def decide(client, trade, row: dict, choice: tuple) -> int:
+    """Purpose:  Send one decideVariance command.
+    Inputs:   client; trade; row - the CompareRow; choice - (decision,) or (decision, reason).
+    Output:   the status code.
+    Errors:   none.
+    Security: test data only.
+    Scope:    tooling
+    """
+    # Decision.
+    body = {"type": "decideVariance", "field": row["field"], "decision": choice[0]}
+    # Reason only when given.
+    body |= {"note": choice[1]} if len(choice) > 1 else {}
+    # One command.
+    return act(client, trade, body).status_code
+
+
+def test_every_decision_needs_a_reason(new_trade, api, mail_world):
+    """The contract links by TC number; a decision without a reason is refused."""
+    # Client.
+    client, _ = api
+    # Open differences.
+    rows = open_differences(client, new_trade, mail_world)
     # Origin differs.
     assert any(r["field"].lower().startswith("origin") for r in rows)
     # Approval refused while differences are open.
     assert act(client, new_trade, {"type": "approveStep", "step": 2}).status_code == 409
-    # Flag needs a reason.
-    flag = {"type": "decideVariance", "field": rows[0]["field"], "decision": "flagged"}
-    # Refused.
-    assert act(client, new_trade, flag).status_code == 422
-    # Accept every difference.
-    for row in rows:
+    # Accept and reject both need a reason (default Q4).
+    assert (
+        decide(client, new_trade, rows[0], "accepted"),
+        decide(client, new_trade, rows[0], "rejected"),
+    ) == (
+        422,
+        422,
+    )
+
+
+def test_decided_contract_is_approved_and_wins(new_trade, api, mail_world):
+    """With every difference decided with a reason, Step 2 approves and contract values win."""
+    # Client.
+    client, _ = api
+    # Open differences.
+    rows = open_differences(client, new_trade, mail_world)
+    # The first is rejected.
+    assert decide(client, new_trade, rows[0], ("rejected", "Seller to amend")) == 200
+    # The others are accepted.
+    for row in rows[1:]:
         # One command each.
-        accept = {"type": "decideVariance", "field": row["field"], "decision": "accepted"}
-        # Accepted.
-        assert act(client, new_trade, accept).status_code == 200
+        assert decide(client, new_trade, row, ("accepted", "Same meaning")) == 200
     # Approve.
     assert act(client, new_trade, {"type": "approveStep", "step": 2}).status_code == 200
-    # Contract values won and the trade is at Step 3.
+    # Fresh copy.
     new_trade.refresh_from_db()
-    # Number, origin and stage.
+    # Contract number, origin and stage.
     assert (new_trade.contract_reference, new_trade.origin, new_trade.stage) == (
         "ALPHA-520-77",
         "Brazil",

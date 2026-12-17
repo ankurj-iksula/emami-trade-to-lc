@@ -15,3 +15,18 @@ class ReportsConfig(AppConfig):
     label = "reports"
     # Title on the admin pages.
     verbose_name = "MIS and reports"
+
+    def ready(self) -> None:
+        """Purpose:  Register generated report files ("rep") at GET /api/files/{id}.
+        Inputs:   none.
+        Output:   none.
+        Errors:   ValueError when the prefix is registered twice.
+        Security: the resolver checks access itself.
+        Scope:    SOW step 6 (Excel export)
+        """
+        # Imported here: models are ready only now.
+        from apps.mailbox.files import register_file_kind  # noqa: PLC0415 - Django app start-up
+        from apps.reports.store import report_resolver  # noqa: PLC0415 - Django app start-up
+
+        # Generated Excel files.
+        register_file_kind("rep", report_resolver)

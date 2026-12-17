@@ -27,10 +27,16 @@ class TradesConfig(AppConfig):
         # Imported here: models are ready only now.
         from apps.extraction.routing import register  # noqa: PLC0415 - Django app start-up
         from apps.mailbox.models import DocumentKind  # noqa: PLC0415 - Django app start-up
-        from apps.trades import confirmation, contract, lifecycle  # noqa: PLC0415 - Django app start-up
+        from apps.trades import confirmation, contract, fields, lifecycle, revision, trade_files  # noqa: PLC0415 - Django app start-up
 
-        # Shared step commands.
+        # Shared step commands, field commands and revision decisions.
         lifecycle.register_lifecycle()
+        # Field commands for every reviewed document.
+        fields.register_field_commands()
+        # Revised TC or contract.
+        revision.register_revision()
+        # Stored documents and intake facts on the trade screen.
+        trade_files.register_trade_files()
         # Step 1 before Step 2: Step 2 adds a hook to Step 1.
         confirmation.register_step()
         # Step 2.

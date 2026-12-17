@@ -13,9 +13,9 @@ from apps.trades.values import date_window, first_number
 # Fields compared as numbers.
 NUMBER_KEYS = frozenset({"quantity", "price"})
 # Fields compared as date windows.
-WINDOW_KEYS = frozenset({"shipment_window"})
+WINDOW_KEYS = frozenset({"shipment_window", "shipment"})
 # Reference numbers differ by design (broker's TC number vs seller's contract number).
-INFO_ONLY_KEYS = frozenset({"contract_no"})
+INFO_ONLY_KEYS = frozenset({"contract_no", "contractNo"})
 # Words ignored in text comparison.
 FILLER_WORDS = frozenset(
     [

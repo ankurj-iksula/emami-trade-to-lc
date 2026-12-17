@@ -147,6 +147,39 @@ def mark_checked(field: ExtractedField) -> str:
     return f"Checked {field.label}"
 
 
+def pick_value(field: ExtractedField, source) -> str:
+    """Purpose:  The user picks the file value or the email-body value of a field where they differ.
+    Inputs:   field - the field; source - "pdf" or "body".
+    Output:   the audit sentence.
+    Errors:   ValidationFailed for an unknown source; InvalidTransition when nothing differs.
+    Security: OWASP A03 - known sources only.
+    Scope:    BRD S1-D01; default Q2
+    """
+    # Known sources only.
+    if source not in ("pdf", "body"):
+        # Plain message.
+        raise ValidationFailed(code="SOURCE_INVALID", message="Pick the PDF value or the email value.")
+    # Something must differ.
+    if not field.body_value:
+        # Plain message.
+        raise InvalidTransition(code="NOTHING_TO_PICK", message="The email and the PDF agree on this value.")
+    # The body value becomes the user's value; the file value is kept as read.
+    if source == "body":
+        # Edited to the body value.
+        field.edited_value, field.review = field.body_value, ExtractedField.Review.EDITED
+    else:
+        # File value checked.
+        field.review = ExtractedField.Review.APPROVED
+    # Old body value for the audit sentence.
+    body, field.body_value = field.body_value, ""
+    # Save the three columns.
+    field.save(update_fields=["edited_value", "review", "body_value"])
+    # Audit sentence.
+    return (
+        f"Picked the {'email' if source == 'body' else 'PDF'} value of {field.label} (email said {body[:80]})"
+    )
+
+
 def set_line(field: ExtractedField, state, value=None) -> str:
     """Purpose:  Approve, reject or reset one contract line, or give it a new value.
     Inputs:   field - the line; state - pending, approved or rejected; value - optional new value.
@@ -174,11 +207,16 @@ def set_line(field: ExtractedField, state, value=None) -> str:
 def is_checked(field: ExtractedField, high: float) -> bool:
     """Purpose:  Say whether a field needs no more attention from the user.
     Inputs:   field - the field; high - the confidence threshold (0 to 1).
-    Output:   True when a person checked it, or it was read with high confidence and not rejected.
+    Output:   True when a person checked it, or it was read with high confidence and not rejected,
+              and no body value waits for a pick.
     Errors:   none.
     Security: none.
     Scope:    SOW steps 1-4
     """
+    # An open body-against-file difference always needs the user (default Q2).
+    if field.body_value:
+        # Not checked yet.
+        return False
     # A person's check, or a confident reading nobody rejected.
     return field.review in CHECKED_REVIEWS or (field.review == "pending" and field.confidence >= high)
 
@@ -201,6 +239,8 @@ def field_view(field: ExtractedField, high: float) -> dict:
         "raw": field.source_hint,
         "edited": field.review == ExtractedField.Review.EDITED,
         "checked": is_checked(field, high),
+        "found": bool(field.extracted_value),
+        "bodyValue": field.body_value or None,
     }
 
 

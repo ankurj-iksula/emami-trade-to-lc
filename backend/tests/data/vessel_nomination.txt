@@ -1,0 +1,16 @@
+Vessel Nomination
+We nominate the following vessel for the cargo under Ref Ctr TST-SC-500.
+Contract Ref: TST-SC-500
+Vessel Name: MT Test Star
+IMO Number: 9100009
+Flag: Testland
+Year Built: 2015
+DWT: 19,990
+Cargo Capacity: 6,500 MT
+Classification Society: Test Class Register
+Insurance / P&I: Test Mutual Club, valid until 20 February 2026
+Hull & Machinery: Test Hull Insurers
+Last Drydock: 10 March 2024
+Last SIRE Inspection: 05 May 2025
+Discharge Port: Kandla
+ETA: 20 September 2025

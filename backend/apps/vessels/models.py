@@ -1,9 +1,12 @@
-"""Module: vessels / nomination, compliance and timeline tables.
-A nomination links a vessel to a trade. Compliance checks come from the Q88 fields and the vessel
-master. Follow-up emails are linked to the nomination by vessel name and kept as timeline events.
-Scope: SOW step 3
+"""Module: vessels / nomination and timeline tables.
+A nomination links a vessel to a trade; it may wait unlinked until its contract is known (default
+Q6). Its vessel fields are read into an extraction and reviewed there. Follow-up emails are linked
+to the nomination by vessel name and kept as timeline events. Compliance results are worked out
+when shown, never stored, so a changed admin setting applies at once.
+Scope: SOW step 3; BRD S3-F01..S3-F09, S3-A01..S3-A07
 """
 
+from django.conf import settings
 from django.db import models
 
 from apps.core.models import TrackedModel
@@ -22,28 +25,32 @@ class VesselNomination(TrackedModel):
 
         # Waiting for the Trade team.
         PENDING = "pending", "Pending approval"
-        # Approved; financing request is created.
+        # Approved; Step 4 is open.
         APPROVED = "approved", "Approved"
-        # Rejected; the seller must nominate again.
-        REJECTED = "rejected", "Rejected"
-        # Discharge finished.
-        COMPLETED = "completed", "Completed"
+        # Not accepted; the seller must nominate another vessel.
+        REJECTED = "rejected", "Not accepted"
+        # A later nomination for the same trade took its place before approval.
+        REPLACED = "replaced", "Substituted"
 
-    # Trade the vessel carries.
-    trade = models.ForeignKey(Trade, on_delete=models.CASCADE, related_name="nominations")
-    # Vessel master row, once matched by IMO number.
+    # Trade the vessel carries; empty while no trade matches (default Q6).
+    trade = models.ForeignKey(
+        Trade, null=True, blank=True, on_delete=models.CASCADE, related_name="nominations"
+    )
+    # Vessel master row, matched by IMO number.
     vessel = models.ForeignKey(Vessel, null=True, blank=True, on_delete=models.PROTECT)
     # Vessel name as written; the key that links follow-up emails.
     vessel_name = models.CharField(max_length=120, db_index=True)
+    # Contract reference as read, used to link the nomination later.
+    reference = models.CharField(max_length=80, blank=True, db_index=True)
     # IMO number from the Q88.
     imo_number = models.CharField(max_length=10, blank=True)
-    # Insurance status from the Q88.
+    # Insurance text from the Q88.
     insurance_status = models.CharField(max_length=200, blank=True)
     # Cargo capacity from the Q88, in cubic metres.
     cargo_capacity_m3 = models.PositiveIntegerField(null=True, blank=True)
     # Classification society from the Q88.
     classification_society = models.CharField(max_length=120, blank=True)
-    # Discharge port.
+    # Discharge port as written.
     discharge_port = models.CharField(max_length=200, blank=True)
     # Latest estimated arrival.
     eta = models.DateTimeField(null=True, blank=True)
@@ -55,6 +62,20 @@ class VesselNomination(TrackedModel):
     extraction = models.ForeignKey(Extraction, null=True, blank=True, on_delete=models.PROTECT)
     # Review state.
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
+    # A user confirmed or chose the link to the trade (Q-S3-F09-1).
+    link_confirmed = models.BooleanField(default=False)
+    # Conditions the user accepted: rule id to the reason given (Q-S3-A05-1).
+    acks = models.JSONField(default=dict, blank=True)
+    # Who approved or turned down the vessel.
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # When the vessel was approved or turned down.
+    decided_at = models.DateTimeField(null=True, blank=True)
+    # Reason given when the vessel was turned down.
+    decision_reason = models.CharField(max_length=300, blank=True)
+    # When a user closed the voyage (Q-S3-A07-1); empty while it runs.
+    voyage_closed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         """Table options."""
@@ -62,64 +83,30 @@ class VesselNomination(TrackedModel):
         # Table name carries the module name.
         db_table = "vessels_nomination"
         # Newest first.
-        ordering = ["-created_at"]
-
-
-class ComplianceCheck(models.Model):
-    """One line of the compliance checklist for a nomination."""
-
-    # Check results.
-    class Result(models.TextChoices):
-        """Outcome of one rule."""
-
-        # Rule met.
-        PASS = "pass", "Pass"
-        # Rule not met.
-        FAIL = "fail", "Mismatch"
-        # A certificate or inspection is out of date.
-        EXPIRED = "expired", "Expired"
-        # Data missing; a person must check.
-        UNKNOWN = "unknown", "Needs check"
-
-    # Nomination checked.
-    nomination = models.ForeignKey(VesselNomination, on_delete=models.CASCADE, related_name="checks")
-    # Rule key, for example capacity_vs_quantity.
-    rule = models.CharField(max_length=64)
-    # Label shown on screen.
-    label = models.CharField(max_length=120)
-    # Outcome.
-    result = models.CharField(max_length=8, choices=Result.choices)
-    # Short reason shown next to the result.
-    detail = models.CharField(max_length=300, blank=True)
-
-    class Meta:
-        """Table options."""
-
-        # Table name carries the module name.
-        db_table = "vessels_compliance_check"
-        # One line per rule per nomination.
-        constraints = [
-            models.UniqueConstraint(fields=["nomination", "rule"], name="vessels_check_rule_unique"),
-        ]
+        ordering = ["-created_at", "-id"]
 
 
 class VesselEvent(models.Model):
-    """One entry of the vessel timeline: nomination, ETA/ETD update, discharge or completion."""
+    """One entry of the vessel timeline: the nomination, an ETA, ETD, NOR or discharge update."""
 
     # Event types on the timeline.
     class Kind(models.TextChoices):
         """What happened."""
 
         # Nomination received.
-        NOMINATED = "nominated", "Nominated"
+        NOMINATION = "nomination", "Nomination"
         # Arrival estimate changed.
         ETA = "eta", "ETA update"
         # Departure estimate changed.
         ETD = "etd", "ETD update"
+        # Loading reported.
+        LOADING = "loading", "Loading update"
         # Cargo discharged.
-        DISCHARGE = "discharge", "Discharge"
-        # Discharge finished.
-        COMPLETED = "completed", "Completed"
+        DISCHARGE = "discharge", "Discharge update"
+        # Discharge port changed; waits for a user (Q-S3-A06-2).
+        PORT_CHANGE = "portchange", "Port change"
+        # Any other update about the vessel.
+        OTHER = "other", "Vessel update"
 
     # Nomination the event belongs to.
     nomination = models.ForeignKey(VesselNomination, on_delete=models.CASCADE, related_name="events")
@@ -133,13 +120,15 @@ class VesselEvent(models.Model):
     port = models.CharField(max_length=200, blank=True)
     # Email the event came from.
     source_email = models.ForeignKey(InboundEmail, null=True, blank=True, on_delete=models.SET_NULL)
-    # Short note.
+    # Plain sentence shown on the timeline.
     note = models.CharField(max_length=300, blank=True)
+    # When a user accepted a port change; empty otherwise.
+    accepted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         """Table options."""
 
         # Table name carries the module name.
         db_table = "vessels_event"
-        # Timeline order.
-        ordering = ["nomination", "event_at"]
+        # Arrival order.
+        ordering = ["id"]

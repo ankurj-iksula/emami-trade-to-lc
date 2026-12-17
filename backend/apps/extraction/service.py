@@ -30,6 +30,10 @@ class SourceText:
     reader: str
     # Pages read across files.
     page_count: int
+    # The email body alone (empty for an upload).
+    body: str = ""
+    # The text of the files alone.
+    files: str = ""
 
 
 class ExtractionService:
@@ -79,10 +83,14 @@ class ExtractionService:
         """
         # Text of every readable file.
         parts = readable(map(self.file_text, email.attachments.all()))
+        # File text alone.
+        files = "\n\n".join(part[0] for part in parts)
         # Body first, then files.
-        text = "\n\n".join([email.body_text] + [part[0] for part in parts])
+        text = "\n\n".join(filter(None, [email.body_text, files]))
         # Reader of the first read file, or the body; pages across files.
-        return SourceText(text, parts[0][1] if parts else "email_body", sum(part[2] for part in parts))
+        reader = parts[0][1] if parts else "email_body"
+        # Both parts kept apart for the body-against-file check (default Q2).
+        return SourceText(text, reader, sum(part[2] for part in parts), email.body_text, files)
 
     def classify(self, email: InboundEmail, source: SourceText) -> str:
         """Purpose:  Decide and store what kind of trade email this is.
@@ -118,8 +126,8 @@ class ExtractionService:
         """
         # Field list for this kind.
         specs = fields_for(kind)
-        # AI readings by key.
-        readings = {item.key: item for item in self.ai.extract(specs, source.text, hints)}
+        # AI readings by key, with the body values that differ from the file.
+        readings, body_values = self.readings(specs, source, hints)
         # Extraction and its fields together.
         with transaction.atomic():
             # Header row.
@@ -132,9 +140,99 @@ class ExtractionService:
                 **links,
             )
             # One field row per expected field, in screen order.
-            save_fields(extraction, specs, readings)
+            save_fields(extraction, specs, readings, body_values)
         # Saved extraction.
         return extraction
+
+    def readings(self, specs, source: SourceText, hints: str) -> tuple[dict, dict]:
+        """Purpose:  Read the fields; when an email has both a body and files, read each apart.
+        Inputs:   specs - expected fields; source - the text; hints - supplier hints.
+        Output:   (readings by key, body values that differ from the file by key).
+        Errors:   UpstreamFailed from the AI client.
+        Security: none.
+        Scope:    BRD S1-D01; default Q2 (the file wins, a different body value is shown)
+        """
+        # One source only: one reading.
+        if not (source.body.strip() and source.files.strip()):
+            # Readings of the whole text, no body differences.
+            return by_key(self.ai.extract(specs, source.text, hints)), {}
+        # File and body read apart.
+        files = by_key(self.ai.extract(specs, source.files, hints))
+        # Body readings.
+        body = by_key(self.ai.extract(specs, source.body, hints))
+        # File value wins; the body fills a gap.
+        return merge_readings(files, body), body_differences(files, body)
+
+
+def by_key(items) -> dict:
+    """Purpose:  Readings keyed by field key.
+    Inputs:   items - FieldReading list.
+    Output:   dict key -> FieldReading.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW steps 1-4
+    """
+    # Keyed.
+    return {item.key: item for item in items}
+
+
+def merge_readings(files: dict, body: dict) -> dict:
+    """Purpose:  Use the file reading of each field, or the body reading where the file has none.
+    Inputs:   files, body - readings by key.
+    Output:   readings by key.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q2
+    """
+    # Every key either side knows.
+    keys = files.keys() | body.keys()
+    # File first.
+    return {
+        key: files[key] if key in files and files[key].value else body.get(key, files.get(key))
+        for key in keys
+    }
+
+
+def body_differences(files: dict, body: dict) -> dict[str, str]:
+    """Purpose:  Body values that say something else than the file value of the same field.
+    Inputs:   files, body - readings by key.
+    Output:   dict key -> body value.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q2
+    """
+    # File value of each key ("" when the file has none).
+    file_values = {key: reading.value for key, reading in files.items()}
+    # Both sides read and different after spacing and case are ignored.
+    return {
+        key: reading.value
+        for key, reading in body.items()
+        if differs(file_values.get(key, ""), reading.value)
+    }
+
+
+def differs(file_value: str, body_value: str) -> bool:
+    """Purpose:  Say whether a body value says something else than a file value.
+    Inputs:   file_value, body_value - the two readings ("" when not read).
+    Output:   True when both are read and differ after spacing and case are ignored.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q2
+    """
+    # Both present and different.
+    return bool(file_value and body_value) and same_text(file_value) != same_text(body_value)
+
+
+def same_text(value: str) -> str:
+    """Purpose:  A value with spacing and case removed, for comparing two readings.
+    Inputs:   value - text.
+    Output:   the normalised text.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q2
+    """
+    # Lower case, single spaces.
+    return " ".join(value.lower().split())
 
 
 def readable(parts) -> list[tuple[str, str, int]]:
@@ -149,9 +247,10 @@ def readable(parts) -> list[tuple[str, str, int]]:
     return [part for part in parts if part[0]]
 
 
-def save_fields(extraction: Extraction, specs, readings: dict[str, FieldReading]) -> None:
+def save_fields(extraction: Extraction, specs, readings: dict, body_values: dict | None = None) -> None:
     """Purpose:  Save one field row per expected field and the average confidence.
-    Inputs:   extraction - header row; specs - expected fields; readings - AI readings by key.
+    Inputs:   extraction - header row; specs - expected fields; readings - AI readings by key;
+              body_values - body values that differ from the file, by key.
     Output:   none.
     Errors:   none beyond database errors.
     Security: none.
@@ -168,6 +267,7 @@ def save_fields(extraction: Extraction, specs, readings: dict[str, FieldReading]
             extracted_value=readings.get(spec.key, FieldReading(spec.key, "", 0.0)).value,
             confidence=readings.get(spec.key, FieldReading(spec.key, "", 0.0)).confidence,
             source_hint=readings.get(spec.key, FieldReading(spec.key, "", 0.0)).source_hint,
+            body_value=(body_values or {}).get(spec.key, ""),
         )
         for index, spec in enumerate(specs)
     ]

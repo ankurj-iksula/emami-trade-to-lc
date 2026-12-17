@@ -1,0 +1,199 @@
+"""Module: lc / review and approval commands of a pack.
+editSwift and setDeclaration change a draft; submitPack sends it for approval; approvePack and
+returnPack are the approval authority's decision. The approver must be a different user from the
+one who prepared the pack (Q10). Every change is audited by the command engine.
+Scope: BRD S5-A07, S5-A08, S5-A09, S5-W17; defaults Q10, Q13, Q-S5-A08-1
+"""
+
+from django.utils import timezone
+
+from apps.core.engines.commands import refuse
+from apps.core.errors import ValidationFailed
+from apps.lc import checks, declarations, fields
+from apps.lc.packs import Status, base_of, mark_changed, open_pack, require_state
+from apps.trades import steps
+
+# Longest SWIFT field text accepted.
+MAX_FIELD_CHARS = 2000
+
+
+def text_of(value, limit: int) -> str:
+    """Purpose:  Read a typed text value.
+    Inputs:   value - text or None; limit - longest length accepted.
+    Output:   the trimmed text; "" for None.
+    Errors:   ValidationFailed for a value that is not text or is too long.
+    Security: OWASP A03 - type and size checked.
+    Scope:    SOW step 5
+    """
+    # None reads as empty.
+    text = "" if value is None else value
+    # Text of a fitting length only.
+    if not isinstance(text, str) or len(text) > limit:
+        # Plain message.
+        raise ValidationFailed(code="VALUE_INVALID", message=f"Enter a text of at most {limit} characters.")
+    # Trimmed.
+    return text.strip()
+
+
+def check_editable(spec: fields.FieldDef) -> None:
+    """Purpose:  Stop an edit of a field that comes from its source or from the declarations.
+    Inputs:   spec - the field.
+    Output:   none.
+    Errors:   InvalidTransition (409) for a locked or declared field.
+    Security: OWASP A04 - locked values cannot be changed through the API.
+    Scope:    BRD S5-A08; defaults Q-S5-A08-1, Q-S5-F12-1
+    """
+    # Locked fields change only in their earlier step.
+    if spec.locked:
+        # Plain sentence.
+        refuse(
+            f"{spec.label} comes from {fields.SOURCE_NAMES[spec.source]} and cannot be changed on the draft. "
+            "Reopen the earlier step to change it.",
+            code="FIELD_LOCKED",
+        )
+    # The expiry date is a declaration.
+    if spec.key in fields.DECLARED:
+        # Plain sentence.
+        refuse("Enter the expiry date in the declarations.", code="FIELD_DECLARED")
+
+
+def edit_swift(trade, body: dict, _user) -> str:
+    """Purpose:  Command editSwift: change one SWIFT field of a draft; an empty value restores the source.
+    Inputs:   trade; body {"bank", "key", "value"}; _user - unused.
+    Output:   the audit sentence with the old and the new value.
+    Errors:   ValidationFailed, NotFound, InvalidTransition (locked field or pack not a draft).
+    Security: OWASP A09 - old and new values go to the audit trail.
+    Scope:    BRD S5-A08, S5-W05; default Q-S5-A08-1
+    """
+    # The draft.
+    app = open_pack(trade, body)
+    # Drafts only.
+    require_state(app, {Status.DRAFT}, "Return the pack to draft before changing a field.")
+    # The field, checked.
+    spec = fields.spec_of(body["key"])
+    # Locked and declared fields are refused.
+    check_editable(spec)
+    # New value and the value it replaces.
+    value, old = (
+        text_of(body.get("value"), MAX_FIELD_CHARS),
+        fields.final_of(app, base_of(app)).get(spec.key, ""),
+    )
+    # Store or clear the change.
+    app.overrides = {key: text for key, text in app.overrides.items() if key != spec.key} | (
+        {spec.key: value} if value else {}
+    )
+    # Documents must be generated again.
+    mark_changed(app)
+    # Save.
+    app.save(update_fields=["overrides", "generated_at", "updated_at"])
+    # Audit sentence.
+    return f"Changed {spec.title} for {app.bank} from '{old[:100]}' to '{value[:100] or 'the source value'}'"
+
+
+def set_declaration(trade, body: dict, _user) -> str:
+    """Purpose:  Command setDeclaration: set FEMA, OGL, insurance value, policy copy or expiry on a draft.
+    Inputs:   trade; body {"bank", "key", "value"}; _user - unused.
+    Output:   the audit sentence.
+    Errors:   ValidationFailed, NotFound, InvalidTransition.
+    Security: OWASP A03 - each key has its own checker.
+    Scope:    BRD S5-F12, S5-F17..S5-F19, S5-D08
+    """
+    # The draft.
+    app = open_pack(trade, body)
+    # Drafts only.
+    require_state(app, {Status.DRAFT}, "Return the pack to draft before changing a declaration.")
+    # Check and store the value.
+    shown = declarations.setter_of(body["key"])(app, body["value"])
+    # Documents must be generated again.
+    mark_changed(app)
+    # Save.
+    app.save()
+    # Audit sentence.
+    return f"Set {body['key']} for {app.bank}: {shown}"
+
+
+def submit_pack(trade, body: dict, user) -> str:
+    """Purpose:  Command submitPack: send a complete, generated draft for approval.
+    Inputs:   trade; body {"bank"}; user - who submits.
+    Output:   the audit sentence.
+    Errors:   InvalidTransition naming every missing item.
+    Security: OWASP A04 - completeness is checked on the server.
+    Scope:    BRD S5-A09, S5-W17, S5-F17..S5-F19
+    """
+    # The draft.
+    app = open_pack(trade, body)
+    # Drafts only.
+    require_state(app, {Status.DRAFT}, "Only a draft pack can be submitted.")
+    # What is missing.
+    problems = checks.submit_problems(app, base_of(app))
+    # Refuse with every reason.
+    if problems:
+        # One sentence list.
+        refuse("The pack cannot be submitted yet. " + " ".join(problems), code="PACK_NOT_READY")
+    # Submitted.
+    app.status, app.submitted_by, app.submitted_at, app.return_reason = (
+        Status.SUBMITTED,
+        user,
+        timezone.now(),
+        "",
+    )
+    # Save.
+    app.save()
+    # Audit sentence.
+    return f"Submitted the LC pack for {app.bank} for approval"
+
+
+def decide(app, status: str, user, reason: str) -> None:
+    """Purpose:  Record the approval authority's decision on a pack.
+    Inputs:   app - the pack; status - approved or draft; user - who decides; reason - for a return.
+    Output:   none.
+    Errors:   none.
+    Security: OWASP A09 - who decided and when is kept.
+    Scope:    BRD S5-W17, S5-A09
+    """
+    # Decision.
+    app.status, app.decided_by, app.decided_at, app.return_reason = status, user, timezone.now(), reason
+    # Save.
+    app.save()
+
+
+def approve_pack(trade, body: dict, user) -> str:
+    """Purpose:  Command approvePack: approve a submitted pack.
+    Inputs:   trade; body {"bank"}; user - the approver.
+    Output:   the audit sentence.
+    Errors:   InvalidTransition when the pack is not submitted or the approver prepared it.
+    Security: OWASP A04 four eyes - the approver is never the preparer or the submitter (Q10).
+    Scope:    BRD S5-A09; default Q10
+    """
+    # The pack.
+    app = open_pack(trade, body)
+    # Submitted packs only.
+    require_state(app, {Status.SUBMITTED}, "Only a submitted pack can be approved.")
+    # A second user.
+    if user.pk in {app.generated_by_id, app.submitted_by_id}:
+        # Plain sentence.
+        refuse("A different user must approve the pack. You prepared it.", code="SAME_USER")
+    # Approved.
+    decide(app, Status.APPROVED, user, "")
+    # Audit sentence.
+    return f"Approved the LC pack for {app.bank}"
+
+
+def return_pack(trade, body: dict, user) -> str:
+    """Purpose:  Command returnPack: send a submitted or approved pack back to draft with a reason.
+    Inputs:   trade; body {"bank", "reason"}; user - who returns it.
+    Output:   the audit sentence.
+    Errors:   ValidationFailed without a reason; InvalidTransition for other states.
+    Security: OWASP A09 - the reason is kept on the pack and in the audit.
+    Scope:    BRD S5-W17, S5-A09 (a returned draft goes back to LC preparation)
+    """
+    # The pack and the reason.
+    app, reason = open_pack(trade, body), steps.reason_of(body)
+    # Before it is sent.
+    require_state(
+        app, {Status.SUBMITTED, Status.APPROVED}, "Only a submitted or approved pack can be returned."
+    )
+    # Back to draft.
+    decide(app, Status.DRAFT, user, reason)
+    # Audit sentence.
+    return f"Returned the LC pack for {app.bank}: {reason}"

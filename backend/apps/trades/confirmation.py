@@ -10,13 +10,10 @@ from apps.core.engines.commands import Command, fixed_area, refuse, register
 from apps.core.roles import Area
 from apps.extraction import review
 from apps.extraction.models import Extraction
-from apps.trades import steps
+from apps.trades import fields, revision, steps
 from apps.trades.apply import apply_values
 from apps.trades.detail import register_section
 from apps.trades.models import ReviewStatus, Stage, Trade, TradeConfirmation
-
-# BRD rows of the field commands.
-FIELD_BRD = ("S1-A03", "S1-M02")
 
 
 def find_live(reference: str) -> Trade | None:
@@ -67,13 +64,13 @@ def on_trade_confirmation(extraction: Extraction) -> TradeConfirmation | None:
     live = find_live(reference)
     # A repeat is recorded on the earlier trade, never replaces it.
     if live:
-        # Identical repeat or a possible revision for the user.
-        record_action(
-            None,
-            "TC_DUPLICATE" if same_values(live, extraction) else "TC_REVISION",
-            live,
-            f"Reading {extraction.pk}",
-        )
+        # An identical repeat is only noted; a different one waits for the user (default Q1).
+        if same_values(live, extraction):
+            # History line.
+            record_action(None, "TC_DUPLICATE", live, f"Reading {extraction.pk}")
+        else:
+            # Held for a decision.
+            revision.hold(live, "tc", extraction)
         # No new trade.
         return None
     # New trade at Step 1.
@@ -110,42 +107,6 @@ def open_field(trade: Trade, body: dict):
     steps.must_be_open(trade, 1)
     # Field of this trade's own reading.
     return review.field_of(tc_reading(trade), body["key"])
-
-
-def edit_field(trade: Trade, body: dict, _user) -> str:
-    """Purpose:  Command editField: store the user's corrected value.
-    Inputs:   trade; body {"key", "value"}; _user - unused.
-    Output:   audit sentence.
-    Errors:   from open_field and the review engine.
-    Security: see open_field.
-    Scope:    BRD S1-A03
-    """
-    # Change through the engine.
-    return review.set_value(open_field(trade, body), body["value"])
-
-
-def revert_field(trade: Trade, body: dict, _user) -> str:
-    """Purpose:  Command revertField: put back the value as read.
-    Inputs:   trade; body {"key"}; _user - unused.
-    Output:   audit sentence.
-    Errors:   from open_field.
-    Security: see open_field.
-    Scope:    BRD S1-A03
-    """
-    # Change through the engine.
-    return review.revert(open_field(trade, body))
-
-
-def check_field(trade: Trade, body: dict, _user) -> str:
-    """Purpose:  Command checkField: the user agrees with the value.
-    Inputs:   trade; body {"key"}; _user - unused.
-    Output:   audit sentence.
-    Errors:   from open_field.
-    Security: see open_field.
-    Scope:    BRD S1-A03
-    """
-    # Change through the engine.
-    return review.mark_checked(open_field(trade, body))
 
 
 def countersigned(trade: Trade, _body: dict, _user) -> str:
@@ -266,12 +227,8 @@ def register_step() -> None:
     """
     # Area of every Step 1 command.
     area = fixed_area(Area.TRADE_CONFIRMATION)
-    # Edit a value.
-    register(Command("editField", area, edit_field, ("key", "value"), FIELD_BRD))
-    # Put back the value as read.
-    register(Command("revertField", area, revert_field, ("key",), FIELD_BRD))
-    # Agree with a value.
-    register(Command("checkField", area, check_field, ("key",), FIELD_BRD))
+    # TC fields are reviewed through the shared field commands.
+    fields.register_doc("tc", fields.ReviewedDoc(Area.TRADE_CONFIRMATION, open_field))
     # Signature received.
     register(Command("countersigned", area, countersigned, (), ("S1-W06",)))
     # Step rules.

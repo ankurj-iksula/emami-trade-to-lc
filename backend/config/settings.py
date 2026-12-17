@@ -130,6 +130,9 @@ SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 # Scripts in the page cannot read the session cookie.
 SESSION_COOKIE_HTTPONLY = True
+# Other origins allowed to post forms, for example the local screen server; empty in production,
+# where the screens and the API share one origin (OWASP A01 cross-site request forgery).
+CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "")
 
 # Background jobs run inline when Q_SYNC is on (tests and quick local checks).
 Q_CLUSTER["sync"] = env_flag("Q_SYNC", False)

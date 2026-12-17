@@ -4,6 +4,7 @@ becomes a quote. The approved allocation, funding code and confirmation cost flo
 Scope: SOW step 4
 """
 
+from django.conf import settings
 from django.db import models
 
 from apps.core.models import TrackedModel
@@ -27,8 +28,12 @@ class FinancingRequest(TrackedModel):
         RFQ_SENT = "rfq_sent", "RFQ sent"
         # At least one quote received.
         QUOTES_IN = "quotes_in", "Quotes received"
+        # Submitted; waits for a second user to approve (Q-S4-A06-1).
+        SUBMITTED = "submitted", "Submitted for approval"
         # Treasury approved the final allocation.
         APPROVED = "approved", "Approved"
+        # Closed because the seller substituted the vessel; kept for the record (Q-S4-M04-1).
+        SUBSTITUTED = "substituted", "Vessel substituted"
 
     # Trade being financed.
     trade = models.ForeignKey(Trade, on_delete=models.CASCADE, related_name="financing_requests")
@@ -37,7 +42,21 @@ class FinancingRequest(TrackedModel):
         VesselNomination, on_delete=models.PROTECT, related_name="financing_requests"
     )
     # Request state.
-    status = models.CharField(max_length=10, choices=Status.choices, default=Status.ALLOCATION, db_index=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.ALLOCATION, db_index=True)
+    # User who submitted the allocation for approval.
+    submitted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # When it was submitted.
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    # Second user who approved it.
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # When it was approved.
+    approved_at = models.DateTimeField(null=True, blank=True)
+    # Why the approver sent it back, shown until it is submitted again.
+    return_reason = models.CharField(max_length=300, blank=True)
 
     class Meta:
         """Table options."""
@@ -61,6 +80,8 @@ class BankAllocation(TrackedModel):
     allocated_mt = models.DecimalField(max_digits=12, decimal_places=3)
     # RFQ email sent to this bank.
     rfq_email = models.ForeignKey(OutboundEmail, null=True, blank=True, on_delete=models.SET_NULL)
+    # False once Treasury removed the bank; the line, its RFQ and its quote are kept for the record.
+    active = models.BooleanField(default=True)
 
     class Meta:
         """Table options."""
@@ -95,12 +116,18 @@ class BankQuote(TrackedModel):
     confirmation_cost_pct = models.DecimalField(max_digits=7, decimal_places=4, null=True, blank=True)
     # Tenor in days.
     tenor_days = models.PositiveSmallIntegerField(null=True, blank=True)
-    # Margin or spread, in basis points.
-    margin_bps = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    # Margin or spread, in percent (BRD S4-F06).
+    margin_pct = models.DecimalField(max_digits=7, decimal_places=4, null=True, blank=True)
     # Reference rate named by the bank, for example SOFR.
     reference_rate = models.CharField(max_length=40, blank=True)
     # Last day the quote is valid.
     valid_until = models.DateField(null=True, blank=True)
+    # Treasury's notes, for example a minimum charge or the bank's own wording (Q17, Q-S4-F04-1).
+    remarks = models.CharField(max_length=500, blank=True)
+    # Bank line quantity when the quote arrived, to mark a later change (Q-S4-A06-2).
+    quoted_mt = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    # Treasury's edits per screen key: {"from": old value, "by": user name, "at": ISO time}.
+    edits = models.JSONField(default=dict, blank=True)
     # Reply email.
     source_email = models.ForeignKey(InboundEmail, null=True, blank=True, on_delete=models.SET_NULL)
     # Fields read from the reply.

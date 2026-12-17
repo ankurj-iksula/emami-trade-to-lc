@@ -41,6 +41,26 @@ def route(extraction) -> bool:
         # Not taken.
         return False
     # Owner creates or updates its business record.
-    handler(extraction)
+    record = handler(extraction)
+    # The email belongs to the record's trade from now on.
+    link_email(extraction, getattr(record, "trade", None))
     # Taken.
     return True
+
+
+def link_email(extraction, trade) -> None:
+    """Purpose:  Link the email of a routed reading to its trade, when it has none yet.
+    Inputs:   extraction - the routed reading; trade - the trade of the record made, or None.
+    Output:   none.
+    Errors:   none.
+    Security: none; an email already linked is never moved here.
+    Scope:    BRD S1-W05 (documents of a trade)
+    """
+    # The email, if the reading came from one.
+    email = extraction.email
+    # Only an unlinked email with a known trade.
+    if email is not None and trade is not None and email.trade_id is None:
+        # Link and save one column.
+        email.trade = trade
+        # Save.
+        email.save(update_fields=["trade"])

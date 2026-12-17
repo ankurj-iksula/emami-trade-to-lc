@@ -1,24 +1,18 @@
 """Module: mailbox / mail list shapes.
-Turns stored inbound and outbound emails into the Mail shape of frontend/src/api/types.ts, and
-holds the mailbox settings (address, last check, confidence thresholds).
-Scope: SOW steps 1-5 (mail intake view), D17 (sent items), proposal P-M14 (single mailbox)
+Turns stored inbound emails, hand uploads and outbound emails into the Mail shape of
+frontend/src/api/types.ts. Values the system does not hold (duplicate of, bank) come back null.
+Scope: SOW steps 1-5 (mail intake view), D12/D13 (manual upload), D17 (sent items)
 """
 
-from datetime import UTC, datetime, timedelta
-
-from django.conf import settings
-
-from apps.core.errors import ValidationFailed
-from apps.core.providers import is_filled
-from apps.mailbox.models import DocumentKind, InboundEmail, OutboundEmail
-from apps.masters.models import AppSetting, setting
+from apps.mailbox.links import reading_trades
+from apps.mailbox.models import Attachment, DocumentKind, InboundEmail, OutboundEmail
 
 # Screen type and step of each document kind.
 KIND_TYPE = {
     DocumentKind.TRADE_CONFIRMATION: ("tc", 1),
     DocumentKind.SALES_CONTRACT: ("sc", 2),
     DocumentKind.VESSEL_NOMINATION: ("vn", 3),
-    DocumentKind.VESSEL_UPDATE: ("vn", 3),
+    DocumentKind.VESSEL_UPDATE: ("vu", 3),
     DocumentKind.BANK_QUOTE: ("quote", 4),
 }
 # Screen type and step of each outbound purpose.
@@ -27,15 +21,29 @@ PURPOSE_TYPE = {OutboundEmail.Purpose.RFQ: ("quote", 4), OutboundEmail.Purpose.L
 INBOUND_STATE = {"received": "new", "classified": "new", "extracted": "done", "linked": "done"}
 # Screen state of each outbound status.
 OUTBOUND_STATE = {"sent": "done"}
-# Setting keys of the confidence thresholds (percent).
-THRESHOLD_KEYS = ("confidence_high", "confidence_medium")
-# Highest percent a threshold may take.
-PERCENT_MAX = 100
+# Longest body text sent to the screen.
+BODY_MAX = 20000
 
 
-def inbound_mail(email: InboundEmail) -> dict:
+def link_state(chosen: bool, trade_id) -> str:
+    """Purpose:  The Mail linkState of an email or upload.
+    Inputs:   chosen - a user chose or confirmed the link; trade_id - linked trade or None.
+    Output:   "confirmed", "auto" or "none".
+    Errors:   none.
+    Security: none.
+    Scope:    SOW steps 1-5 (unlinked list)
+    """
+    # No trade: in the unlinked list.
+    if trade_id is None:
+        # Not linked.
+        return "none"
+    # Chosen by a user, or by the system.
+    return "confirmed" if chosen else "auto"
+
+
+def inbound_mail(email: InboundEmail, linked=None) -> dict:
     """Purpose:  One received email in the Mail shape.
-    Inputs:   email - the stored email, with attachments prefetched.
+    Inputs:   email - the stored email, with attachments prefetched; linked - its reading's trade id.
     Output:   the Mail dict.
     Errors:   none.
     Security: the storage path of files is never sent; only the file id.
@@ -43,41 +51,102 @@ def inbound_mail(email: InboundEmail) -> dict:
     """
     # Screen type and step; other kinds show as "other".
     kind_type, step = KIND_TYPE.get(email.kind, ("other", None))
+    # The trade a user chose, else the one the reading made.
+    trade_id = email.trade_id or linked
+    # First file; with none, the viewer shows the body text.
+    parts = file_parts(next(iter(email.attachments.all()), None))
+    # File id of the first file, else of the body.
+    parts["fileId"] = parts["fileId"] or f"eml-{email.pk}"
     # Mail shape.
-    return file_parts(email) | {
+    return (
+        parts
+        | inbound_head(email)
+        | {
+            "type": kind_type,
+            "trade": str(trade_id) if trade_id else None,
+            "step": step,
+            "linkState": link_state(email.link_confirmed, trade_id),
+        }
+    )
+
+
+def inbound_head(email: InboundEmail) -> dict:
+    """Purpose:  The fields of a received email that do not depend on its link.
+    Inputs:   email - the email.
+    Output:   part of the Mail shape.
+    Errors:   none.
+    Security: body text is cut to its screen size.
+    Scope:    contract mails()
+    """
+    # Shape part.
+    return {
         "id": f"in-{email.pk}",
         "box": "in",
         "from": email.sender,
         "name": email.sender,
         "subject": email.subject,
-        "type": kind_type,
         "confidence": round((email.kind_confidence or 0) * 100),
         "time": email.received_at.isoformat(timespec="minutes"),
-        "trade": str(email.trade_id) if email.trade_id else None,
-        "step": step,
         "state": INBOUND_STATE.get(email.status, "waiting"),
         "unread": email.status == "received",
-        "kind": email.failure_reason or email.get_kind_display(),
-        "body": email.body_text[:20000],
+        "kind": email.get_kind_display() if email.kind else "Not read yet",
+        "body": email.body_text[:BODY_MAX],
+        "unlinkedReason": email.failure_reason or None,
+        "duplicateOf": None,
+        "bank": None,
+        "notRelevant": email.not_relevant,
     }
 
 
-def file_parts(email: InboundEmail) -> dict:
-    """Purpose:  The first file of an email in the Mail shape (id and name, and size).
-    Inputs:   email - the stored email, with attachments prefetched.
-    Output:   {"file", "size"}; both None when the email has no file.
+def file_parts(first: Attachment | None) -> dict:
+    """Purpose:  The file of an email or upload in the Mail shape.
+    Inputs:   first - the stored file, or None.
+    Output:   {"file", "size", "fileId"}; all None when there is no file.
     Errors:   none.
-    Security: the storage path is never sent; "file" is "<id>:<name>" for GET /api/files/{id}.
+    Security: the storage path is never sent; the file opens at GET /api/files/{fileId}.
     Scope:    SOW steps 1-5 (document viewer)
     """
-    # First file, if any.
-    first = next(iter(email.attachments.all()), None)
     # No file.
     if first is None:
         # Empty parts.
-        return {"file": None, "size": None}
-    # Id and name, and size in KB.
-    return {"file": f"{first.pk}:{first.filename}", "size": f"{first.size_bytes // 1024} KB"}
+        return {"file": None, "size": None, "fileId": None}
+    # Name, size in KB and id.
+    return {"file": first.filename, "size": f"{first.size_bytes // 1024} KB", "fileId": f"att-{first.pk}"}
+
+
+def upload_mail(item: Attachment, reading: tuple) -> dict:
+    """Purpose:  One file a user uploaded by hand, as a Mail row of the inbox.
+    Inputs:   item - the stored file with its uploader; reading - (document kind, trade id or None).
+    Output:   the Mail dict.
+    Errors:   none.
+    Security: only the uploader's address and name are shown.
+    Scope:    D12, D13 (manual upload)
+    """
+    # Kind and trade of the file's reading.
+    kind, trade_id = reading
+    # Screen type and step.
+    kind_type, step = KIND_TYPE.get(kind, ("other", None))
+    # Who uploaded it.
+    who = item.uploaded_by.email if item.uploaded_by else ""
+    # Mail shape; an upload has no body.
+    return file_parts(item) | {
+        "id": f"up-{item.pk}",
+        "box": "in",
+        "from": who,
+        "name": "Uploaded by " + (who or "a user"),
+        "subject": item.filename,
+        "type": kind_type,
+        "confidence": 100,
+        "time": item.created_at.isoformat(timespec="minutes"),
+        "trade": str(trade_id) if trade_id else None,
+        "step": step,
+        "state": "done" if trade_id else "waiting",
+        "unread": False,
+        "kind": "Manual upload",
+        "body": "",
+        "linkState": link_state(True, trade_id),
+        "notRelevant": False,
+    }
 
 
 def outbound_mail(email: OutboundEmail) -> dict:
@@ -89,9 +158,9 @@ def outbound_mail(email: OutboundEmail) -> dict:
     Scope:    D17
     """
     # Screen type and step.
-    kind_type, step = PURPOSE_TYPE.get(email.purpose, ("report", None))
+    kind_type, step = PURPOSE_TYPE.get(email.purpose, ("other", None))
     # Mail shape; a failed send says so in "kind".
-    return {
+    return file_parts(None) | {
         "id": f"out-{email.pk}",
         "box": "out",
         "from": email.to_addresses,
@@ -105,86 +174,60 @@ def outbound_mail(email: OutboundEmail) -> dict:
         "state": OUTBOUND_STATE.get(email.status, "waiting"),
         "unread": False,
         "kind": f"{email.get_status_display()} {email.failure_reason}".strip(),
-        "body": email.body_text[:20000],
-        "file": None,
-        "size": None,
+        "body": email.body_text[:BODY_MAX],
+        "linkState": link_state(True, email.trade_id),
     }
 
 
+def inbound_mails(emails) -> list[dict]:
+    """Purpose:  Several received emails in the Mail shape, with their reading trades in few queries.
+    Inputs:   emails - stored emails with attachments prefetched.
+    Output:   list of Mail dicts.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW steps 1-5
+    """
+    # Emails as a list.
+    emails = list(emails)
+    # Reading trade per email.
+    readings = reading_trades("email_id", [email.pk for email in emails])
+    # Shapes.
+    return [inbound_mail(email, readings.get(email.pk, (None, None))[1]) for email in emails]
+
+
+def upload_mails(items) -> list[dict]:
+    """Purpose:  Several hand uploads in the Mail shape.
+    Inputs:   items - stored files with no email, with uploaders joined.
+    Output:   list of Mail dicts.
+    Errors:   none.
+    Security: none.
+    Scope:    D12, D13
+    """
+    # Files as a list.
+    items = list(items)
+    # Reading kind and trade per file; a kept file has its own trade.
+    readings = reading_trades("attachment_id", [item.pk for item in items])
+    # Shapes.
+    return [upload_mail(item, readings.get(item.pk, ("", item.trade_id))) for item in items]
+
+
 def all_mails(limit: int = 300) -> list[dict]:
-    """Purpose:  Received and sent emails together, newest first.
+    """Purpose:  Received emails, hand uploads and sent emails together, newest first.
     Inputs:   limit - most rows of each box.
     Output:   list of Mail dicts.
     Errors:   none.
     Security: none.
-    Scope:    SOW steps 1-5; D17
+    Scope:    SOW steps 1-5; D12/D13; D17
     """
     # Newest received, with files in one extra query.
     inbound = InboundEmail.objects.prefetch_related("attachments").order_by("-received_at")[:limit]
+    # Newest hand uploads.
+    uploads = (
+        Attachment.objects.filter(email=None).select_related("uploaded_by").order_by("-created_at")[:limit]
+    )
     # Newest sent.
-    outbound = OutboundEmail.objects.order_by("-created_at")[:limit]
-    # Both boxes, newest first.
-    rows = [inbound_mail(e) for e in inbound] + [outbound_mail(e) for e in outbound]
-    # Sort on the time text (ISO sorts by time).
+    outbound = [outbound_mail(e) for e in OutboundEmail.objects.order_by("-created_at")[:limit]]
+    # All boxes, newest first (ISO times sort by time).
+    rows = inbound_mails(inbound) + upload_mails(uploads) + outbound
+    # Sorted.
     return sorted(rows, key=lambda row: row["time"], reverse=True)
-
-
-def thresholds() -> dict:
-    """Purpose:  The confidence thresholds (percent) the review screens use.
-    Inputs:   none.
-    Output:   {"high", "medium"}.
-    Errors:   none.
-    Security: none.
-    Scope:    see docs/OPEN_QUESTIONS.md (thresholds are an admin setting)
-    """
-    # Stored as text settings.
-    high, medium = (setting(key) for key in THRESHOLD_KEYS)
-    # Numbers for the screen.
-    return {"high": int(high or 0), "medium": int(medium or 0)}
-
-
-def save_thresholds(body: dict) -> None:
-    """Purpose:  Save new thresholds after checking them.
-    Inputs:   body - {"high", "medium"}.
-    Output:   none.
-    Errors:   ValidationFailed unless 0 <= medium < high <= 100.
-    Security: OWASP A03 - numbers only, inside a fixed range.
-    Scope:    API_CONTRACT PUT /settings/thresholds
-    """
-    # Whole numbers only.
-    try:
-        # Both values.
-        high, medium = int(body.get("high")), int(body.get("medium"))
-    except (TypeError, ValueError) as error:  # failure path
-        # Plain message.
-        raise ValidationFailed(code="THRESHOLDS_INVALID", message="Enter whole numbers.") from error
-    # Order and range.
-    if not 0 <= medium < high <= PERCENT_MAX:
-        # Plain message.
-        raise ValidationFailed(code="THRESHOLDS_INVALID", message="High must be above medium, both 0 to 100.")
-    # Save both.
-    for key, value in zip(THRESHOLD_KEYS, (high, medium), strict=True):
-        # One row per key.
-        AppSetting.objects.filter(key=key).update(value=str(value))
-
-
-def mailbox_settings() -> dict:
-    """Purpose:  The mailbox panel: address, last check, connection and thresholds.
-    Inputs:   none.
-    Output:   the MailboxSettings dict.
-    Errors:   none.
-    Security: no secret is sent; only the mailbox address.
-    Scope:    P-M14 (single mailbox); D16 (Microsoft Graph)
-    """
-    # Graph when configured, else the local drop folder.
-    graph = is_filled(settings.GRAPH)
-    # Emails in the last seven days.
-    week = InboundEmail.objects.filter(received_at__gte=datetime.now(UTC) - timedelta(days=7)).count()
-    # Panel shape.
-    return {
-        "address": settings.GRAPH["mailbox"] if graph else "Local drop folder (development)",
-        "lastSync": setting("mailbox_last_sync"),
-        "connected": graph or settings.MAIL_DROP_DIR.exists(),
-        "emailsThisWeek": week,
-        "thresholds": thresholds(),
-    }

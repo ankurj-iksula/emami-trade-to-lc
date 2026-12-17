@@ -1,0 +1,16 @@
+Vessel Nomination
+We nominate the following vessel for the cargo under Ref Ctr TST-SC-500.
+Contract Ref: TST-SC-500
+Vessel Name: MT Test Moon
+IMO Number: 9100001
+Flag: Testland
+Year Built: 2012
+DWT: 15,000
+Cargo Capacity: 4,000 MT
+Classification Society: Unknown Society
+Insurance / P&I: Test Mutual Club, valid until 01 September 2025
+Hull & Machinery: Test Hull Insurers, valid until 01 September 2025
+Last Drydock: 10 March 2024
+Last SIRE Inspection: 05 May 2025
+Discharge Port: Kandla
+ETA: 20 September 2025

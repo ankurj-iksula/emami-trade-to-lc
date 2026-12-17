@@ -184,7 +184,7 @@ class ReconciliationLine(models.Model):
     outcome = models.CharField(max_length=8, choices=Outcome.choices)
     # Short reason, for example "origin differs".
     note = models.CharField(max_length=300, blank=True)
-    # The user's decision: accepted, flagged or amend; empty until decided.
+    # The user's decision: accepted (with a reason) or rejected; empty until decided (default Q4).
     decision = models.CharField(max_length=8, blank=True)
     # The user's reason for the decision.
     decision_note = models.CharField(max_length=300, blank=True)

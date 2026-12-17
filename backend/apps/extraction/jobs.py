@@ -103,9 +103,11 @@ def run_pipeline(email: InboundEmail) -> None:
         return
     # Fields for review, linked to the email and its first file.
     extraction = service.extract(kind, source, {"email": email, "attachment": email.attachments.first()})
-    # Step module creates or updates its record.
-    routed = route(extraction)
-    # Status shows whether a step module took it.
-    email.status = InboundEmail.Status.LINKED if routed else InboundEmail.Status.EXTRACTED
+    # Step module creates or updates its record (and links the email to its trade).
+    route(extraction)
+    # Trade link as stored by the router.
+    email.refresh_from_db(fields=["trade"])
+    # Linked only when a trade took it; an unlinked one waits in the mailbox.
+    email.status = InboundEmail.Status.LINKED if email.trade_id else InboundEmail.Status.EXTRACTED
     # Save the status.
     email.save(update_fields=["status"])

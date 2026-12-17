@@ -12,7 +12,7 @@ from apps.core.errors import NotFound, ValidationFailed
 from apps.core.roles import Area
 from apps.extraction import review
 from apps.extraction.models import Extraction
-from apps.trades import steps
+from apps.trades import contract_keys, fields, revision, steps
 from apps.trades.apply import apply_values
 from apps.trades.detail import register_section
 from apps.trades.models import ReconciliationLine, ReviewStatus, SalesContract, Stage, Trade
@@ -27,9 +27,9 @@ DECIDE = (
 # Screen kind of each outcome.
 KIND = {"match": "match", "variance": "var", "missing": "var", "new": "new"}
 # Decisions a user may give.
-DECISIONS = frozenset({"accepted", "flagged", "amend"})
-# Decisions that need a reason.
-NEEDS_REASON = frozenset({"flagged", "amend"})
+DECISIONS = frozenset({"accepted", "rejected"})
+# Decisions that need a reason: both (default Q4 and the frontend contract).
+NEEDS_REASON = DECISIONS
 
 
 def mentions(trade: Trade, texts: list[str]) -> bool:
@@ -58,7 +58,7 @@ def find_trade_for(extraction: Extraction) -> Trade | None:
     email = extraction.email
     # Contract number, subject and body.
     texts = [
-        review.values_of(extraction).get("contract_no", ""),
+        review.values_of(extraction).get("contractNo", ""),
         getattr(email, "subject", ""),
         getattr(email, "body_text", ""),
     ]
@@ -80,8 +80,14 @@ def reconcile(contract: SalesContract) -> None:
     tc = getattr(contract.trade, "confirmation", None)
     # Its values.
     tc_values = review.values_of(tc.extraction) if tc and tc.extraction else {}
-    # Lines in contract screen order.
-    lines = compare(tc_values, review.values_of(contract.extraction), review.labels_of(contract.extraction))
+    # Contract values with the joined shipment period.
+    sc_values = contract_keys.with_shipment(review.values_of(contract.extraction))
+    # Terms both documents have, under the contract keys, in comparison order.
+    labels = contract_keys.compare_labels(review.labels_of(contract.extraction))
+    # Only compared terms are kept; other contract terms are on the terms card.
+    lines = compare(
+        contract_keys.tc_as_contract(tc_values), {key: sc_values.get(key, "") for key in labels}, labels
+    )
     # Replace earlier lines; decisions are made after this point.
     contract.reconciliation.all().delete()
     # Store the lines.
@@ -117,8 +123,8 @@ def on_sales_contract(extraction: Extraction, trade: Trade | None = None) -> Sal
     trade = trade or find_trade_for(extraction)
     # A live contract is never replaced automatically.
     if has_live_contract(trade):
-        # History shows the user a revision arrived.
-        record_action(None, "CONTRACT_REVISION", trade, f"Reading {extraction.pk}")
+        # Held for the user's decision (default Q5).
+        revision.hold(trade, "contract", extraction)
         # Nothing else changes.
         return None
     # Linked to a TC, or a contract-only trade at Step 2.
@@ -183,6 +189,34 @@ def open_contract(trade: Trade) -> SalesContract:
     return contract
 
 
+def open_field(trade: Trade, body: dict):
+    """Purpose:  The contract field a field command is about, while Step 2 is open.
+    Inputs:   trade; body - names "key".
+    Output:   the ExtractedField.
+    Errors:   InvalidTransition when Step 2 is not open; NotFound for no contract or field.
+    Security: only this trade's own contract is found.
+    Scope:    BRD S2-W05
+    """
+    # Field of the open contract's reading.
+    return review.field_of(open_contract(trade).extraction, body["key"])
+
+
+def refresh(trade: Trade) -> None:
+    """Purpose:  Compare again after an accepted contract revision.
+    Inputs:   trade.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q5
+    """
+    # The contract now holding the new reading.
+    contract = contract_of(trade)
+    # Compare when there is one.
+    if contract is not None and contract.extraction is not None:
+        # New lines, no decisions.
+        reconcile(contract)
+
+
 def decision_of(body: dict) -> tuple[str, str]:
     """Purpose:  Read and check the decision and reason of a decideVariance command.
     Inputs:   body - the command body.
@@ -196,11 +230,11 @@ def decision_of(body: dict) -> tuple[str, str]:
     # Known decisions only.
     if decision not in DECISIONS | {""}:
         # Plain message.
-        raise ValidationFailed(code="DECISION_INVALID", message="Choose accept, flag or amendment.")
-    # Flag and amendment need a reason.
+        raise ValidationFailed(code="DECISION_INVALID", message="Choose accept or reject.")
+    # Every decision needs a reason.
     if decision in NEEDS_REASON and not note:
         # Plain message.
-        raise ValidationFailed(code="REASON_REQUIRED", message="Give a reason.")
+        raise ValidationFailed(code="REASON_REQUIRED", message="Give a reason for this decision.")
     # Checked pair.
     return decision, note
 
@@ -218,7 +252,7 @@ def text_of(value) -> str:
 
 
 def decide_variance(trade: Trade, body: dict, _user) -> str:
-    """Purpose:  Command decideVariance: accept, flag or ask to amend one difference, or clear it.
+    """Purpose:  Command decideVariance: accept (with a reason) or reject one difference, or clear it.
     Inputs:   trade; body {"field", "decision" (or null), "note"}; _user - unused.
     Output:   audit sentence.
     Errors:   ValidationFailed; NotFound.
@@ -289,10 +323,8 @@ def ready(trade: Trade) -> list[str]:
     if contract is None:
         # Plain reason.
         return ["No sales contract has arrived for this trade."]
-    # Differences not accepted or flagged.
-    open_lines = contract.reconciliation.filter(outcome__in=DECIDE).exclude(
-        decision__in=("accepted", "flagged")
-    )
+    # Differences with no decision yet (accepted or rejected both count, default Q4).
+    open_lines = contract.reconciliation.filter(outcome__in=DECIDE).exclude(decision__in=DECISIONS)
     # Lines of a contract with no TC that are not approved or edited.
     open_manual = (
         contract.source == "manual"
@@ -314,10 +346,10 @@ def approved(trade: Trade, user) -> None:
     """
     # Contract values win over TC values.
     values = review.values_of(trade.contract.extraction)
-    # Onto the trade.
-    apply_values(trade, values)
+    # Onto the trade, renamed for the copier.
+    apply_values(trade, contract_keys.trade_values(values))
     # Seller's contract number.
-    trade.contract_reference = values.get("contract_no", trade.contract_reference)[:80]
+    trade.contract_reference = (values.get("contractNo") or trade.contract_reference)[:80]
     # Save every copied value.
     trade.save()
     # Close.
@@ -389,7 +421,7 @@ def tc_approved(trade: Trade, _user) -> None:
 def compare_rows(trade: Trade, _user) -> dict:
     """Purpose:  Sections compare, manualLines and manual of the trade screen.
     Inputs:   trade; _user - unused.
-    Output:   {"compare", "manualLines", "manual"}.
+    Output:   {"compare", "manualLines", "manual", "noTc", "contractFields"}.
     Errors:   none.
     Security: none.
     Scope:    SOW step 2
@@ -397,17 +429,33 @@ def compare_rows(trade: Trade, _user) -> dict:
     # The contract.
     contract = contract_of(trade)
     # Nothing yet.
-    if contract is None:
+    if contract is None or contract.extraction is None:
         # Empty sections.
-        return {"compare": [], "manualLines": [], "manual": False}
+        return {"compare": [], "manualLines": [], "manual": False, "noTc": False, "contractFields": []}
     # A contract with no TC is reviewed line by line.
-    manual = contract.source == "manual" and contract.extraction is not None
+    manual = contract.source == "manual"
     # Screen shapes.
     return {
         "compare": [row_view(line) for line in contract.reconciliation.all()],
         "manualLines": manual_lines(contract) if manual else [],
         "manual": manual,
+        "noTc": manual,
+        "contractFields": contract_fields(contract),
     }
+
+
+def contract_fields(contract: SalesContract) -> list[dict]:
+    """Purpose:  The contract terms card: every contract field in the TcField shape.
+    Inputs:   contract - a contract with a reading.
+    Output:   list of TcField dicts in screen order.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S2-W05
+    """
+    # Threshold once.
+    high = review.high_threshold()
+    # Screen order.
+    return [review.field_view(field, high) for field in contract.extraction.fields.all()]
 
 
 def manual_lines(contract: SalesContract) -> list[dict]:
@@ -464,5 +512,9 @@ def register_step() -> None:
     )
     # Compare again once the TC is checked.
     steps.RULES[1].on_approved.append(tc_approved)
+    # Contract fields through the shared field commands.
+    fields.register_doc("contract", fields.ReviewedDoc(Area.SALES_CONTRACT, open_field))
+    # Compare again after an accepted revision.
+    revision.REFRESH.setdefault("contract", []).append(refresh)
     # Screen section.
     register_section(compare_rows)

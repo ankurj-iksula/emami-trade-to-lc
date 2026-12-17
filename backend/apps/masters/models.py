@@ -78,6 +78,8 @@ class Bank(models.Model):
     rfq_email = models.EmailField(blank=True)
     # Name of the bank's application form layout used in the LC pack.
     application_form_layout = models.CharField(max_length=120, blank=True)
+    # Id of the email template used for this bank's RFQ; empty means no RFQ can be sent (Q-S4-M01-1).
+    rfq_template = models.CharField(max_length=40, blank=True)
     # Emami's LC limit with this bank, in US dollars.
     limit_usd = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
     # Switched off banks stay in history but are not offered for new allocations.
@@ -113,6 +115,20 @@ class Bank(models.Model):
         return f"{self.name} - {self.branch}" if self.branch else self.name
 
 
+# Kinds of bank template document (frontend TemplateKind), value and label.
+TEMPLATE_KIND_CHOICES = [
+    ("form", "Application form"),
+    ("annexure", "Annexure"),
+    ("fema", "FEMA declaration"),
+    ("ogl", "OGL declaration"),
+    ("insurance", "Insurance"),
+    ("undertaking", "Undertaking"),
+    ("covering", "Covering letter"),
+    ("stamp", "Stamp paper"),
+    ("other", "Other"),
+]
+
+
 class BankTemplate(models.Model):
     """Purpose:  One Word template in a bank's LC document set.
               Examples: application form, FEMA, OGL, undertaking, covering letter.
@@ -129,8 +145,14 @@ class BankTemplate(models.Model):
     document_name = models.CharField(max_length=120)
     # Order of the document inside the LC pack.
     sequence = models.PositiveSmallIntegerField(default=1)
-    # The Word file with template tags.
-    template_file = models.FileField(upload_to="bank_templates/")
+    # Kind of document (frontend TemplateKind); Step 5 lists enclosures on the covering letter.
+    kind = models.CharField(max_length=16, choices=TEMPLATE_KIND_CHOICES, default="other")
+    # The Word file with template tags (Django admin uploads); empty when stored through the file store.
+    template_file = models.FileField(upload_to="bank_templates/", blank=True)
+    # File name as uploaded, shown to the user only.
+    file_name = models.CharField(max_length=255, blank=True)
+    # Path in the file store of a template uploaded through the API; never sent to the browser.
+    blob_path = models.CharField(max_length=500, blank=True)
     # Switched off templates are left out of new LC packs.
     is_active = models.BooleanField(default=True)
 

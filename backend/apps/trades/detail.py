@@ -134,7 +134,7 @@ def progress_of(trade: Trade, user) -> dict:
         "owner": owner_name(trade),
         "current": min(step, len(STEP_AREA)),
         "status": status_of(trade),
-        "doneNotes": dict(trade.step_notes),
+        "doneNotes": {key: note for key, note in trade.step_notes.items() if key.isdigit()},
         "next": NEXT_ACTION[step],
         "needsMe": step in STEP_AREA and can_change(user, STEP_AREA[step]),
     }
@@ -209,6 +209,10 @@ def trade_detail(trade: Trade, user) -> dict:
     # Empty defaults so the screen never meets a missing key.
     detail.update(
         {"tcFields": [], "compare": [], "manualLines": [], "checks": [], "accepted": {}, "vesselEmails": []}
+    )
+    # Defaults for the parts added with the BRD shape.
+    detail.update(
+        {"documents": [], "contractFields": [], "noTc": False, "nominations": [], "pendingRevision": None}
     )
     # More defaults for later steps.
     detail.update({"financing": None, "packs": [], "log": log_of(trade)})

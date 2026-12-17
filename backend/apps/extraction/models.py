@@ -97,6 +97,9 @@ class ExtractedField(models.Model):
     source_hint = models.CharField(max_length=120, blank=True)
     # Line-level decision.
     review = models.CharField(max_length=10, choices=Review.choices, default=Review.PENDING)
+    # Value the email body gives when it differs from the attached file; the file value is used
+    # until the user picks one (default Q2). Empty when they agree or only one source exists.
+    body_value = models.TextField(blank=True)
 
     class Meta:
         """Table options."""

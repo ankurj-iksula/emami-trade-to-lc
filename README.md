@@ -12,7 +12,7 @@ Scope: the six steps of the proposal of 9 June 2026 (Option 1).
 5. LC application pack
 6. MIS and reports
 
-Stack: Django + Django REST Framework, django-q2 jobs on PostgreSQL, React + TypeScript + Ant Design,
+Stack: Django + Django REST Framework, django-q2 jobs on PostgreSQL, React + TypeScript + Tailwind CSS + Base UI,
 Microsoft Graph for the shared trade mailbox, Entra ID sign-in, Azure OpenAI and Azure AI Document
 Intelligence. Hosted in Emami's Azure subscription.
 

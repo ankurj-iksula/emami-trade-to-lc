@@ -46,24 +46,33 @@ TRADE_CONFIRMATION = (
 
 # Step 2: Sales Contract (trade, logistics, finance, legal and quantity fields).
 SALES_CONTRACT = (
-    FieldSpec("contract_no", "Contract No", "Trade", ("Contract Number",)),
-    FieldSpec("trade_date", "Date", "Trade", ("Contract Date",)),
-    FieldSpec("seller", "Seller", "Trade"),
-    FieldSpec("buyer", "Buyer", "Trade"),
+    FieldSpec("contractNo", "Contract number", "Trade", ("Contract No", "Contract Number")),
     FieldSpec("commodity", "Commodity", "Trade", ("Product", "Goods")),
+    FieldSpec("quality", "Quality", "Trade", ("Quality Spec", "Specification")),
+    FieldSpec("origin", "Origin", "Trade"),
     FieldSpec("quantity", "Quantity", "Quantity"),
     FieldSpec("tolerance", "Tolerance", "Quantity"),
     FieldSpec("price", "Price", "Finance"),
-    FieldSpec("basis", "Parity (Basis)", "Logistics", ("Basis", "Parity")),
-    FieldSpec("incoterm", "INCOTERM", "Logistics", ("Incoterms",)),
-    FieldSpec("origin", "Origin", "Trade"),
-    FieldSpec("shipment_window", "Shipment Window", "Logistics", ("Shipment", "Shipment Period")),
-    FieldSpec("load_port", "Port of Load", "Logistics", ("Load Port", "Loading Port")),
-    FieldSpec("discharge_port", "Port of Discharge", "Logistics", ("Discharge Port", "Destination")),
-    FieldSpec("payment_terms", "Payment Terms", "Finance", ("Payment",)),
-    FieldSpec("quality_spec", "Quality Spec", "Trade", ("Quality",)),
-    FieldSpec("insurance", "Insurance", "Legal"),
+    FieldSpec("parity", "Parity (price basis)", "Logistics", ("Parity (Basis)", "Parity", "Basis")),
+    FieldSpec("payment", "Payment terms", "Finance", ("Payment Terms", "Payment")),
+    FieldSpec("beneficiaryName", "Beneficiary name", "Trade", ("Beneficiary", "Seller")),
+    FieldSpec("beneficiaryAddress", "Beneficiary address", "Trade", ("Seller Address",)),
+    FieldSpec("loadPort", "Load port", "Logistics", ("Port of Load", "Loading Port")),
+    FieldSpec("dischargePort", "Discharge port", "Logistics", ("Port of Discharge", "Destination")),
+    FieldSpec(
+        "shipmentFrom", "Shipment from", "Logistics", ("Shipment Window", "Shipment Period", "Shipment")
+    ),
+    FieldSpec("latestShipment", "Latest shipment date", "Logistics", ("Latest Shipment",)),
+    FieldSpec("extensionClause", "Shipment extension clause", "Logistics", ("Extension",)),
+    FieldSpec("partialShipment", "Partial shipment", "Logistics", ("Partial Shipments",)),
+    FieldSpec("transhipment", "Transhipment", "Logistics"),
+    FieldSpec("lcForm", "LC form", "Finance", ("Form of LC",)),
+    FieldSpec("advisingBank", "Advising or confirming bank", "Finance", ("Advising Bank", "Confirming Bank")),
+    FieldSpec("expiryRule", "LC expiry rule", "Finance", ("LC Expiry", "Expiry")),
+    FieldSpec("expiryPlace", "Place of expiry", "Finance", ("Expiry Place",)),
+    FieldSpec("lcAmountTolerance", "LC amount and tolerance", "Finance", ("LC Amount",)),
     FieldSpec("arbitration", "Arbitration", "Legal"),
+    FieldSpec("law", "Governing law", "Legal", ("Law",)),
 )
 
 # Step 3: vessel nomination and Q88.
@@ -76,7 +85,15 @@ VESSEL_NOMINATION = (
     FieldSpec("dwt", "DWT", "Vessel", ("Deadweight",)),
     FieldSpec("cargo_capacity_m3", "Cargo Capacity (m3)", "Vessel", ("Cargo Capacity", "Capacity")),
     FieldSpec("classification_society", "Classification Society", "Compliance", ("Class",)),
-    FieldSpec("insurance_status", "Insurance / P&I", "Compliance", ("P&I", "P&I Club", "Insurance")),
+    FieldSpec(
+        "insurance_status", "P&I insurance", "Compliance", ("Insurance / P&I", "P&I", "P&I Club", "Insurance")
+    ),
+    FieldSpec(
+        "hm_insurance",
+        "Hull and machinery insurance",
+        "Compliance",
+        ("Hull & Machinery", "Hull and Machinery", "H&M"),
+    ),
     FieldSpec("last_drydock", "Last Drydock", "Compliance", ("Drydock",)),
     FieldSpec("sire_last", "Last SIRE Inspection", "Compliance", ("SIRE",)),
     FieldSpec("discharge_port", "Discharge Port", "Voyage", ("Port of Discharge",)),

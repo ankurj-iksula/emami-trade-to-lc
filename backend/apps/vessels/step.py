@@ -1,0 +1,157 @@
+"""Module: vessels / Step 3 rules for the step engine.
+What approval of Step 3 needs (a linked nomination, every vessel field checked, every flagged or
+check-by-hand line accepted with a reason) and what approval, rejection and reopening do to the
+nomination. Also plugs the nomination's fields into the shared field commands (doc "q88").
+Every hook does nothing when the trade has no nomination, because later-step hooks run on every
+reopen of an earlier step.
+Scope: SOW step 3; BRD S3-A02, S3-A05, S3-W07; defaults Q6, Q-S3-A02-1, Q-S3-A05-1
+"""
+
+from django.utils import timezone
+
+from apps.core.roles import Area
+from apps.extraction import review
+from apps.extraction.models import ExtractedField, Extraction
+from apps.trades import fields, steps
+from apps.trades.detail import register_card, register_section
+from apps.trades.models import Trade
+from apps.vessels.checklist import open_lines, unchecked_fields
+from apps.vessels.commands import nomination_for, not_accept, open_nomination, register_commands
+from apps.vessels.intake import link_waiting
+from apps.vessels.models import VesselNomination
+from apps.vessels.records import current_nomination
+from apps.vessels.views import card, section
+
+
+def ready(trade: Trade) -> list[str]:
+    """Purpose:  Reasons Step 3 cannot be approved yet.
+    Inputs:   trade - the trade.
+    Output:   reasons; empty when ready.
+    Errors:   none.
+    Security: OWASP A04 - the state is checked on the server.
+    Scope:    BRD S3-A05; defaults Q-S3-A02-1, Q-S3-A05-1
+    """
+    # Nomination in play.
+    nomination = current_nomination(trade)
+    # Nothing linked.
+    if nomination is None:
+        # Plain reason.
+        return ["No vessel nomination is linked to this trade yet."]
+    # Fields first.
+    reasons = ["Check every vessel field first."] if unchecked_fields(nomination) else []
+    # Then the lines without a reason.
+    names = ", ".join(line.name for line in open_lines(nomination))
+    # Both, when they apply.
+    return reasons + ([f"Accept each flagged or check-by-hand line with a reason: {names}."] if names else [])
+
+
+def approved(trade: Trade, user) -> None:
+    """Purpose:  Hook: the vessel is approved; its reading is confirmed.
+    Inputs:   trade; user - who approved.
+    Output:   none.
+    Errors:   none.
+    Security: OWASP A09 - who approved and when are kept.
+    Scope:    BRD S3-A05
+    """
+    # Nomination in play.
+    nomination = current_nomination(trade)
+    # Nothing to approve.
+    if nomination is None:
+        # Done.
+        return
+    # Decision.
+    nomination.status, nomination.decided_by = VesselNomination.Status.APPROVED, user
+    # When.
+    nomination.decided_at = timezone.now()
+    # Save.
+    nomination.save()
+    # Reading confirmed by the approver.
+    review.close(nomination.extraction, Extraction.Status.CONFIRMED, user)
+
+
+def rejected(trade: Trade, reason: str, user) -> None:
+    """Purpose:  Hook on rejectStep 3: the vessel in play is not accepted.
+    Inputs:   trade; reason - why; user - who decided.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S3-W07 (the seller must nominate another vessel; no email is sent)
+    """
+    # Nomination in play.
+    nomination = current_nomination(trade)
+    # Only a pending one.
+    if nomination is not None and nomination.status == VesselNomination.Status.PENDING:
+        # Same record as rejectVessel.
+        not_accept(nomination, reason, user)
+
+
+def reopened(trade: Trade, user) -> None:
+    """Purpose:  Hook: an approved vessel goes back to pending when Step 3 or an earlier step reopens.
+    Inputs:   trade; user - who reopened.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW step 3
+    """
+    # Nomination in play.
+    nomination = current_nomination(trade)
+    # Only an approved one changes.
+    if nomination is None or nomination.status != VesselNomination.Status.APPROVED:
+        # Done.
+        return
+    # Back to pending; the decision fields clear.
+    nomination.status, nomination.decided_by, nomination.decided_at = (
+        VesselNomination.Status.PENDING,
+        None,
+        None,
+    )
+    # Save.
+    nomination.save()
+    # Reading open for review again.
+    review.close(nomination.extraction, Extraction.Status.READY, user)
+
+
+def open_field(trade: Trade, body: dict) -> ExtractedField:
+    """Purpose:  The vessel field a field command names (doc "q88"), while Step 3 is open.
+    Inputs:   trade; body - "key", and "nomination" to pick one other than the one in play.
+    Output:   the field.
+    Errors:   InvalidTransition when Step 3 is not open; NotFound.
+    Security: OWASP A01 - only fields of this trade's own nominations are found.
+    Scope:    BRD S3-A02; default Q-S3-A02-1
+    """
+    # Step 3 must be open.
+    steps.must_be_open(trade, 3)
+    # The nomination named, else the one in play.
+    nomination = nomination_for(trade, body) if body.get("nomination") else open_nomination(trade)
+    # Field through the review engine.
+    return review.field_of(nomination.extraction, body["key"])
+
+
+def register_step() -> None:
+    """Purpose:  Tell the engines about Step 3: commands, field document, rules, hooks and screen parts.
+    Inputs:   none.
+    Output:   none.
+    Errors:   ValueError on double registration.
+    Security: none.
+    Scope:    ADR-001
+    """
+    # Step 3 commands.
+    register_commands()
+    # Vessel fields reviewed through the shared field commands.
+    fields.register_doc("q88", fields.ReviewedDoc(Area.VESSEL, open_field))
+    # Rules of the step, set on the existing object.
+    rules = steps.RULES[3]
+    # What blocks approval.
+    rules.ready = ready
+    # What approval, rejection and reopening do.
+    rules.on_approved.append(approved)
+    # Rejection.
+    rules.on_rejected = rejected
+    # Reopening.
+    rules.on_reopened.append(reopened)
+    # A nomination waiting for its contract links when Step 2 is approved (Q6).
+    steps.RULES[2].on_approved.append(link_waiting)
+    # Trade card and detail.
+    register_card(card)
+    # Detail sections.
+    register_section(section)
