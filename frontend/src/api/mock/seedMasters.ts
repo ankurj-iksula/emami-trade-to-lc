@@ -90,11 +90,11 @@ export const rules: Rule[] = [
 
 export const users: User[] = [
   { id: 'u1', name: 'Trade User', email: 'trade.user@emamiagrotech.example', role: 'Trade', title: 'AVP Trade', last: '17 Dec 2026, 09:32', active: true },
-  { id: 'u2', name: 'Treasury User', email: 'treasury.user@emamiagrotech.example', role: 'Finance', title: 'VP Finance', last: '17 Dec 2026, 08:15', active: true },
+  { id: 'u2', name: 'Treasury User', email: 'treasury.user@emamiagrotech.example', role: 'Treasury', title: 'Treasury Manager', last: '17 Dec 2026, 08:15', active: true },
   { id: 'u3', name: 'Trade Approver', email: 'trade.approver@emamiagrotech.example', role: 'Import and export', title: 'AVP Import/Export', last: '16 Dec 2026, 18:44', active: true },
-  { id: 'u4', name: 'Treasury Team', email: 'treasury.team@emamiagrotech.example', role: 'Treasury', title: 'Treasury', last: '17 Dec 2026, 10:01', active: true },
-  { id: 'u6', name: 'Trade User 2', email: 'trade.user2@emamiagrotech.example', role: 'Trade', title: 'Manager Trade', last: '17 Dec 2026, 09:05', active: true },
-  { id: 'u5', name: 'Audit', email: 'audit.user@emamiagrotech.example', role: 'Audit (read only)', title: 'Internal audit', last: '15 Dec 2026, 14:22', active: true },
+  { id: 'u4', name: 'Treasury Team', email: 'treasury@emamiagrotech.example', role: 'Treasury', title: 'Treasury', last: '17 Dec 2026, 10:01', active: true },
+  { id: 'u6', name: 'Finance User', email: 'finance.user@emamiagrotech.example', role: 'Finance', title: 'VP Finance', last: '17 Dec 2026, 09:05', active: true },
+  { id: 'u5', name: 'Audit', email: 'audit@emamiagrotech.example', role: 'Audit (read only)', title: 'Internal audit', last: '15 Dec 2026, 14:22', active: true },
 ];
 
 export const roleMatrix: RoleMatrix = {

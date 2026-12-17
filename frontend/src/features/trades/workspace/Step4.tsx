@@ -70,7 +70,7 @@ function rfqDraft(tpl: Template, bank: Bank, t: TradeDetail, f: Financing, suppl
     body = i >= 0 ? `${body.slice(0, i + 2)}${ref}\n\n${body.slice(i + 2)}` : `${ref}\n\n${body}`;
   }
   if (f.contractNo && !subject.includes(f.contractNo)) subject = `${subject} - contract ${f.contractNo}`;
-  return { to: bank.email, cc: 'treasury.team@emamiagrotech.example', subject, body, attachments: [] };
+  return { to: bank.email, cc: 'treasury@emamiagrotech.example', subject, body, attachments: [] };
 }
 
 const pctText = (n: number) => `${n}%`;
