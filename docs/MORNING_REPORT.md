@@ -1,6 +1,6 @@
 # Morning report: Trade to LC build
 
-Branch: `feat/app-foundation`. It is pushed to origin and is not merged to main.
+Branch: `feat/app-foundation`. It is committed on this computer and is not merged to main. It is not pushed to GitHub yet: the push waits for your approval.
 
 ## 1. What you can open now
 
