@@ -71,6 +71,12 @@ class Trade(TrackedModel):
     quality_spec = models.CharField(max_length=200, blank=True)
     # Where the trade is in its life.
     stage = models.CharField(max_length=12, choices=Stage.choices, default=Stage.CONFIRMATION, db_index=True)
+    # Approval note per step number ("1" to "5"), shown on the trade screen.
+    step_notes = models.JSONField(default=dict, blank=True)
+    # User who owns the trade now; empty until someone takes it.
+    owner = models.ForeignKey(
+        "auth.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="owned_trades"
+    )
 
     class Meta:
         """Table options."""
@@ -178,8 +184,10 @@ class ReconciliationLine(models.Model):
     outcome = models.CharField(max_length=8, choices=Outcome.choices)
     # Short reason, for example "origin differs".
     note = models.CharField(max_length=300, blank=True)
-    # The user accepted this variance.
-    is_accepted = models.BooleanField(default=False)
+    # The user's decision: accepted, flagged or amend; empty until decided.
+    decision = models.CharField(max_length=8, blank=True)
+    # The user's reason for the decision.
+    decision_note = models.CharField(max_length=300, blank=True)
 
     class Meta:
         """Table options."""

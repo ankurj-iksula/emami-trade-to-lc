@@ -36,8 +36,12 @@ def make_user(db):
         Security: test data only.
         Scope:    tooling
         """
-        # Name from the roles.
-        user = User.objects.create_user(username="-".join(role.name.lower() for role in roles) or "nobody")
+        # Name from the roles, numbered when the same roles are asked for twice.
+        base = "-".join(role.name.lower() for role in roles) or "nobody"
+        # First free name.
+        user = User.objects.create_user(
+            username=f"{base}{User.objects.filter(username__startswith=base).count() or ''}"
+        )
         # Groups made by the role migration.
         user.groups.add(*Group.objects.filter(name__in=[role.value for role in roles]))
         # Ready user.

@@ -63,6 +63,10 @@ class InboundEmail(TrackedModel):
     kind = models.CharField(max_length=24, choices=DocumentKind.choices, blank=True, db_index=True)
     # Classifier confidence, 0 to 1.
     kind_confidence = models.FloatField(null=True, blank=True)
+    # Trade the email was linked to by the reader; empty until linked.
+    trade = models.ForeignKey(
+        "trades.Trade", null=True, blank=True, on_delete=models.SET_NULL, related_name="inbound_emails"
+    )
     # Processing state.
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.RECEIVED, db_index=True)
     # Short reason when processing failed; no document text.
@@ -133,6 +137,10 @@ class OutboundEmail(TrackedModel):
 
     # Purpose of the email.
     purpose = models.CharField(max_length=10, choices=Purpose.choices)
+    # Trade the email belongs to; empty for scheduled reports.
+    trade = models.ForeignKey(
+        "trades.Trade", null=True, blank=True, on_delete=models.SET_NULL, related_name="outbound_emails"
+    )
     # Recipient addresses, comma-separated; always taken from master data, never typed freely.
     to_addresses = models.CharField(max_length=1000)
     # Subject line.

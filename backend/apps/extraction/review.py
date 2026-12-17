@@ -1,153 +1,265 @@
-"""Module: extraction / line-by-line review.
-The user's actions on extracted fields (approve, edit, reject each line) and the read-out of the
-values a step module may use. The area that guards each document kind comes from KIND_AREAS.
-Scope: SOW steps 1-4 (user reviews and confirms extracted details)
+"""Module: extraction / field review engine.
+The one set of operations on extracted fields, shared by every step that reviews a document:
+find a field, edit it, revert it, mark it checked, decide a line, and read the screen shapes and the
+usable values. Role checks and the audit row are done by the command engine, never here (ADR-001).
+Scope: SOW steps 1-4 (user reviews every extracted value), BRD S1-A03, S2-A03, S3-A03, S4-A04
 """
 
-from django.db import transaction
-
-from apps.core.audit import record_action
-from apps.core.errors import InvalidTransition, ValidationFailed
-from apps.core.roles import Area, require_change
+from apps.core.errors import InvalidTransition, NotFound, ValidationFailed
 from apps.extraction.models import ExtractedField, Extraction
-from apps.mailbox.models import DocumentKind
+from apps.masters.models import setting
 
-# Which area's change right is needed to review each kind of document.
-KIND_AREAS = {
-    DocumentKind.TRADE_CONFIRMATION: Area.TRADE_CONFIRMATION,
-    DocumentKind.SALES_CONTRACT: Area.SALES_CONTRACT,
-    DocumentKind.VESSEL_NOMINATION: Area.VESSEL,
-    DocumentKind.VESSEL_UPDATE: Area.VESSEL,
-    DocumentKind.BANK_QUOTE: Area.FINANCING,
-}
 # Longest value a user may type.
 VALUE_MAX_CHARS = 2000
-# Decisions a user may set on a line.
-USER_DECISIONS = frozenset({ExtractedField.Review.APPROVED, ExtractedField.Review.REJECTED})
+# Line states a user may set; "edited" is set by a new value.
+LINE_STATES = frozenset({"pending", "approved", "rejected"})
+# Reviews that count as checked by a person.
+CHECKED_REVIEWS = frozenset({ExtractedField.Review.APPROVED, ExtractedField.Review.EDITED})
 
 
-def area_of(extraction: Extraction) -> Area:
-    """Purpose:  Give the area that guards an extraction.
-    Inputs:   extraction - the extraction.
-    Output:   the area.
-    Errors:   InvalidTransition for kinds nobody reviews.
-    Security: OWASP A01 - every review action is checked against this area.
-    Scope:    SOW steps 1-4
+def high_threshold() -> float:
+    """Purpose:  The confidence (0 to 1) at or above which a field counts as checked without a click.
+    Inputs:   none.
+    Output:   the threshold; 1.01 (never) when the setting is empty or not a number.
+    Errors:   none.
+    Security: none.
+    Scope:    docs/OPEN_QUESTIONS.md (thresholds are an admin setting)
     """
-    # Known kinds only.
-    if extraction.kind not in KIND_AREAS:
-        # Other emails are not reviewed.
-        raise InvalidTransition(code="EXTRACTION_NOT_REVIEWABLE", message="This document is not reviewed.")
-    # Area for the kind.
-    return KIND_AREAS[extraction.kind]
+    # Setting in percent.
+    text = setting("confidence_high")
+    # Empty or bad setting: every field needs a click.
+    return int(text) / 100 if text.isdigit() else 1.01
 
 
 def ensure_open(extraction: Extraction) -> None:
-    """Purpose:  Stop changes to an extraction that is already confirmed or rejected.
-    Inputs:   extraction - the extraction.
+    """Purpose:  Stop changes to a document that is already confirmed or rejected.
+    Inputs:   extraction - the document.
     Output:   none.
-    Errors:   InvalidTransition when it is closed.
-    Security: none.
+    Errors:   InvalidTransition (409).
+    Security: OWASP A04 - a closed document cannot change behind an approval.
     Scope:    SOW steps 1-4
     """
-    # Only ready extractions change.
+    # Only documents waiting for review change.
     if extraction.status != Extraction.Status.READY:
-        # Closed.
+        # Plain message.
         raise InvalidTransition(code="EXTRACTION_CLOSED", message="This document is already reviewed.")
 
 
-def edit_field(field: ExtractedField, value: str, user) -> ExtractedField:
-    """Purpose:  Replace a field's value with the user's correction.
-    Inputs:   field - the line; value - corrected text; user - who edits.
-    Output:   the saved line, marked EDITED.
-    Errors:   AccessDenied, InvalidTransition, ValidationFailed for an over-long value.
-    Security: OWASP A01 role check; A09 audit with field key only (no value).
+def field_of(extraction: Extraction | None, key: str) -> ExtractedField:
+    """Purpose:  Find one field of an open document by key.
+    Inputs:   extraction - the document or None; key - the field key.
+    Output:   the field.
+    Errors:   NotFound; InvalidTransition when the document is closed.
+    Security: OWASP A01 - fields are looked up only inside the trade's own document.
     Scope:    SOW steps 1-4
     """
-    # Role for this kind of document.
-    require_change(user, area_of(field.extraction))
-    # No edits after review.
-    ensure_open(field.extraction)
-    # Limit size.
-    if len(value) > VALUE_MAX_CHARS:
-        # Refuse.
-        raise ValidationFailed(code="FIELD_VALUE_TOO_LONG", message="The value is too long.")
-    # New value and decision.
-    field.edited_value, field.review = value.strip(), ExtractedField.Review.EDITED
-    # Line and audit together.
-    with transaction.atomic():
-        # Save two columns.
-        field.save(update_fields=["edited_value", "review"])
-        # Audit names the field only.
-        record_action(user, "FIELD_EDITED", field.extraction, field.key)
-    # Saved line.
-    return field
+    # The step has no document yet.
+    if extraction is None:
+        # Same answer as a missing field.
+        raise NotFound(code="FIELD_NOT_FOUND", message="This field was not found.")
+    # Closed documents do not change.
+    ensure_open(extraction)
+    # The field, if it exists.
+    found = extraction.fields.filter(key=str(key)).first()
+    # Missing key.
+    if found is None:
+        # Plain message.
+        raise NotFound(code="FIELD_NOT_FOUND", message="This field was not found.")
+    # Found.
+    return found
 
 
-def decide_field(field: ExtractedField, decision: str, user) -> ExtractedField:
-    """Purpose:  Approve or reject one line.
-    Inputs:   field - the line; decision - "approved" or "rejected"; user - who decides.
-    Output:   the saved line.
-    Errors:   AccessDenied, InvalidTransition, ValidationFailed for an unknown decision.
-    Security: OWASP A01 role check; A09 audit.
-    Scope:    SOW step 2 (line-wise validation grid)
+def field_at(extraction: Extraction | None, index) -> ExtractedField:
+    """Purpose:  Find one field of an open document by its position on screen.
+    Inputs:   extraction - the document or None; index - position from 0.
+    Output:   the field.
+    Errors:   ValidationFailed for a bad index; NotFound; InvalidTransition.
+    Security: OWASP A03 - the index is checked to be a whole number in range.
+    Scope:    SOW step 2 (contract lines)
     """
-    # Role for this kind of document.
-    require_change(user, area_of(field.extraction))
-    # No decisions after review.
-    ensure_open(field.extraction)
-    # Known decisions only.
-    if decision not in USER_DECISIONS:
-        # Refuse.
-        raise ValidationFailed(code="FIELD_DECISION_UNKNOWN", message="Choose approve or reject.")
-    # New decision.
-    field.review = decision
-    # Line and audit together.
-    with transaction.atomic():
-        # Save the column.
+    # Lines in screen order.
+    fields = list(extraction.fields.all()) if extraction else []
+    # Whole number in range only.
+    if not isinstance(index, int) or isinstance(index, bool) or not 0 <= index < len(fields):
+        # Plain message.
+        raise ValidationFailed(code="LINE_INVALID", message="This line was not found.")
+    # Closed documents do not change.
+    ensure_open(extraction)
+    # The line.
+    return fields[index]
+
+
+def set_value(field: ExtractedField, value) -> str:
+    """Purpose:  Store the user's corrected value on a field.
+    Inputs:   field - the field; value - the new value.
+    Output:   the audit sentence.
+    Errors:   ValidationFailed for a value that is not text or too long.
+    Security: OWASP A03 - text only, limited size; stored, never run.
+    Scope:    SOW steps 1-4
+    """
+    # Text of limited size only.
+    if not isinstance(value, str) or len(value) > VALUE_MAX_CHARS:
+        # Plain message.
+        raise ValidationFailed(code="FIELD_VALUE_INVALID", message="Enter a text of up to 2000 characters.")
+    # The same value as read is not an edit.
+    unchanged = value.strip() == field.extracted_value
+    # New value and review state.
+    field.edited_value = "" if unchanged else value.strip()
+    # An unchanged value still counts as checked by the user.
+    field.review = ExtractedField.Review.APPROVED if unchanged else ExtractedField.Review.EDITED
+    # Save two columns.
+    field.save(update_fields=["edited_value", "review"])
+    # Audit names the field, never the value.
+    return f"Edited {field.label}"
+
+
+def revert(field: ExtractedField) -> str:
+    """Purpose:  Put back the value the reader found and clear the user's check.
+    Inputs:   field - the field.
+    Output:   the audit sentence.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW steps 1-4
+    """
+    # Back to the reading.
+    field.edited_value, field.review = "", ExtractedField.Review.PENDING
+    # Save two columns.
+    field.save(update_fields=["edited_value", "review"])
+    # Audit sentence.
+    return f"Reverted {field.label}"
+
+
+def mark_checked(field: ExtractedField) -> str:
+    """Purpose:  Record that the user checked a field's value and agrees with it.
+    Inputs:   field - the field.
+    Output:   the audit sentence.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW steps 1-4
+    """
+    # Keep an edit as an edit.
+    if field.review != ExtractedField.Review.EDITED:
+        # Checked as read.
+        field.review = ExtractedField.Review.APPROVED
+        # Save one column.
         field.save(update_fields=["review"])
-        # Audit with the decision.
-        record_action(user, f"FIELD_{decision.upper()}", field.extraction, field.key)
-    # Saved line.
-    return field
+    # Audit sentence.
+    return f"Checked {field.label}"
+
+
+def set_line(field: ExtractedField, state, value=None) -> str:
+    """Purpose:  Approve, reject or reset one contract line, or give it a new value.
+    Inputs:   field - the line; state - pending, approved or rejected; value - optional new value.
+    Output:   the audit sentence.
+    Errors:   ValidationFailed for an unknown state or a bad value.
+    Security: OWASP A03 - known states only.
+    Scope:    SOW step 2 (manual contract review), BRD S2-A03
+    """
+    # A changed value is an edit, whatever the state says.
+    if value is not None and value != field.final_value:
+        # Same path as a field edit.
+        return set_value(field, value)
+    # Known states only.
+    if state not in LINE_STATES:
+        # Plain message.
+        raise ValidationFailed(code="LINE_STATE_INVALID", message="Choose approve or reject.")
+    # New state.
+    field.review = state
+    # Save one column.
+    field.save(update_fields=["review"])
+    # Audit sentence.
+    return f"Set {field.label} to {state}"
+
+
+def is_checked(field: ExtractedField, high: float) -> bool:
+    """Purpose:  Say whether a field needs no more attention from the user.
+    Inputs:   field - the field; high - the confidence threshold (0 to 1).
+    Output:   True when a person checked it, or it was read with high confidence and not rejected.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW steps 1-4
+    """
+    # A person's check, or a confident reading nobody rejected.
+    return field.review in CHECKED_REVIEWS or (field.review == "pending" and field.confidence >= high)
+
+
+def field_view(field: ExtractedField, high: float) -> dict:
+    """Purpose:  One field in the review screen's shape (TcField).
+    Inputs:   field - the field; high - the confidence threshold.
+    Output:   the TcField dict.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW step 1 (and any reviewed document)
+    """
+    # Screen shape.
+    return {
+        "group": field.group,
+        "key": field.key,
+        "value": field.final_value,
+        "original": field.extracted_value,
+        "confidence": round(field.confidence * 100),
+        "raw": field.source_hint,
+        "edited": field.review == ExtractedField.Review.EDITED,
+        "checked": is_checked(field, high),
+    }
+
+
+def line_view(field: ExtractedField) -> dict:
+    """Purpose:  One contract line in the manual review shape (ManualLine).
+    Inputs:   field - the field.
+    Output:   the ManualLine dict.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW step 2 (manual contract review)
+    """
+    # Screen shape.
+    return {
+        "key": field.label,
+        "value": field.final_value,
+        "confidence": round(field.confidence * 100),
+        "state": field.review,
+    }
 
 
 def values_of(extraction: Extraction) -> dict[str, str]:
-    """Purpose:  Give the usable values of an extraction by key.
-    Inputs:   extraction - the extraction.
-    Output:   {key: value} for every non-rejected line with a value.
+    """Purpose:  Give the usable values of a document by key.
+    Inputs:   extraction - the document.
+    Output:   key to value; the edited value wins; rejected and empty lines are left out.
     Errors:   none.
     Security: none.
     Scope:    SOW steps 1-4
     """
     # Edited value wins; rejected lines are left out.
-    return {
-        item.key: item.final_value
-        for item in extraction.fields.exclude(review=ExtractedField.Review.REJECTED)
-        if item.final_value
-    }
+    fields = extraction.fields.exclude(review=ExtractedField.Review.REJECTED)
+    # Non-empty values only.
+    return {item.key: item.final_value for item in fields if item.final_value}
 
 
 def labels_of(extraction: Extraction) -> dict[str, str]:
-    """Purpose:  Give the labels of an extraction's fields in screen order.
-    Inputs:   extraction - the extraction.
-    Output:   {key: label}.
+    """Purpose:  Give the labels of a document's fields in screen order.
+    Inputs:   extraction - the document.
+    Output:   key to label.
     Errors:   none.
     Security: none.
-    Scope:    SOW step 2
+    Scope:    SOW steps 1-4
     """
     # Screen order comes from the model ordering.
     return {item.key: item.label for item in extraction.fields.all()}
 
 
-def close(extraction: Extraction, status: str, user) -> None:
-    """Purpose:  Mark an extraction confirmed or rejected after its step decided.
-    Inputs:   extraction - the extraction; status - CONFIRMED or REJECTED; user - who decided.
+def close(extraction: Extraction | None, status: str, user) -> None:
+    """Purpose:  Mark a document confirmed, rejected or open again after its step decided.
+    Inputs:   extraction - the document, or None for a record typed by hand; status - new
+              status; user - who decided.
     Output:   none.
     Errors:   none.
-    Security: none; the step module already checked the role.
+    Security: OWASP A09 - the reviewer is kept on the document.
     Scope:    SOW steps 1-4
     """
+    # Records typed by hand have no document.
+    if extraction is None:
+        # Nothing to close.
+        return
     # Final state and reviewer.
     extraction.status, extraction.reviewed_by = status, user
     # Save two columns.

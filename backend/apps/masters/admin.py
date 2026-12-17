@@ -7,7 +7,7 @@ from django import forms
 from django.contrib import admin
 from django.core.exceptions import ValidationError
 
-from apps.masters.models import Bank, BankTemplate, Commodity, Port, Supplier, Vessel
+from apps.masters.models import AppSetting, Bank, BankTemplate, Commodity, Port, Supplier, Vessel
 
 # Only Word files are accepted as LC templates.
 TEMPLATE_EXTENSION = ".docx"
@@ -159,3 +159,13 @@ class PortAdmin(admin.ModelAdmin):
     list_display = ["name", "kind", "max_draft_m", "is_isps"]
     # Search box fields.
     search_fields = ["name"]
+
+
+@admin.register(AppSetting)
+class AppSettingAdmin(admin.ModelAdmin):
+    """Admin page for business settings."""
+
+    # Columns in the list.
+    list_display = ["key", "value", "description"]
+    # Keys are created by the migration; admins change values only.
+    readonly_fields = ["key", "description"]

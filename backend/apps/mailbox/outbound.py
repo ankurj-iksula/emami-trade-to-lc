@@ -1,0 +1,161 @@
+"""Module: mailbox / outbound email engine.
+The one way the application sends email: RFQs to banks, LC packs to banks and scheduled reports.
+A step module builds a Draft; this engine stores it, queues the send job and records the outcome.
+The user has already seen and may have changed the draft on screen (API_CONTRACT EmailDraft).
+Scope: D17 (outbound email from the shared mailbox), BRD S4-A03, S5-A09, S6-A07
+"""
+
+import logging
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from pathlib import PurePosixPath
+
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
+from django_q.tasks import async_task
+
+from apps.core.errors import AppError, ValidationFailed
+from apps.core.providers import file_store, mail_client
+from apps.mailbox.messages import MailFile, OutgoingMail
+from apps.mailbox.models import OutboundEmail
+
+# Structured job log.
+log = logging.getLogger("trade_lc.jobs")
+# Most recipients on one email.
+MAX_RECIPIENTS = 20
+
+
+@dataclass(frozen=True)
+class Draft:
+    """An email ready to send: who, what, which stored files, for which trade and purpose."""
+
+    # Purpose code, for example OutboundEmail.Purpose.RFQ.
+    purpose: str
+    # Recipient addresses.
+    to: tuple[str, ...]
+    # Subject line.
+    subject: str
+    # Plain-text body.
+    body: str
+    # Stored file paths to attach.
+    files: tuple[str, ...] = field(default_factory=tuple)
+    # Trade the email belongs to, or None.
+    trade: object = None
+
+
+def addresses(text: str) -> tuple[str, ...]:
+    """Purpose:  Split and check a comma or semicolon separated address list.
+    Inputs:   text - addresses as typed.
+    Output:   the checked addresses.
+    Errors:   ValidationFailed for an empty list, a bad address or too many addresses.
+    Security: OWASP A03 - only valid addresses reach the mail adapter (no header injection).
+    Scope:    D17
+    """
+    # Split on commas and semicolons.
+    parts = tuple(filter(None, (p.strip() for p in str(text).replace(";", ",").split(","))))
+    # At least one, not too many.
+    if not 0 < len(parts) <= MAX_RECIPIENTS:
+        # Plain message.
+        raise ValidationFailed(code="MAIL_TO_INVALID", message="Enter between 1 and 20 email addresses.")
+    # Each must be a real address.
+    for part in parts:
+        # One check.
+        check_address(part)
+    # Checked list.
+    return parts
+
+
+def check_address(address: str) -> None:
+    """Purpose:  Check one email address.
+    Inputs:   address - the address.
+    Output:   none.
+    Errors:   ValidationFailed for an address that is not valid.
+    Security: OWASP A03 - no header injection through an address.
+    Scope:    D17
+    """
+    try:
+        # Django's own check.
+        validate_email(address)
+    except ValidationError as error:  # failure path
+        # Plain message.
+        raise ValidationFailed(
+            code="MAIL_TO_INVALID", message="One of the email addresses is not valid."
+        ) from error
+
+
+def queue(draft: Draft, user) -> OutboundEmail:
+    """Purpose:  Store an email as queued and start its send job.
+    Inputs:   draft - the email; user - who pressed send, or None for the scheduler.
+    Output:   the queued row.
+    Errors:   ValidationFailed for a header with a line break.
+    Security: OWASP A03 - no line breaks in the subject; A09 - the sender is recorded.
+    Scope:    D17
+    """
+    # A line break in a header could add headers.
+    if "\n" in draft.subject or "\r" in draft.subject:
+        # Plain message.
+        raise ValidationFailed(code="MAIL_SUBJECT_INVALID", message="The subject must be one line.")
+    # Stored row.
+    outbound = OutboundEmail.objects.create(
+        purpose=draft.purpose,
+        trade=draft.trade,
+        to_addresses=",".join(draft.to),
+        subject=draft.subject[:500],
+        body_text=draft.body,
+        attachment_paths="\n".join(draft.files),
+        status=OutboundEmail.Status.QUEUED,
+        sent_by=user,
+    )
+    # Background send (inline when Q_SYNC is on).
+    async_task("apps.mailbox.outbound.send_job", outbound.pk)
+    # Queued row.
+    return outbound
+
+
+def to_mail(outbound: OutboundEmail, store) -> OutgoingMail:
+    """Purpose:  Turn a stored email row into the adapter's mail shape, with its files.
+    Inputs:   outbound - the email row; store - file store.
+    Output:   the mail to send.
+    Errors:   NotFound or UpstreamFailed when a file cannot be read.
+    Security: none.
+    Scope:    D17
+    """
+    # Stored file paths, one per line.
+    paths = [line for line in outbound.attachment_paths.splitlines() if line.strip()]
+    # Files with their stored names.
+    files = tuple(MailFile(PurePosixPath(p).name, "application/octet-stream", store.read(p)) for p in paths)
+    # Mail shape.
+    return OutgoingMail(
+        to=tuple(outbound.to_addresses.split(",")),
+        subject=outbound.subject,
+        body_text=outbound.body_text,
+        files=files,
+    )
+
+
+def send_job(outbound_id: int) -> str:
+    """Purpose:  Job: send one queued email and record the outcome.
+    Inputs:   outbound_id - id of the queued email.
+    Output:   the final status.
+    Errors:   none; failures are stored on the row with their code.
+    Security: OWASP A10 - a failed send stays visible and is never shown as sent.
+    Scope:    D17
+    """
+    # The email row.
+    outbound = OutboundEmail.objects.get(pk=outbound_id)
+    try:
+        # Send through the configured adapter (Graph, or the local drop folder).
+        mail_client().send(to_mail(outbound, file_store()))
+        # Success.
+        outbound.status, outbound.sent_at = OutboundEmail.Status.SENT, datetime.now(UTC)
+    except AppError as error:  # failure path
+        # Visible failure.
+        outbound.status, outbound.failure_reason = OutboundEmail.Status.FAILED, error.code
+        # One log line with the code only.
+        log.warning(
+            "send_failed", extra={"event": "send_failed", "code": error.code, "outbound_id": outbound_id}
+        )
+    # Save the outcome.
+    outbound.save(update_fields=["status", "sent_at", "failure_reason"])
+    # Final state.
+    return outbound.status

@@ -106,6 +106,10 @@ MEDIA_ROOT = BACKEND_DIR / "media"
 # API defaults: signed-in users only, paged lists (scale rule: every list is paginated).
 REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
+    # Session cookie only; no session answers 401 so the screen signs in.
+    "DEFAULT_AUTHENTICATION_CLASSES": ["apps.core.session.SessionWith401"],
+    # JSON in and out only.
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
     "EXCEPTION_HANDLER": "apps.core.api.handle_error",
@@ -164,3 +168,8 @@ GOTENBERG_URL = env_text("GOTENBERG_URL")
 OUTSIDE_CALL_TIMEOUT_SECONDS = 60
 # Largest upload accepted from a user, in bytes (20 MB).
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
+
+# Where the local sign-in page sends the user afterwards, when no "next" is given.
+LOGIN_REDIRECT_URL = "/"
+# The sign-in page.
+LOGIN_URL = "/api/auth/login"

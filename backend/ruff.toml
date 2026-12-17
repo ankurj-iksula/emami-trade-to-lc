@@ -2,7 +2,7 @@
 line-length = 110
 target-version = "py312"
 # Django writes the numbered migrations; the human standards do not apply to them.
-extend-exclude = [".venv", "**/migrations/*_initial.py"]
+extend-exclude = [".venv", "**/migrations/*_initial.py", "**/migrations/*_auto.py"]
 
 [lint]
 select = [
@@ -31,4 +31,4 @@ max-statements = 20
 max-nested-blocks = 2
 
 [lint.per-file-ignores]
-"tests/**" = ["S101", "S106", "D"]
+"tests/**" = ["S101", "S106", "D", "PLR2004"]

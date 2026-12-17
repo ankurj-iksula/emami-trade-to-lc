@@ -32,7 +32,36 @@ def record_action(actor, action: str, record, note: str = "") -> AuditEntry:
         record_type=record_type,
         record_id=str(record.pk),
         note=note[:NOTE_MAX_CHARS],
+        trade_ref=trade_ref_of(record),
     )
+
+
+def trade_ref_of(record) -> str:
+    """Purpose:  Name the trade a record belongs to, for the trade's history.
+    Inputs:   record - a saved model instance.
+    Output:   the trade id as text; empty when the record has no trade.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW step 4 audit trail; every step's history panel
+    """
+    # A trade is its own trade.
+    if record._meta.label == "trades.Trade":
+        # Its own id.
+        return str(record.pk)
+    # Step records carry a trade_id column; master data has none.
+    return str(getattr(record, "trade_id", "") or "")
+
+
+def trade_history(trade_id) -> QuerySet:
+    """Purpose:  Give every audit row of one trade, newest first.
+    Inputs:   trade_id - the trade's id.
+    Output:   queryset of audit rows with their actors.
+    Errors:   none.
+    Security: none.
+    Scope:    every step's history panel
+    """
+    # One indexed lookup.
+    return AuditEntry.objects.filter(trade_ref=str(trade_id)).select_related("actor")
 
 
 def record_key(record) -> Q:

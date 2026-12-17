@@ -323,3 +323,45 @@ class Port(models.Model):
         """
         # Name only.
         return self.name
+
+
+class AppSetting(models.Model):
+    """One business setting Emami maintains: compliance limits and the RFQ email template."""
+
+    # Stable key the code reads, for example vessel_max_age_years.
+    key = models.CharField(max_length=64, unique=True)
+    # Value as text; empty means "not set", and the rule using it asks for a manual check.
+    value = models.TextField(blank=True)
+    # What the setting does, shown on the admin page.
+    description = models.CharField(max_length=300)
+
+    class Meta:
+        """Table options."""
+
+        # Table name carries the module name.
+        db_table = "masters_app_setting"
+        # Alphabetical in lists.
+        ordering = ["key"]
+
+    def __str__(self) -> str:
+        """Purpose:  Show the setting by its key.
+        Inputs:   none.
+        Output:   the key.
+        Errors:   none.
+        Security: none.
+        Scope:    infra
+        """
+        # Key only.
+        return self.key
+
+
+def setting(key: str) -> str:
+    """Purpose:  Read one business setting.
+    Inputs:   key - setting key.
+    Output:   the value, or "" when the setting is missing or empty.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW steps 3-4 (compliance limits, RFQ template)
+    """
+    # Missing rows read as empty.
+    return AppSetting.objects.filter(key=key).values_list("value", flat=True).first() or ""

@@ -1,218 +1,468 @@
-"""Module: trades / Step 2 Sales Contract service.
-Links an arriving contract to its trade, compares it with the Trade Confirmation field by field,
-lets the user accept variances or validate lines, and approves it into the vessel stage.
-Scope: SOW step 2
+"""Module: trades / Step 2 Sales Contract.
+What only Step 2 knows: link a contract to its trade, compare it with the Trade Confirmation, let
+the user decide every difference (or review every line of a contract with no TC), and copy the
+contract values onto the trade on approval. Commands go through the command engine, moves through
+the step engine and line changes through the review engine (ADR-001).
+Scope: SOW step 2, BRD S2-A01..S2-A05; defaults Q3, Q4, Q5 in docs/OPEN_QUESTIONS.md
 """
 
-from django.db import transaction
-from django.db.models import Q
-
 from apps.core.audit import record_action
-from apps.core.errors import ValidationFailed
-from apps.core.roles import Area, require_change
-from apps.core.workflow import Transition, Workflow
-from apps.extraction.models import ExtractedField, Extraction
-from apps.extraction.review import labels_of, values_of
+from apps.core.engines.commands import Command, fixed_area, register
+from apps.core.errors import NotFound, ValidationFailed
+from apps.core.roles import Area
+from apps.extraction import review
+from apps.extraction.models import Extraction
+from apps.trades import steps
 from apps.trades.apply import apply_values
-from apps.trades.confirmation import close_extraction
+from apps.trades.detail import register_section
 from apps.trades.models import ReconciliationLine, ReviewStatus, SalesContract, Stage, Trade
 from apps.trades.reconcile import compare
-from apps.trades.values import first_number
 
-# Step 2 actions as data.
-CONTRACT_FLOW = Workflow(
-    "CONTRACT",
-    {
-        "approve": Transition(frozenset({ReviewStatus.PENDING}), ReviewStatus.CONFIRMED, Area.SALES_CONTRACT),
-        "reject": Transition(frozenset({ReviewStatus.PENDING}), ReviewStatus.REJECTED, Area.SALES_CONTRACT),
-    },
+# Outcomes that need a user decision.
+DECIDE = (
+    ReconciliationLine.Outcome.VARIANCE,
+    ReconciliationLine.Outcome.NEW,
+    ReconciliationLine.Outcome.MISSING,
 )
+# Screen kind of each outcome.
+KIND = {"match": "match", "variance": "var", "missing": "var", "new": "new"}
+# Decisions a user may give.
+DECISIONS = frozenset({"accepted", "flagged", "amend"})
+# Decisions that need a reason.
+NEEDS_REASON = frozenset({"flagged", "amend"})
 
 
-def waiting_trades():
-    """Purpose:  Trades whose confirmation is done and that wait for a (new) contract.
-    Inputs:   none.
-    Output:   queryset of trades at the contract stage with no contract or a rejected one.
+def mentions(trade: Trade, texts: list[str]) -> bool:
+    """Purpose:  Say whether any text names the trade's TC number.
+    Inputs:   trade - a trade; texts - contract number, email subject and body.
+    Output:   True when the TC number appears.
     Errors:   none.
     Security: none.
-    Scope:    SOW step 2
+    Scope:    default Q3 (link by contract number, then by TC number in the email)
     """
-    # Contract stage, and no contract or a rejected one.
-    return Trade.objects.filter(stage=Stage.CONTRACT).filter(
-        Q(contract__isnull=True) | Q(contract__status=ReviewStatus.REJECTED)
-    )
+    # Only trades with a number can match.
+    number = trade.tc_reference.lower()
+    # Any text containing it.
+    return bool(number) and any(number in text.lower() for text in texts)
 
 
-def find_trade_for(values: dict[str, str]) -> Trade | None:
+def find_trade_for(extraction: Extraction) -> Trade | None:
     """Purpose:  Find the trade a new contract belongs to.
-    Inputs:   values - values read from the contract.
-    Output:   the trade, or None when no waiting trade fits.
+    Inputs:   extraction - the contract reading.
+    Output:   the trade, or None (then the contract starts its own trade for the user to review).
     Errors:   none.
     Security: none.
-    Scope:    SOW step 2 (linked to Trade Confirmation, default flow)
+    Scope:    BRD S2-A01; default Q3 (no guessing by seller or quantity)
     """
-    # Reference first: some sellers quote the broker's TC number.
-    reference = values.get("contract_no", "")
-    # Exact reference match.
-    by_reference = waiting_trades().filter(tc_reference__iexact=reference).first() if reference else None
-    # Otherwise same seller start and same quantity.
-    seller_start = " ".join(values.get("seller", "").split()[:2])
-    # Quantity as a number.
-    quantity = first_number(values.get("quantity", ""))
-    # Seller and quantity together identify the trade.
-    by_terms = waiting_trades().filter(seller_name__istartswith=seller_start, quantity_mt=quantity).first()
-    # Reference wins over terms.
-    return by_reference or (by_terms if seller_start and quantity else None)
+    # The email the contract came in, if any.
+    email = extraction.email
+    # Contract number, subject and body.
+    texts = [
+        review.values_of(extraction).get("contract_no", ""),
+        getattr(email, "subject", ""),
+        getattr(email, "body_text", ""),
+    ]
+    # Newest trades with a TC number.
+    candidates = Trade.objects.exclude(tc_reference="").order_by("-created_at")[:500]
+    # First whose TC number appears.
+    return next((trade for trade in candidates if mentions(trade, texts)), None)
 
 
-def reconcile(contract: SalesContract) -> list[ReconciliationLine]:
+def reconcile(contract: SalesContract) -> None:
     """Purpose:  Compare the contract with the trade's confirmation and store the lines.
-    Inputs:   contract - the linked contract.
-    Output:   the stored lines.
+    Inputs:   contract - the contract.
+    Output:   none.
     Errors:   none.
     Security: none.
-    Scope:    SOW step 2 (TC vs SC field comparison)
+    Scope:    BRD S2-A02
     """
-    # Confirmation extraction of the trade.
-    tc_extraction = getattr(contract.trade, "confirmation", None) and contract.trade.confirmation.extraction
-    # Values on both sides.
-    tc_values = values_of(tc_extraction) if tc_extraction else {}
-    # Contract values.
-    sc_values = values_of(contract.extraction)
-    # Comparison in contract screen order.
-    lines = compare(tc_values, sc_values, labels_of(contract.extraction))
-    # Replace earlier lines (a re-run after edits).
+    # Confirmation of the trade, if any.
+    tc = getattr(contract.trade, "confirmation", None)
+    # Its values.
+    tc_values = review.values_of(tc.extraction) if tc and tc.extraction else {}
+    # Lines in contract screen order.
+    lines = compare(tc_values, review.values_of(contract.extraction), review.labels_of(contract.extraction))
+    # Replace earlier lines; decisions are made after this point.
     contract.reconciliation.all().delete()
-    # Store the new lines.
-    return ReconciliationLine.objects.bulk_create(
+    # Store the lines.
+    ReconciliationLine.objects.bulk_create(
         ReconciliationLine(contract=contract, **line.__dict__) for line in lines
     )
 
 
-def on_sales_contract(extraction: Extraction, trade: Trade | None = None) -> SalesContract:
-    """Purpose:  Create the contract record for a new contract extraction.
-    Inputs:   extraction - the saved contract extraction; trade - known trade for a manual upload.
-    Output:   the new contract.
-    Errors:   none beyond database errors.
-    Security: OWASP A09 - system action audited.
-    Scope:    SOW step 2
+def has_live_contract(trade: Trade | None) -> bool:
+    """Purpose:  Say whether a trade already has a contract that was not rejected.
+    Inputs:   trade - the trade or None.
+    Output:   True when a live contract exists.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q5
     """
-    # Trade given, or found from the values.
-    trade = trade or find_trade_for(values_of(extraction))
-    # Linked when a confirmed trade exists, manual otherwise.
+    # One query.
+    return (
+        bool(trade)
+        and SalesContract.objects.filter(trade=trade).exclude(status=ReviewStatus.REJECTED).exists()
+    )
+
+
+def on_sales_contract(extraction: Extraction, trade: Trade | None = None) -> SalesContract | None:
+    """Purpose:  Make the contract record for a new contract reading.
+    Inputs:   extraction - the reading; trade - the trade chosen by a user on upload, or None.
+    Output:   the contract, or None when it is a possible revision of a live contract.
+    Errors:   none.
+    Security: OWASP A09 - revisions are written to the trade's history, never applied silently.
+    Scope:    BRD S2-A01, S2-A02; defaults Q3 and Q5
+    """
+    # Chosen or found trade.
+    trade = trade or find_trade_for(extraction)
+    # A live contract is never replaced automatically.
+    if has_live_contract(trade):
+        # History shows the user a revision arrived.
+        record_action(None, "CONTRACT_REVISION", trade, f"Reading {extraction.pk}")
+        # Nothing else changes.
+        return None
+    # Linked to a TC, or a contract-only trade at Step 2.
+    return create_contract(extraction, trade)
+
+
+def create_contract(extraction: Extraction, trade: Trade | None) -> SalesContract:
+    """Purpose:  Store a new contract for a trade, or for a new contract-only trade.
+    Inputs:   extraction - the reading; trade - the linked trade, or None.
+    Output:   the contract.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S2-A01, S2-A02
+    """
+    # Linked to a TC, or a contract-only trade.
     source = SalesContract.Source.LINKED if trade else SalesContract.Source.MANUAL
-    # All rows together.
-    with transaction.atomic():
-        # A contract with no trade starts its own trade at stage 2.
-        trade = trade or Trade.objects.create(stage=Stage.CONTRACT)
-        # A corrected contract replaces a rejected one; the audit trail keeps the history.
-        SalesContract.objects.filter(trade=trade, status=ReviewStatus.REJECTED).delete()
-        # Contract row.
-        contract = SalesContract.objects.create(trade=trade, extraction=extraction, source=source)
-        # Comparison only for linked contracts.
-        if source == SalesContract.Source.LINKED:
-            # Stored lines.
-            reconcile(contract)
-        # Audit the system action.
-        record_action(None, "CONTRACT_RECEIVED", trade, source)
+    # A contract with no trade starts its own trade at Step 2.
+    trade = trade or Trade.objects.create(stage=Stage.CONTRACT)
+    # A corrected contract replaces a rejected one; the history keeps the old one.
+    SalesContract.objects.filter(trade=trade).delete()
+    # Contract row.
+    contract = SalesContract.objects.create(trade=trade, extraction=extraction, source=source)
+    # Lines for a linked contract.
+    if source == SalesContract.Source.LINKED:
+        # Compare now.
+        reconcile(contract)
+    # Audit the system action.
+    record_action(None, "CONTRACT_RECEIVED", trade, f"Sales contract received ({source})")
     # New contract.
     return contract
 
 
-def accept_variance(line: ReconciliationLine, user) -> ReconciliationLine:
-    """Purpose:  Record that the user accepts a variance between confirmation and contract.
-    Inputs:   line - the variance line; user - Trade team member.
-    Output:   the saved line.
-    Errors:   AccessDenied.
-    Security: OWASP A01 role check; A09 audit.
-    Scope:    SOW step 2
-    """
-    # Same right as approving the contract.
-    require_change(user, Area.SALES_CONTRACT)
-    # Mark accepted.
-    line.is_accepted = True
-    # Line and audit together.
-    with transaction.atomic():
-        # Save the flag.
-        line.save(update_fields=["is_accepted"])
-        # Audit names the field.
-        record_action(user, "VARIANCE_ACCEPTED", line.contract, line.key)
-    # Saved line.
-    return line
-
-
-def check_ready(contract: SalesContract) -> None:
-    """Purpose:  Stop approval while a variance is open or a manual line is unreviewed.
-    Inputs:   contract - the contract.
-    Output:   none.
-    Errors:   ValidationFailed naming what is still open.
+def contract_of(trade: Trade) -> SalesContract | None:
+    """Purpose:  The contract of a trade, if any.
+    Inputs:   trade - the trade.
+    Output:   the contract or None.
+    Errors:   none.
     Security: none.
     Scope:    SOW step 2
     """
-    # Variances not yet accepted.
-    open_variances = contract.reconciliation.filter(
-        outcome=ReconciliationLine.Outcome.VARIANCE, is_accepted=False
-    )
-    # Linked flow: every variance needs a decision.
-    if open_variances.exists():
-        # Name the count.
-        raise ValidationFailed(
-            code="CONTRACT_VARIANCE_OPEN", message="Accept or correct every variance first."
-        )
-    # Manual flow: every line needs a decision.
-    if (
-        contract.source == SalesContract.Source.MANUAL
-        and contract.extraction.fields.filter(review=ExtractedField.Review.PENDING).exists()
-    ):
-        # Name the rule.
-        raise ValidationFailed(
-            code="CONTRACT_LINES_OPEN", message="Approve, edit or reject every line first."
-        )
+    # One contract per trade.
+    return getattr(trade, "contract", None)
 
 
-def approve(contract: SalesContract, user) -> SalesContract:
-    """Purpose:  Approve the contract, copy its values onto the trade and move it to the vessel stage.
-    Inputs:   contract - the pending contract; user - Trade team member.
-    Output:   the approved contract.
-    Errors:   AccessDenied, InvalidTransition, ValidationFailed.
-    Security: OWASP A01 via the workflow; A09 audit.
-    Scope:    SOW step 2 ("marked as confirmed ... available for further processing")
-    """
-    # Nothing left open.
-    check_ready(contract)
-    # All changes together.
-    with transaction.atomic():
-        # Status move with role check and audit.
-        CONTRACT_FLOW.apply(contract, "approve", user)
-        # Contract values win over confirmation values.
-        values = values_of(contract.extraction)
-        # Copy them onto the trade.
-        trade = apply_values(contract.trade, values)
-        # Seller's contract number.
-        trade.contract_reference = values.get("contract_no", trade.contract_reference)[:80]
-        # Next stage.
-        trade.stage = Stage.VESSEL
-        # Save the trade.
-        trade.save()
-        # Close the extraction.
-        close_extraction(contract.extraction, Extraction.Status.CONFIRMED, user)
-    # Approved contract.
-    return contract
-
-
-def reject(contract: SalesContract, user, reason: str = "") -> SalesContract:
-    """Purpose:  Reject the contract; the seller must send a corrected one.
-    Inputs:   contract - the pending contract; user - Trade team member; reason - short note.
-    Output:   the rejected contract.
-    Errors:   AccessDenied, InvalidTransition.
-    Security: OWASP A01 via the workflow; A09 audit.
+def open_contract(trade: Trade) -> SalesContract:
+    """Purpose:  The contract a Step 2 command is about, while Step 2 is open.
+    Inputs:   trade - the trade.
+    Output:   the contract.
+    Errors:   InvalidTransition when Step 2 is closed; NotFound when there is no contract.
+    Security: OWASP A04 - no change after approval.
     Scope:    SOW step 2
     """
-    # Both changes together.
-    with transaction.atomic():
-        # Status move with role check and audit.
-        CONTRACT_FLOW.apply(contract, "reject", user, reason[:300])
-        # Close the extraction.
-        close_extraction(contract.extraction, Extraction.Status.REJECTED, user)
-    # Rejected contract.
+    # Step 2 must be open.
+    steps.must_be_open(trade, 2)
+    # The contract.
+    contract = contract_of(trade)
+    # None yet.
+    if contract is None:
+        # Plain message.
+        raise NotFound(code="CONTRACT_NOT_FOUND", message="No sales contract has arrived for this trade.")
+    # Found.
     return contract
+
+
+def decision_of(body: dict) -> tuple[str, str]:
+    """Purpose:  Read and check the decision and reason of a decideVariance command.
+    Inputs:   body - the command body.
+    Output:   (decision or "", reason).
+    Errors:   ValidationFailed for an unknown decision or a missing reason.
+    Security: OWASP A03 - known decisions only.
+    Scope:    BRD S2-A03; default Q4
+    """
+    # Decision ("" clears it) and reason.
+    decision, note = str(body.get("decision") or ""), text_of(body.get("note"))
+    # Known decisions only.
+    if decision not in DECISIONS | {""}:
+        # Plain message.
+        raise ValidationFailed(code="DECISION_INVALID", message="Choose accept, flag or amendment.")
+    # Flag and amendment need a reason.
+    if decision in NEEDS_REASON and not note:
+        # Plain message.
+        raise ValidationFailed(code="REASON_REQUIRED", message="Give a reason.")
+    # Checked pair.
+    return decision, note
+
+
+def text_of(value) -> str:
+    """Purpose:  A short trimmed text from an optional body value.
+    Inputs:   value - text or None.
+    Output:   the text, at most 300 characters; "" for None.
+    Errors:   none.
+    Security: OWASP A03 - size limited to the stored column.
+    Scope:    SOW step 2
+    """
+    # None reads as empty.
+    return str(value or "").strip()[:300]
+
+
+def decide_variance(trade: Trade, body: dict, _user) -> str:
+    """Purpose:  Command decideVariance: accept, flag or ask to amend one difference, or clear it.
+    Inputs:   trade; body {"field", "decision" (or null), "note"}; _user - unused.
+    Output:   audit sentence.
+    Errors:   ValidationFailed; NotFound.
+    Security: see decision_of.
+    Scope:    BRD S2-A03; default Q4
+    """
+    # Checked decision.
+    decision, note = decision_of(body)
+    # The line by its label.
+    line = open_contract(trade).reconciliation.filter(outcome__in=DECIDE, label=str(body["field"])).first()
+    # Missing line.
+    if line is None:
+        # Plain message.
+        raise NotFound(code="LINE_NOT_FOUND", message="This difference was not found.")
+    # Store it; clearing also clears the reason.
+    line.decision, line.decision_note = decision, note if decision else ""
+    # Save two columns.
+    line.save(update_fields=["decision", "decision_note"])
+    # Audit sentence.
+    return f"{line.label}: {decision or 'decision cleared'} {note}".strip()
+
+
+def set_line(trade: Trade, body: dict, _user) -> str:
+    """Purpose:  Command setLine: approve, reject or edit one line of a contract with no TC.
+    Inputs:   trade; body {"index", "state", optional "value"}; _user - unused.
+    Output:   audit sentence.
+    Errors:   from the review engine.
+    Security: see the review engine.
+    Scope:    BRD S2-A03 (manual contract review)
+    """
+    # Line of this trade's contract.
+    field = review.field_at(open_contract(trade).extraction, body["index"])
+    # Change through the engine.
+    return review.set_line(field, body["state"], body.get("value"))
+
+
+def approve_high(trade: Trade, _body: dict, _user) -> str:
+    """Purpose:  Command approveHighConfidenceLines: approve every pending line read with high confidence.
+    Inputs:   trade; _body, _user - unused.
+    Output:   audit sentence with the count.
+    Errors:   from open_contract and the review engine.
+    Security: none.
+    Scope:    BRD S2-A03
+    """
+    # Contract reading.
+    reading = open_contract(trade).extraction
+    # Closed readings do not change.
+    review.ensure_open(reading)
+    # One update.
+    count = reading.fields.filter(review="pending", confidence__gte=review.high_threshold()).update(
+        review="approved"
+    )
+    # Audit sentence.
+    return f"Approved {count} high confidence lines"
+
+
+def ready(trade: Trade) -> list[str]:
+    """Purpose:  Reasons Step 2 cannot be approved yet.
+    Inputs:   trade - the trade.
+    Output:   reasons; empty when ready.
+    Errors:   none.
+    Security: OWASP A04 - nothing is approved with an open difference or line.
+    Scope:    BRD S2-A04; default Q4
+    """
+    # The contract.
+    contract = contract_of(trade)
+    # None yet.
+    if contract is None:
+        # Plain reason.
+        return ["No sales contract has arrived for this trade."]
+    # Differences not accepted or flagged.
+    open_lines = contract.reconciliation.filter(outcome__in=DECIDE).exclude(
+        decision__in=("accepted", "flagged")
+    )
+    # Lines of a contract with no TC that are not approved or edited.
+    open_manual = (
+        contract.source == "manual"
+        and contract.extraction.fields.filter(review__in=("pending", "rejected")).exists()
+    )
+    # Both reasons, when they apply.
+    reasons = ["Decide on every difference first."] if open_lines.exists() else []
+    # Plus the manual one.
+    return reasons + (["Every contract line must be approved first."] if open_manual else [])
+
+
+def approved(trade: Trade, user) -> None:
+    """Purpose:  Hook: copy the contract values onto the trade and close the reading.
+    Inputs:   trade; user - who approved.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S2-A05
+    """
+    # Contract values win over TC values.
+    values = review.values_of(trade.contract.extraction)
+    # Onto the trade.
+    apply_values(trade, values)
+    # Seller's contract number.
+    trade.contract_reference = values.get("contract_no", trade.contract_reference)[:80]
+    # Save every copied value.
+    trade.save()
+    # Close.
+    set_state(trade, ReviewStatus.CONFIRMED, Extraction.Status.CONFIRMED, user)
+
+
+def set_state(trade: Trade, status: str, reading_status: str, user) -> None:
+    """Purpose:  Set the contract's status and its reading's status together.
+    Inputs:   trade; status; reading_status; user.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW step 2
+    """
+    # The contract, if any.
+    contract = contract_of(trade)
+    # Nothing to change.
+    if contract is None:
+        # Done.
+        return
+    # New status.
+    contract.status = status
+    # Save every copied value.
+    contract.save(update_fields=["status", "updated_at"])
+    # Reading follows.
+    review.close(contract.extraction, reading_status, user)
+
+
+def rejected(trade: Trade, _reason: str, user) -> None:
+    """Purpose:  Hook: mark the contract and its reading rejected; the seller must send a corrected one.
+    Inputs:   trade; _reason - kept in the audit row by the engine; user.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S2-A04
+    """
+    # Both records.
+    set_state(trade, ReviewStatus.REJECTED, Extraction.Status.REJECTED, user)
+
+
+def reopened(trade: Trade, user) -> None:
+    """Purpose:  Hook: open the contract and its reading for review again.
+    Inputs:   trade; user.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S2-A04
+    """
+    # Both records.
+    set_state(trade, ReviewStatus.PENDING, Extraction.Status.READY, user)
+
+
+def tc_approved(trade: Trade, _user) -> None:
+    """Purpose:  Hook on Step 1 approval: compare again a contract that arrived before the TC was checked.
+    Inputs:   trade; _user - unused.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S2-A02
+    """
+    # The contract.
+    contract = contract_of(trade)
+    # Only an open linked contract.
+    if contract and contract.status == ReviewStatus.PENDING and contract.source == "linked":
+        # Compare with the checked TC values.
+        reconcile(contract)
+
+
+def compare_rows(trade: Trade, _user) -> dict:
+    """Purpose:  Sections compare, manualLines and manual of the trade screen.
+    Inputs:   trade; _user - unused.
+    Output:   {"compare", "manualLines", "manual"}.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW step 2
+    """
+    # The contract.
+    contract = contract_of(trade)
+    # Nothing yet.
+    if contract is None:
+        # Empty sections.
+        return {"compare": [], "manualLines": [], "manual": False}
+    # A contract with no TC is reviewed line by line.
+    manual = contract.source == "manual" and contract.extraction is not None
+    # Screen shapes.
+    return {
+        "compare": [row_view(line) for line in contract.reconciliation.all()],
+        "manualLines": manual_lines(contract) if manual else [],
+        "manual": manual,
+    }
+
+
+def manual_lines(contract: SalesContract) -> list[dict]:
+    """Purpose:  The lines of a contract with no TC in the ManualLine shape.
+    Inputs:   contract - a contract with a reading.
+    Output:   list of ManualLine dicts in screen order.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW step 2 (manual contract review)
+    """
+    # Screen order.
+    return [review.line_view(field) for field in contract.extraction.fields.all()]
+
+
+def row_view(line: ReconciliationLine) -> dict:
+    """Purpose:  One comparison line in the CompareRow shape.
+    Inputs:   line - the stored line.
+    Output:   the CompareRow dict.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW step 2
+    """
+    # Screen shape.
+    return {
+        "field": line.label,
+        "tc": line.tc_value,
+        "contract": line.sc_value,
+        "kind": KIND.get(line.outcome, "info"),
+        "decision": line.decision or None,
+        "note": line.decision_note or None,
+        "why": line.note or None,
+    }
+
+
+def register_step() -> None:
+    """Purpose:  Tell the engines about Step 2: its commands, rules and screen section.
+    Inputs:   none.
+    Output:   none.
+    Errors:   ValueError on double registration.
+    Security: none.
+    Scope:    ADR-001
+    """
+    # Area of every Step 2 command.
+    area = fixed_area(Area.SALES_CONTRACT)
+    # Difference decisions.
+    register(Command("decideVariance", area, decide_variance, ("field", "decision"), ("S2-A03",)))
+    # Manual lines.
+    register(Command("setLine", area, set_line, ("index", "state"), ("S2-A03",)))
+    # Bulk approval.
+    register(Command("approveHighConfidenceLines", area, approve_high, (), ("S2-A03",)))
+    # Step rules.
+    steps.RULES[2] = steps.StepRules(
+        ready=ready, on_approved=[approved], on_rejected=rejected, on_reopened=[reopened]
+    )
+    # Compare again once the TC is checked.
+    steps.RULES[1].on_approved.append(tc_approved)
+    # Screen section.
+    register_section(compare_rows)

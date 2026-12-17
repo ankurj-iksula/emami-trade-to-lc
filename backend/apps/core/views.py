@@ -25,21 +25,54 @@ def health(request: Request) -> Response:
     return Response({"status": "ok"})
 
 
+def initials_of(name: str) -> str:
+    """Purpose:  Two-letter initials for the avatar.
+    Inputs:   name - full name or user name.
+    Output:   up to two capital letters.
+    Errors:   none.
+    Security: none.
+    Scope:    infra
+    """
+    # First letter of the first two words.
+    return "".join(word[0] for word in name.split()[:2]).upper() or "?"
+
+
 @api_view(["GET"])
 def me(request: Request) -> Response:
-    """Purpose:  Tell the screens who is signed in and what each area allows.
+    """Purpose:  Tell the screens who is signed in, their role and what each area allows.
     Inputs:   request - the HTTP request of a signed-in user.
-    Output:   user name, roles, and view/change flags per area.
-    Errors:   none; anonymous users are refused by the default permission.
-    Security: OWASP A01 - flags come from roles.py, the single rule source.
-              Screens only hide buttons; the API enforces.
+    Output:   the Me shape {name, role, title, initials, isAdmin} plus view/change flags per area.
+    Errors:   none; anonymous users get 401 from the default permission.
+    Security: OWASP A01 - flags come from roles.py, the single rule source. Screens only hide
+              buttons; the API enforces every rule again.
     Scope:    SOW steps 1-6
     """
-    # The user of this request.
+    # The signed-in user.
     user = request.user
-    # One entry per area with both flags.
-    areas = {area.value: {"view": can_view(user, area), "change": can_change(user, area)} for area in Area}
-    # Send names and flags only.
+    # Display name.
+    name = user.get_full_name() or user.get_username()
+    # Role names, sorted for a stable answer.
+    roles = sorted(role.value for role in roles_of(user))
+    # Screen shape.
     return Response(
-        {"username": user.get_username(), "roles": sorted(r.value for r in roles_of(user)), "areas": areas}
+        {
+            "name": name,
+            "role": ", ".join(roles) or "No role",
+            "title": next(iter(roles), ""),
+            "initials": initials_of(name),
+            "isAdmin": user.is_superuser or can_change(user, Area.MASTERS),
+            "areas": area_flags(user),
+        }
     )
+
+
+def area_flags(user) -> dict:
+    """Purpose:  View and change flags of every area for one user.
+    Inputs:   user - the signed-in user.
+    Output:   {area: {"view", "change"}}.
+    Errors:   none.
+    Security: OWASP A01 - flags come from roles.py, the single rule source.
+    Scope:    SOW steps 1-6
+    """
+    # One entry per area.
+    return {area.value: {"view": can_view(user, area), "change": can_change(user, area)} for area in Area}

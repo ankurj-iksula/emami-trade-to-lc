@@ -29,6 +29,8 @@ class AuditEntry(models.Model):
     record_id = models.CharField(max_length=64, db_index=True)
     # Short note, for example the changed field names.
     note = models.CharField(max_length=500, blank=True)
+    # Trade the record belongs to, so one trade's history is one query; empty for master data.
+    trade_ref = models.CharField(max_length=32, blank=True, db_index=True)
 
     class Meta:
         """Purpose:  Table options for the audit trail.

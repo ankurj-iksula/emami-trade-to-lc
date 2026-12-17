@@ -13,8 +13,8 @@ const LANG_BY_EXT = { '.ts': 'ts', '.tsx': 'ts', '.js': 'ts', '.mjs': 'ts', '.cj
 // Folders that never hold hand-written source.
 const SKIP_DIRS = new Set(['node_modules', '.git', '.next', 'build', 'dist', '.dart_tool', '__pycache__', '.venv', 'venv', 'coverage', 'fixtures']);
 // Generated files: written by tools, so the human standards do not apply.
-// Django's numbered *_initial migrations are written by makemigrations, so they count as generated.
-const GENERATED = /\.(g|freezed|gr|mocks)\.dart$|payload-types\.ts$|\.d\.ts$|[\\/]generated[\\/]|[\\/]migrations[\\/]\d{4}_initial\.py$/;
+// Django migrations written by makemigrations (*_initial, and *_auto by project convention) count as generated.
+const GENERATED = /\.(g|freezed|gr|mocks)\.dart$|payload-types\.ts$|\.d\.ts$|[\\/]generated[\\/]|[\\/]migrations[\\/]\d{4}_(initial|\w+_auto)\.py$/;
 // Test files: same comment rules, but no function header tags.
 const TEST_FILE = /\.(test|spec)\.[jt]sx?$|_test\.dart$|(^|[\\/])test_[^\\/]*\.py$|_test\.py$/;
 

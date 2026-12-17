@@ -18,7 +18,7 @@ log = logging.getLogger("trade_lc.api")
 
 
 def handle_error(error, context):
-    """Purpose:  Turn typed errors into one JSON shape: {"code", "message"}.
+    """Purpose:  Turn typed errors into one JSON shape: {"detail", "code"} (frontend API_CONTRACT rule 4).
     Inputs:   error - the raised exception; context - DRF view context.
     Output:   the HTTP response, or None to let Django show a server error.
     Errors:   none.
@@ -30,11 +30,11 @@ def handle_error(error, context):
         # One log line with the code only.
         log.info("request_refused", extra={"event": "request_refused", "code": error.code})
         # Stable shape for the screens.
-        return Response({"code": error.code, "message": error.message}, status=error.http_status)
+        return Response({"detail": error.message, "code": error.code}, status=error.http_status)
     # Django's own 404 takes the same shape.
     if isinstance(error, Http404):
         # Same message as NotFound.
-        return Response({"code": "NOT_FOUND", "message": "The record was not found."}, status=404)
+        return Response({"detail": "The record was not found.", "code": "NOT_FOUND"}, status=404)
     # DRF errors (validation, sign-in) keep DRF's handling.
     return exception_handler(error, context)
 
