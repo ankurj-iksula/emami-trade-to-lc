@@ -349,3 +349,29 @@ def test_pack_export_is_one_drafts_fields(world):
     body["filters"]["bank"] = "999999"
     # Not found.
     assert client_for(world["users"][0]).post("/api/exports/pack", body, format="json").status_code == 404
+
+
+def test_pack_editor_cannot_approve(world, make_user):
+    """A user who changed a pack field cannot approve the pack; an untouched user can."""
+    # Preparer, editor and approver.
+    preparer, editor = world["users"]
+    # Third user.
+    approver = make_user(Role.TRADE)
+    # Trade and first bank.
+    trade, bank = world["trade"], world["banks"][0]
+    # Drafts.
+    done(preparer, trade, {"type": "createLc"})
+    # The editor changes one field.
+    key = next(
+        f["key"]
+        for f in pack(client_for(editor).get(f"/api/trades/{trade.pk}"), bank)["swift"]
+        if not f["locked"]
+    )
+    # Changed.
+    done(editor, trade, {"type": "editSwift", "bank": str(bank.pk), "key": key, "value": "Changed"})
+    # The preparer completes and submits.
+    complete(preparer, trade, bank)
+    # The editor is refused.
+    assert act(editor, trade, {"type": "approvePack", "bank": str(bank.pk)}).json()["code"] == "SAME_USER"
+    # The third user approves.
+    done(approver, trade, {"type": "approvePack", "bank": str(bank.pk)})

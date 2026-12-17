@@ -9,12 +9,17 @@ from django.utils import timezone
 
 from apps.core.engines.commands import refuse
 from apps.core.errors import ValidationFailed
+from apps.core.models import AuditEntry
 from apps.lc import checks, declarations, fields
 from apps.lc.packs import Status, base_of, mark_changed, open_pack, require_state
 from apps.trades import steps
 
 # Longest SWIFT field text accepted.
 MAX_FIELD_CHARS = 2000
+
+
+# Audit actions of the commands that change a pack's content (apps/lc/register.py).
+EDIT_ACTIONS = ("CMD_editSwift", "CMD_setDeclaration")
 
 
 def text_of(value, limit: int) -> str:
@@ -157,6 +162,22 @@ def decide(app, status: str, user, reason: str) -> None:
     app.save()
 
 
+def editors_of(trade) -> set[int]:
+    """Purpose:  The users who changed a field, a declaration or a document of any LC pack of the trade.
+    Inputs:   trade - the trade.
+    Output:   their user ids.
+    Errors:   none.
+    Security: OWASP A04 four eyes - read from the audit trail, which users cannot change.
+    Scope:    default Q10
+    """
+    # Edit commands on this trade, by anyone.
+    rows = AuditEntry.objects.filter(
+        record_type="trades.Trade", record_id=str(trade.pk), action__in=EDIT_ACTIONS, actor__isnull=False
+    )
+    # Their users.
+    return set(rows.values_list("actor_id", flat=True))
+
+
 def approve_pack(trade, body: dict, user) -> str:
     """Purpose:  Command approvePack: approve a submitted pack.
     Inputs:   trade; body {"bank"}; user - the approver.
@@ -169,10 +190,10 @@ def approve_pack(trade, body: dict, user) -> str:
     app = open_pack(trade, body)
     # Submitted packs only.
     require_state(app, {Status.SUBMITTED}, "Only a submitted pack can be approved.")
-    # A second user.
-    if user.pk in {app.generated_by_id, app.submitted_by_id}:
+    # A second user: not the preparer, the submitter, or anyone who changed a pack field.
+    if user.pk in {app.generated_by_id, app.submitted_by_id} | editors_of(trade):
         # Plain sentence.
-        refuse("A different user must approve the pack. You prepared it.", code="SAME_USER")
+        refuse("A different user must approve the pack. You prepared or changed it.", code="SAME_USER")
     # Approved.
     decide(app, Status.APPROVED, user, "")
     # Audit sentence.
