@@ -1,0 +1,436 @@
+openapi: 3.1.0
+info:
+  title: Emami Trade to LC API
+  version: 1.0.0
+  description: |
+    REST API behind the Trade to LC web app. It implements frontend/API_CONTRACT.md, plus the
+    manual upload, file view, health and sign-in calls the BRD needs.
+
+    Rules for every call:
+    - Authentication uses the Django session cookie (Entra ID sign-in in production, Django sign-in
+      for local development). No token is stored in the browser.
+    - Every POST and PUT sends the X-CSRFToken header with the csrftoken cookie value.
+    - JSON field names are camelCase.
+    - An error body is {"detail": "<plain sentence>"}. It never carries a stack trace or an internal name.
+    - 401 means not signed in. 403 means the role may not do this. 404 means not found or not visible.
+      409 means the action is not allowed in the current state; detail says what is missing.
+      422 means the input is invalid; detail says which value.
+    - Every change is written to the audit log with the user and the time.
+    - Role rules (which role may change which area) are in docs/brd and backend/apps/core/roles.py.
+servers:
+  - url: /api
+security:
+  - session: []
+tags:
+  - name: Session
+  - name: Trades
+  - name: Mailbox
+  - name: Masters and settings
+  - name: LC register and reports
+paths:
+  /health:
+    get:
+      tags: [Session]
+      security: []
+      summary: Liveness check for the container platform.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { status: { type: string, const: ok } } } } } }
+  /auth/login:
+    get:
+      tags: [Session]
+      security: []
+      summary: Starts sign-in, then returns to the "next" path.
+      parameters:
+        - { name: next, in: query, required: false, schema: { type: string }, description: Local path only. Other hosts are refused. }
+      responses:
+        "302": { description: Redirect to the identity provider or the local sign-in page. }
+  /auth/logout:
+    post:
+      tags: [Session]
+      summary: Ends the session.
+      responses:
+        "204": { description: Signed out. }
+  /me:
+    get:
+      tags: [Session]
+      summary: The signed-in user.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /trades:
+    get:
+      tags: [Trades]
+      summary: Trades list, newest first. Includes next action and needsMe for the signed-in user.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Trade" } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /trades/{id}:
+    get:
+      tags: [Trades]
+      summary: Everything one trade screen needs.
+      parameters: [ { $ref: "#/components/parameters/TradeId" } ]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TradeDetail" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /trades/{id}/actions:
+    post:
+      tags: [Trades]
+      summary: Applies one command to a trade and returns the updated trade.
+      description: |
+        The server checks the user's role for the step, checks the trade's state, applies the
+        command, writes the audit log and returns the whole TradeDetail.
+        Commands that the BRD keeps out of the build answer 409 with a detail saying so.
+      parameters: [ { $ref: "#/components/parameters/TradeId" } ]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/TradeAction" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/TradeDetail" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /uploads:
+    post:
+      tags: [Trades]
+      summary: Manual upload of a document (for example a Sales Contract with no email, decisions D12 and D13).
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, kind]
+              properties:
+                file: { type: string, format: binary, description: "PDF, DOCX, PNG or JPEG; size limit set in settings" }
+                kind: { $ref: "#/components/schemas/DocumentKind" }
+                trade: { type: string, description: Optional trade id to attach the document to. }
+      responses:
+        "201": { description: Stored and queued for reading, content: { application/json: { schema: { $ref: "#/components/schemas/Mail" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /files/{id}:
+    get:
+      tags: [Mailbox]
+      summary: The stored file of an attachment or a generated document. PDF and images open inline; other types download.
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        "200": { description: The file bytes, with Content-Disposition and nosniff. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /mails:
+    get:
+      tags: [Mailbox]
+      summary: Inbox items and emails the system sent, newest first.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Mail" } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /mails/process:
+    post:
+      tags: [Mailbox]
+      summary: Reads (classifies and extracts) the chosen inbox items now.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [ids], properties: { ids: { type: array, items: { type: string } } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { processed: { type: integer } } } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /mailbox/sync:
+    post:
+      tags: [Mailbox]
+      summary: Checks the trade mailbox for new emails now.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MailboxSettings" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "502": { $ref: "#/components/responses/Upstream" }
+  /settings/mailbox:
+    get:
+      tags: [Masters and settings]
+      summary: Mailbox address, last check, connection state and confidence thresholds.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MailboxSettings" } } } }
+  /settings/thresholds:
+    put:
+      tags: [Masters and settings]
+      summary: Sets the confidence thresholds. High must be above medium. Admin only.
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Thresholds" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MailboxSettings" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /masters:
+    get:
+      tags: [Masters and settings]
+      summary: Suppliers, banks, commodities, ports and vessels.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Masters" } } } }
+  /masters/{kind}/{id}:
+    put:
+      tags: [Masters and settings]
+      summary: Creates or updates one master row. Vessels use the IMO number as id. Admin (Masters area) only.
+      parameters:
+        - { name: kind, in: path, required: true, schema: { type: string, enum: [suppliers, banks, vessels, commodities, ports] } }
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object } } } }
+      responses:
+        "200": { description: The saved row. }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /rules:
+    get:
+      tags: [Masters and settings]
+      summary: Vessel compliance rules.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Rule" } } } } }
+  /rules/{id}:
+    put:
+      tags: [Masters and settings]
+      summary: Turns a rule on or off and sets its limits. Admin only.
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Rule" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Rule" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /templates:
+    get:
+      tags: [Masters and settings]
+      summary: Email templates (RFQ, LC pack, reminders).
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Template" } } } } }
+  /templates/{id}:
+    put:
+      tags: [Masters and settings]
+      summary: Saves an email template. Admin only.
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Template" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Template" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /users:
+    get:
+      tags: [Masters and settings]
+      summary: Users and their roles. Admin only.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/User" } } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /users/{id}:
+    put:
+      tags: [Masters and settings]
+      summary: Creates or updates a user. Email must end in @emamiagrotech.com. Admin only.
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/User" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /roles:
+    get:
+      tags: [Masters and settings]
+      summary: Role and area access matrix.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/RoleMatrix" } } } }
+    put:
+      tags: [Masters and settings]
+      summary: Sets one cell of the matrix. Admin only.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [area, role, access], properties: { area: { type: integer }, role: { type: integer }, access: { $ref: "#/components/schemas/Access" } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/RoleMatrix" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /audit:
+    get:
+      tags: [Masters and settings]
+      summary: Audit log, newest first, paginated.
+      parameters: [ { name: page, in: query, required: false, schema: { type: integer, minimum: 1 } } ]
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } } } } }
+  /lcs:
+    get:
+      tags: [LC register and reports]
+      summary: LC register (LC numbers recorded by users after the bank issues the LC).
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Lc" } } } } }
+  /reports:
+    get:
+      tags: [LC register and reports]
+      summary: The MIS reports available.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Report" } } } } }
+  /reports/{id}/excel:
+    post:
+      tags: [LC register and reports]
+      summary: Builds the report as an Excel file with the filters on screen.
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: { type: string } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { fileName: { type: string }, url: { type: string } } } } } }
+  /reports/files/{name}:
+    get:
+      tags: [LC register and reports]
+      summary: Downloads a generated Excel report.
+      parameters: [ { name: name, in: path, required: true, schema: { type: string } } ]
+      responses:
+        "200": { description: The .xlsx file. }
+        "404": { $ref: "#/components/responses/NotFound" }
+components:
+  securitySchemes:
+    session: { type: apiKey, in: cookie, name: sessionid }
+  parameters:
+    TradeId: { name: id, in: path, required: true, schema: { type: string } }
+  responses:
+    Unauthorized: { description: Not signed in., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    Forbidden: { description: The role may not do this., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    NotFound: { description: Not found., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    Conflict: { description: Not allowed in the current state., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    Invalid: { description: Invalid input., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+    Upstream: { description: An outside service (mailbox, AI, storage) failed., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  schemas:
+    Error: { type: object, required: [detail], properties: { detail: { type: string }, code: { type: string } } }
+    DocumentKind: { type: string, enum: [trade_confirmation, sales_contract, vessel_nomination, vessel_update, bank_quote, other] }
+    StepNo: { type: integer, enum: [1, 2, 3, 4, 5] }
+    StepState: { type: string, enum: [active, done, waiting, skipped] }
+    Me:
+      type: object
+      properties: { name: { type: string }, role: { type: string }, title: { type: string }, initials: { type: string }, isAdmin: { type: boolean } }
+    Thresholds: { type: object, required: [high, medium], properties: { high: { type: integer }, medium: { type: integer } } }
+    MailboxSettings:
+      type: object
+      properties: { address: { type: string }, lastSync: { type: string }, connected: { type: boolean }, emailsThisWeek: { type: integer }, thresholds: { $ref: "#/components/schemas/Thresholds" } }
+    Access: { type: string, enum: [edit, view, none] }
+    RoleMatrix:
+      type: object
+      properties:
+        roles: { type: array, items: { type: string } }
+        areas: { type: array, items: { type: object, properties: { area: { type: string }, access: { type: array, items: { $ref: "#/components/schemas/Access" } } } } }
+    Rule:
+      type: object
+      required: [id, name, on, crit]
+      properties: { id: { type: string }, name: { type: string }, on: { type: boolean }, limit: { type: [number, "null"] }, max: { type: [number, "null"] }, crit: { type: string } }
+    Template: { type: object, properties: { id: { type: string }, name: { type: string }, used: { type: string }, subject: { type: string }, body: { type: string } } }
+    User: { type: object, properties: { id: { type: string }, name: { type: string }, email: { type: string }, role: { type: string }, title: { type: string }, last: { type: string }, active: { type: boolean } } }
+    AuditEntry: { type: object, properties: { t: { type: string }, who: { type: string }, what: { type: string }, ref: { type: string } } }
+    Report: { type: object, properties: { id: { type: string }, name: { type: string }, covers: { type: string } } }
+    Masters:
+      type: object
+      properties:
+        suppliers: { type: array, items: { type: object } }
+        banks: { type: array, items: { type: object } }
+        commodities: { type: array, items: { type: object } }
+        ports: { type: array, items: { type: object } }
+        vessels: { type: array, items: { type: object } }
+    Trade:
+      type: object
+      description: List shape. Same fields as frontend/src/api/types.ts Trade. Fields with no source in the build are null.
+      properties:
+        id: { type: string }
+        tc: { type: string }
+        supplier: { type: string }
+        broker: { type: string }
+        brokerEmail: { type: string }
+        commodity: { type: string }
+        qty: { type: number }
+        tol: { type: number }
+        price: { type: number }
+        origin: { type: string }
+        basis: { type: string }
+        shipment: { type: string }
+        payment: { type: string }
+        contractNo: { type: [string, "null"] }
+        vessel: { type: [string, "null"] }
+        loadPort: { type: [string, "null"] }
+        port: { type: string }
+        eta: { type: [string, "null"] }
+        received: { type: string }
+        owner: { type: string }
+        current: { $ref: "#/components/schemas/StepNo" }
+        status: { type: object, additionalProperties: { $ref: "#/components/schemas/StepState" } }
+        doneNotes: { type: object, additionalProperties: { type: string } }
+        manual: { type: boolean }
+        next: { type: string }
+        needsMe: { type: boolean }
+    TradeDetail:
+      allOf:
+        - $ref: "#/components/schemas/Trade"
+        - type: object
+          properties:
+            tcFields: { type: array, items: { type: object, properties: { group: { type: string }, key: { type: string }, value: { type: string }, original: { type: string }, confidence: { type: number }, raw: { type: string }, edited: { type: boolean }, checked: { type: boolean } } } }
+            compare: { type: array, items: { type: object, properties: { field: { type: string }, tc: { type: string }, contract: { type: string }, kind: { type: string, enum: [match, var, new, info] }, decision: { type: [string, "null"], enum: [accepted, flagged, amend, null] }, note: { type: string }, why: { type: string } } } }
+            manualLines: { type: array, items: { type: object, properties: { key: { type: string }, value: { type: string }, confidence: { type: number }, state: { type: string, enum: [pending, approved, edited, rejected] } } } }
+            checks: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, crit: { type: string }, actual: { type: string }, result: { type: string, enum: [pass, warn, fail] }, note: { type: string } } } }
+            accepted: { type: object, additionalProperties: { type: boolean } }
+            vesselEmails: { type: array, items: { type: object, properties: { t: { type: string }, from: { type: string }, what: { type: string }, kind: { type: string } } } }
+            financing: { type: [object, "null"] }
+            packs: { type: array, items: { type: object, properties: { bank: { type: string }, state: { type: string, enum: [draft, generated, sent, issued] }, edits: { type: object }, generatedAt: { type: string }, lcNo: { type: string } } } }
+            log: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }
+    EmailDraft:
+      type: object
+      required: [to, subject, body]
+      properties: { to: { type: string }, cc: { type: string }, subject: { type: string }, body: { type: string }, attachments: { type: array, items: { type: string } } }
+    TradeAction:
+      oneOf:
+        - { type: object, required: [type, key, value], properties: { type: { const: editField }, key: { type: string }, value: { type: string } } }
+        - { type: object, required: [type, key], properties: { type: { const: revertField }, key: { type: string } } }
+        - { type: object, required: [type, key], properties: { type: { const: checkField }, key: { type: string } } }
+        - { type: object, required: [type], properties: { type: { const: countersigned } } }
+        - { type: object, required: [type, field], properties: { type: { const: decideVariance }, field: { type: string }, decision: { type: [string, "null"], enum: [accepted, flagged, amend, null] }, note: { type: string } } }
+        - { type: object, required: [type, index, state], properties: { type: { const: setLine }, index: { type: integer }, state: { type: string, enum: [approved, edited, rejected] }, value: { type: string } } }
+        - { type: object, required: [type], properties: { type: { const: approveHighConfidenceLines } } }
+        - { type: object, required: [type, rule, accepted], properties: { type: { const: ackCondition }, rule: { type: string }, accepted: { type: boolean } } }
+        - { type: object, required: [type, key, value, toMaster], properties: { type: { const: addVesselItem }, key: { type: string }, value: { type: string }, toMaster: { type: boolean } } }
+        - { type: object, required: [type], properties: { type: { const: ignoreQ88Item } } }
+        - { type: object, required: [type, bank, qty], properties: { type: { const: setAllocation }, bank: { type: string }, qty: { type: number } } }
+        - { type: object, required: [type, bank, email], properties: { type: { const: sendRfq }, bank: { type: string }, email: { $ref: "#/components/schemas/EmailDraft" } } }
+        - { type: object, required: [type], properties: { type: { const: lockAllocation }, reason: { type: string } } }
+        - { type: object, required: [type, bank, index, value], properties: { type: { const: editSwift }, bank: { type: string }, index: { type: integer }, value: { type: string } } }
+        - { type: object, required: [type, bank], properties: { type: { const: generatePack }, bank: { type: string } } }
+        - { type: object, required: [type, bank], properties: { type: { const: reopenPack }, bank: { type: string } } }
+        - { type: object, required: [type, bank, email], properties: { type: { const: emailPack }, bank: { type: string }, email: { $ref: "#/components/schemas/EmailDraft" } } }
+        - { type: object, required: [type, bank, lcNo], properties: { type: { const: recordLc }, bank: { type: string }, lcNo: { type: string } } }
+        - { type: object, required: [type, step], properties: { type: { const: approveStep }, step: { $ref: "#/components/schemas/StepNo" }, note: { type: string } } }
+        - { type: object, required: [type, step], properties: { type: { const: undoApprove }, step: { $ref: "#/components/schemas/StepNo" } } }
+        - { type: object, required: [type, step, reason], properties: { type: { const: rejectStep }, step: { $ref: "#/components/schemas/StepNo" }, reason: { type: string } } }
+        - { type: object, required: [type, step, reason], properties: { type: { const: reopenStep }, step: { $ref: "#/components/schemas/StepNo" }, reason: { type: string } } }
+        - { type: object, required: [type, reason], properties: { type: { const: requestNewVessel }, reason: { type: string } } }
+        - { type: object, required: [type, email], properties: { type: { const: remindCounterparty }, email: { $ref: "#/components/schemas/EmailDraft" } } }
+        - { type: object, required: [type, owner], properties: { type: { const: reassign }, owner: { type: string } } }
+      discriminator: { propertyName: type }
+    Mail:
+      type: object
+      properties:
+        id: { type: string }
+        box: { type: string, enum: [in, out] }
+        from: { type: string }
+        name: { type: string }
+        subject: { type: string }
+        type: { type: string, enum: [tc, sc, vn, q88, quote, lc] }
+        confidence: { type: number }
+        time: { type: string }
+        trade: { type: [string, "null"] }
+        step: { type: [integer, "null"] }
+        state: { type: string, enum: [new, done, waiting] }
+        unread: { type: boolean }
+        kind: { type: string }
+        body: { type: string }
+        file: { type: [string, "null"] }
+        size: { type: [string, "null"] }
+        scanned: { type: boolean }
+    Lc:
+      type: object
+      properties:
+        no: { type: string }
+        issued: { type: string }
+        bank: { type: string }
+        supplier: { type: string }
+        commodity: { type: string }
+        qty: { type: number }
+        amount: { type: number }
+        tenor: { type: string }
+        maturity: { type: [string, "null"] }
+        maturityDays: { type: [integer, "null"] }
+        status: { type: string, enum: [Draft, Issued, Accepted, Matured, Paid] }
+        trade: { type: [string, "null"] }

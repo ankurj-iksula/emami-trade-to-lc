@@ -1,0 +1,2671 @@
+[
+ {
+  "id": "P-M01",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Please refer \u201cIksula_Emami Trade to LC POC Scope of work 09 June 2026.xlsx\u201d for POC development",
+  "kind": "Project term",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "The build follows the 9 June 2026 scope of work (6 steps). This is a contract term, not a system behaviour.",
+  "business_rules": [
+   {
+    "rule": "The architecture, screen design and build follow the 9 June full scope: all 6 steps.",
+    "source": "D21"
+   },
+   {
+    "rule": "Scope stays the 9 June 6-step scope; only the screen design is new.",
+    "source": "D20"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [
+   "The 9 June 2026 scope workbook is the scope for development (P-M01)."
+  ],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "Row P-M01 names the 9 June 2026 scope file as the scope for development. Row P-M33 (and the footnote on proposal pages 3 to 8) names the older 27 March 2026 scope file as the only tasks eligible for development. D20 and D21 fix the build basis as the 9 June 6-step scope, so the 9 June file wins for the build. The proposal text should be corrected by the owner. The proposal is also titled a POC proposal, while D22 builds production code for the live application; D22 wins for the build.",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M02",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Number of suppliers - 10",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "",
+  "requirement": "The build relies on about 10 suppliers being set up in the Supplier Master. No source says what happens when Emami has more suppliers, so this is an open question.",
+  "business_rules": [
+   {
+    "rule": "Number of suppliers - 10.",
+    "source": "S5-M02"
+   },
+   {
+    "rule": "Supplier contract details (standard clauses and terms) are entered by the admin in the Supplier Master.",
+    "source": "D13"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given the Supplier Master is loaded before go-live, when the team counts the suppliers set up in it, then the count is checked against the assumed 10 and any difference is raised with the owner."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "Number of suppliers - 10 (P-M02, S5-M02).",
+   "Default for Q-P-M02-1: They are design volumes, not limits: the masters accept more without a code change. Whether extra volume is a change request is for the owner to decide."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M02-1",
+    "question": "Are the proposal counts (10 suppliers, 4 banks, up to 12 document templates per bank) design volumes only, or limits? What happens when Emami needs more: are they added in the masters, or raised as a change request?",
+    "who": "Iksula",
+    "blocking": false
+   }
+  ],
+  "covered_by": [
+   "S5-M02",
+   "S5-F22"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M03",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Number of banks - 4",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "",
+  "requirement": "The build relies on 4 issuing banks being set up in the Bank Master. No source says what happens when Treasury needs a fifth bank, so this is an open question.",
+  "business_rules": [
+   {
+    "rule": "Number of banks - 4.",
+    "source": "S5-M03"
+   },
+   {
+    "rule": "One LC draft per Treasury bank allocation.",
+    "source": "PM R10"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given the Bank Master is loaded before go-live, when the team counts the banks set up in it, then the count is checked against the assumed 4 and any difference is raised with the owner."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "Number of banks - 4 (P-M03, S5-M03).",
+   "Default for Q-P-M02-1: They are design volumes, not limits: the masters accept more without a code change. Whether extra volume is a change request is for the owner to decide."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M02-1",
+    "question": "Are the proposal counts (10 suppliers, 4 banks, up to 12 document templates per bank) design volumes only, or limits? What happens when Emami needs more: are they added in the masters, or raised as a change request?",
+    "who": "Iksula",
+    "blocking": false
+   }
+  ],
+  "covered_by": [
+   "S5-M03",
+   "S4-F01",
+   "S5-F07"
+  ],
+  "conflicts": "",
+  "client_doc_notes": "The proposal page 7 also says \"4 Banks\". In the sample trade the issuing bank's tranche was 1,000 MT of 5,000 MT (PM section 6 Step 4)."
+ },
+ {
+  "id": "P-M04",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Number of templates per bank - upto 12",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "The system shall generate, for each LC draft, one document from each template set up for that bank in the Bank Master; the proposal assumes up to 12 templates per bank.",
+  "business_rules": [
+   {
+    "rule": "Number of templates per bank - up to 12.",
+    "source": "S5-M04"
+   },
+   {
+    "rule": "The bank-specific document set is 10 to 12 documents per bank and varies by issuing bank.",
+    "source": "S5-D09"
+   },
+   {
+    "rule": "The system auto-generates the full bank-specific document set (10-12 documents) including FEMA, OGL, Insurance declaration, LC undertaking, Covering letter.",
+    "source": "S5-A06"
+   }
+  ],
+  "exceptions": [
+   {
+    "case": "The bank's form or template changes.",
+    "handling": "Open question Q-P-X01-1"
+   }
+  ],
+  "acceptance_criteria": [
+   "Given a bank in the Bank Master with its document templates set up, when the user creates the LC draft for that bank's tranche, then the system generates one document for each template set up for that bank.",
+   "Given two banks with different document sets, when LC drafts are created for both, then each draft holds only its own bank's documents."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "Number of templates per bank - up to 12 (P-M04, S5-M04).",
+   "Default for Q-P-M02-1: They are design volumes, not limits: the masters accept more without a code change. Whether extra volume is a change request is for the owner to decide.",
+   "Default for Q-P-X01-1: The admin loads a new template in the Bank Master through the admin screens, with no code change. Whether help from the build team with it is excluded work is for the owner to decide."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M02-1",
+    "question": "Are the proposal counts (10 suppliers, 4 banks, up to 12 document templates per bank) design volumes only, or limits? What happens when Emami needs more: are they added in the masters, or raised as a change request?",
+    "who": "Iksula",
+    "blocking": false
+   },
+   {
+    "id": "Q-P-X01-1",
+    "question": "What does the excluded \"template change\" cover? When a bank changes its LC form or document template after go-live, who updates the template in the Bank Master, and is that work excluded?",
+    "who": "Iksula",
+    "blocking": false
+   }
+  ],
+  "covered_by": [
+   "S5-A05",
+   "S5-A06",
+   "S5-D09"
+  ],
+  "conflicts": "",
+  "client_doc_notes": "The real sample pack for one bank holds: the bank's LC application form, the SWIFT LC draft (Annexure I), FEMA declaration, OGL declaration, declaration for marine insurance, marine insurance open cover policy copy, self-certified copy of the sales contract, LC undertaking, covering letter and stamp paper (PM section 6 Step 5)."
+ },
+ {
+  "id": "P-M05",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Format for publishing Bank documents - Word/PDF",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "The system shall make each generated bank document available to download in Word and in PDF format.",
+  "business_rules": [
+   {
+    "rule": "Format for publishing bank documents - Word/PDF.",
+    "source": "S5-M05"
+   },
+   {
+    "rule": "Documents are filled with docxtpl on the bank Word forms and converted to PDF with Gotenberg.",
+    "source": "D19"
+   },
+   {
+    "rule": "All documents ready to download in pdf/word (proposal appendix, Step 5 screen).",
+    "source": "P-M05"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given an LC draft whose documents have been generated, when the user downloads a document, then it is available both as a Word file and as a PDF file.",
+   "Given the user edits an exceptional field on the draft, when the documents are generated again, then both the Word and the PDF versions carry the edited value."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "Format for publishing bank documents - Word/PDF (P-M05, S5-M05)."
+  ],
+  "open_questions": [],
+  "covered_by": [
+   "S5-A06",
+   "S5-A07",
+   "S5-A08"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M06",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Refer appendix for screenshots of Web interface",
+  "kind": "Assumption",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "Superseded for the build by D20: the appendix screenshots are not the approved design. Fresh production designs are made for the user and admin screens.",
+  "business_rules": [
+   {
+    "rule": "The 9 June prototype screens are not treated as approved and are not rebuilt as they are.",
+    "source": "D20"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "P-M07"
+  ],
+  "conflicts": "The proposal says to refer to the appendix screenshots for the web interface. D20 says the 9 June prototype screens are not approved and fresh production designs are made. D20 wins for the build.",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M07",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "The design created for prototyping is deemed as final design and will be applied for final production",
+  "kind": "Assumption",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "Superseded for the build by D20 and D22: the prototype design is not the final design. The screens are freshly designed and built as production code.",
+  "business_rules": [
+   {
+    "rule": "Fresh production designs are made for the user screens and the admin screens.",
+    "source": "D20"
+   },
+   {
+    "rule": "The screens are built as production code for the live application, not as a prototype, with Tailwind CSS and Base UI; Ant Design is not used.",
+    "source": "D22"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "P-X01",
+   "P-X02"
+  ],
+  "conflicts": "The proposal says the prototype design is deemed final and will be applied to production. D20 and D22 say the prototype is not approved and the screens are freshly designed and built as production code. D20 and D22 win for the build.",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M08",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Only Brand guidelines will be changed (Logo, fonts, color guidelines)",
+  "kind": "Assumption",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "Superseded for the build by D20: the screen design is new, not only the brand guidelines (logo, fonts, colours).",
+  "business_rules": [
+   {
+    "rule": "Only the screen design is new; scope stays the 9 June 6-step scope and the frozen stack.",
+    "source": "D20"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "The proposal says only brand guidelines will change. D20 makes fresh production designs for all user and admin screens. D20 wins for the build. Which brand guidelines (Emami logo, fonts, colours) the fresh designs use is not stated in the sources.",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M09",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Default/free icons will be used for production version",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "",
+  "requirement": "The build relies on default or free icons for the production screens; no paid icon set is used.",
+  "business_rules": [
+   {
+    "rule": "Default/free icons will be used for the production version.",
+    "source": "P-M09"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given the production screens, when the team reviews the icons used, then every icon comes from a default or free icon set and needs no paid licence."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "Default/free icons will be used for the production version (P-M09)."
+  ],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M10",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Only English is considered as platform language",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "",
+  "requirement": "The system shall show all screens, generated documents and reports in English only.",
+  "business_rules": [
+   {
+    "rule": "Only English is considered as platform language.",
+    "source": "P-M10"
+   },
+   {
+    "rule": "Vernacular languages are excluded.",
+    "source": "P-X01"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given any user or admin screen, when it is opened, then all labels and messages are in English and no language choice is offered."
+  ],
+  "exclusions": [
+   "Vernacular languages (P-X01)."
+  ],
+  "assumptions": [
+   "Only English is considered as platform language (P-M10).",
+   "Default for Q-P-M10-1: Only English documents are read. A document in another language is stored and flagged 'not English', and the user types its fields by hand."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M10-1",
+    "question": "Can incoming documents (TC, contract, Q88, bank replies) arrive in a language other than English? If so, what should the system do with them?",
+    "who": "Emami Trade",
+    "blocking": false
+   }
+  ],
+  "covered_by": [],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M11",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "As suppliers may have the different terminologies for the documents, hence this needs to be made standardized to make the document readable, e.g. such mails can be tagged with standard terms like \u201cTrade contract\u201d",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "",
+  "requirement": "The build relies on incoming emails being identifiable by document type. The system shall classify each incoming email into a standard document type, using a standard tag such as \"Trade contract\" where one is present.",
+  "business_rules": [
+   {
+    "rule": "Supplier terminology for documents is to be standardized, for example by tagging mails with standard terms like \"Trade contract\".",
+    "source": "P-M11"
+   },
+   {
+    "rule": "A small Azure OpenAI model classifies incoming documents.",
+    "source": "D19"
+   },
+   {
+    "rule": "The trade mailbox is the single entry point for TC, contract, nomination, follow-up and bank quote emails.",
+    "source": "PM R1"
+   }
+  ],
+  "exceptions": [
+   {
+    "case": "Suppliers and brokers use their own terms for the same document (for example \"CDSBO\", \"Argie origin\" in the TC).",
+    "handling": "Open question Q-P-M11-1"
+   },
+   {
+    "case": "An email cannot be classified to any known document type.",
+    "handling": "It stays unlinked and is counted as an email not linked to any record (PM section 10)."
+   }
+  ],
+  "acceptance_criteria": [
+   "Given an email tagged with a standard term such as \"Trade contract\", when the system reads the mailbox, then it classifies the email as that document type.",
+   "Given an email that the system cannot classify to a known document type, when processing ends, then the email is not linked to any record and is counted in the unlinked-email measure (PM section 10)."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "Mails can be tagged with standard terms (P-M11).",
+   "Default for Q-P-M11-1: Nobody needs to tag emails. The system sets each email's type from its content, and a user corrects the type on the review screen when needed."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M11-1",
+    "question": "Who tags incoming emails with standard terms such as \"Trade contract\" (the sender, an Emami mailbox rule, or nobody), and what is the list of standard terms?",
+    "who": "Emami Trade",
+    "blocking": false
+   }
+  ],
+  "covered_by": [
+   "S1-A01",
+   "S2-A01",
+   "S3-A01",
+   "S4-A04"
+  ],
+  "conflicts": "",
+  "client_doc_notes": "Real subjects carry identifiers: the TC subject holds the broker's TC number (sample SI25-ADM-EAL-AUG-208); the contract subject starts with the seller's contract number (sample 520/20431600) and repeats the TC subject (PM section 6 Steps 1 and 2)."
+ },
+ {
+  "id": "P-M12",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "This will help bot to identify the mail faster and extract the data",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "",
+  "requirement": "This line gives the reason for P-M11: standard tags help the system find the mail and extract the data faster. It adds no separate behaviour; the build relies on it as stated in P-M11.",
+  "business_rules": [
+   {
+    "rule": "Standard tags help the bot identify the mail faster and extract the data.",
+    "source": "P-M12"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given an incoming email carries a standard tag, when the system classifies it, then the document type it picks matches the tag."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "Standard tags help identification and extraction (P-M12).",
+   "Default for Q-P-M11-1: Nobody needs to tag emails. The system sets each email's type from its content, and a user corrects the type on the review screen when needed."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M11-1",
+    "question": "Who tags incoming emails with standard terms such as \"Trade contract\" (the sender, an Emami mailbox rule, or nobody), and what is the list of standard terms?",
+    "who": "Emami Trade",
+    "blocking": false
+   }
+  ],
+  "covered_by": [
+   "P-M11"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M13",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "A single recipient mailbox is a prerequisite to read the incoming mails from different stakeholders",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "The system shall read incoming emails from one shared trade mailbox through Microsoft Graph. A document that does not reach that mailbox is not seen by the system; a contract can then be uploaded by hand.",
+  "business_rules": [
+   {
+    "rule": "A single recipient mailbox is a prerequisite to read the incoming mails from different stakeholders.",
+    "source": "P-M13"
+   },
+   {
+    "rule": "The trade mailbox is the single entry point for TC, contract, nomination, follow-up and bank quote emails.",
+    "source": "PM R1"
+   },
+   {
+    "rule": "The mailbox is read through Microsoft Graph; no IMAP.",
+    "source": "D16"
+   },
+   {
+    "rule": "Mail: Microsoft Graph read and Mail.Send on the shared trade mailbox.",
+    "source": "D19"
+   },
+   {
+    "rule": "A contract can be uploaded by hand when it does not come by email or there is no TC.",
+    "source": "PM R2"
+   }
+  ],
+  "exceptions": [
+   {
+    "case": "A contract does not come to the mailbox.",
+    "handling": "The user uploads the contract by hand (D12, D13)."
+   },
+   {
+    "case": "A TC, nomination, follow-up or bank quote email is sent only to another Emami address.",
+    "handling": "Open question Q-P-M13-1"
+   }
+  ],
+  "acceptance_criteria": [
+   "Given the shared trade mailbox is connected through Microsoft Graph, when a TC, contract, vessel nomination, follow-up or bank quote email arrives in it, then the system picks the email up for processing.",
+   "Given a contract that did not arrive in the mailbox, when the user uploads it by hand, then the system processes it in the same way as a mailed contract.",
+   "Given the first weeks after go-live, when the team compares the documents received by Emami with the emails the system picked up, then any document that missed the shared mailbox is raised with Emami IT."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "A single recipient mailbox is a prerequisite (P-M13).",
+   "Default for Q-P-M13-1: The build reads only the shared trade mailbox (P-M13). An email that does not reach it is not read; a user may forward it to the mailbox."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M13-1",
+    "question": "Will every Trade Confirmation, contract, vessel nomination, follow-up (ETA, ETD, NOR, discharge) and bank quote email reach the shared trade mailbox, as recipient, copy or forward? The sample TC was sent to five Emami addresses.",
+    "who": "Emami IT",
+    "blocking": false
+   }
+  ],
+  "covered_by": [
+   "S1-A01",
+   "S2-A01",
+   "S3-A01",
+   "S3-A06",
+   "S4-A04"
+  ],
+  "conflicts": "",
+  "client_doc_notes": "The sample TC email was sent to five Emami addresses (PM section 6 Step 1)."
+ },
+ {
+  "id": "P-M14",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Bank Master (with RFQ email templates, contact emails, document templates 10-12 per bank) is pre-configured by client",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "The system shall use the Bank Master (RFQ email templates, bank contact emails, document templates per bank, SWIFT code) for RFQ emails, LC documents and LC pack emails. Emami provides the bank data; it is maintained in the build's admin screens (D19, D20).",
+  "business_rules": [
+   {
+    "rule": "Bank Master (with RFQ email templates, contact emails, document templates 10-12 per bank) is pre-configured by client.",
+    "source": "P-M14"
+   },
+   {
+    "rule": "Supplier and bank master data are provided by Emami.",
+    "source": "D12"
+   },
+   {
+    "rule": "SWIFT code comes from the Bank Master.",
+    "source": "PM R12"
+   },
+   {
+    "rule": "System generates and sends RFQ emails to nominated banks using configured templates.",
+    "source": "S4-A03"
+   },
+   {
+    "rule": "Django admin for master data; fresh admin screens are designed.",
+    "source": "D19"
+   }
+  ],
+  "exceptions": [
+   {
+    "case": "A bank in the allocation has no RFQ template, contact email or document templates in the Bank Master.",
+    "handling": "Open question Q-P-M14-1"
+   },
+   {
+    "case": "The bank's form or template changes.",
+    "handling": "Open question Q-P-X01-1"
+   }
+  ],
+  "acceptance_criteria": [
+   "Given a bank in the Bank Master with an RFQ template and contact email, when Treasury sends the RFQ for that bank's allocation, then the email uses that bank's template and goes to that bank's contact email.",
+   "Given a bank in the Bank Master with a SWIFT code, when an LC draft is created for that bank's tranche, then the SWIFT code on the draft is the one in the Bank Master."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "Bank Master is pre-configured by client (P-M14, S4-M01, S6-M02).",
+   "Default for Q-P-M14-1: Treasury may allocate to the bank, but its RFQ cannot be sent and its LC draft cannot be made until the admin completes the Bank Master. The screen names what is missing.",
+   "Default for Q-P-X01-1: The admin loads a new template in the Bank Master through the admin screens, with no code change. Whether help from the build team with it is excluded work is for the owner to decide."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M14-1",
+    "question": "What should the system do when a bank in the Treasury allocation has no RFQ email template, contact email or document templates in the Bank Master?",
+    "who": "Emami Treasury",
+    "blocking": false
+   },
+   {
+    "id": "Q-P-X01-1",
+    "question": "What does the excluded \"template change\" cover? When a bank changes its LC form or document template after go-live, who updates the template in the Bank Master, and is that work excluded?",
+    "who": "Iksula",
+    "blocking": false
+   }
+  ],
+  "covered_by": [
+   "S4-A03",
+   "S5-A04",
+   "S5-A05",
+   "S5-F08",
+   "S4-M01"
+  ],
+  "conflicts": "The proposal says the client pre-configures the Bank Master and (P-X12) that no master data maintenance UI is built. D19 puts Django admin for master data in the build and D20 adds fresh admin screens. D19 and D20 win for the build: the admin screens maintain the Bank Master; Emami still provides the data (D12).",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M15",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Supplier Master with standard clauses & terms per supplier relationship is pre-configured by client",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "The system shall take supplier-specific standard clauses and terms from the Supplier Master when it prepares each LC draft. The admin enters these details in the Supplier Master (D13).",
+  "business_rules": [
+   {
+    "rule": "Supplier Master with standard clauses and terms per supplier relationship is pre-configured by client.",
+    "source": "P-M15"
+   },
+   {
+    "rule": "Supplier contract details (standard clauses and terms) are entered manually by the admin in the Supplier Master.",
+    "source": "D13"
+   },
+   {
+    "rule": "Supplier clauses come from the Supplier Master.",
+    "source": "PM R12"
+   },
+   {
+    "rule": "Supplier-specific standard clauses are maintained as a configurable master.",
+    "source": "S5-M05"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given a supplier with standard clauses in the Supplier Master, when an LC draft is created for a contract with that supplier, then the draft carries that supplier's standard clauses.",
+   "Given the admin changes a supplier's standard clause in the Supplier Master, when a new LC draft is created for that supplier, then the new draft carries the changed clause."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "Supplier Master is pre-configured by client (P-M15, S6-M02)."
+  ],
+  "open_questions": [],
+  "covered_by": [
+   "S5-A04",
+   "S5-F22",
+   "S5-D10"
+  ],
+  "conflicts": "The proposal says the client pre-configures the Supplier Master and (P-X12) that no master data maintenance UI is built. D13 says the admin enters supplier details in the Supplier Master; D19 puts Django admin for master data in the build and D20 adds fresh admin screens. The decisions win for the build.",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M16",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Treasury team will manually approve bank-wise allocation in the UI before LC creation",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "The system shall let Treasury approve the bank-wise allocation in the UI, and shall not create any LC draft for a contract until Treasury has approved its allocation.",
+  "business_rules": [
+   {
+    "rule": "Treasury approves the final allocation before any LC is created.",
+    "source": "PM R9"
+   },
+   {
+    "rule": "Treasury reviews, edits if required, and approves the final allocation.",
+    "source": "S4-A06"
+   },
+   {
+    "rule": "Treasury allocation is finalized and approved before LC creation.",
+    "source": "S5-M06"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given a contract whose bank allocation Treasury has not approved, when the user selects Create LC, then the system creates no LC draft and tells the user the allocation is not approved.",
+   "Given Treasury approves the allocation, when the user selects Create LC, then the system creates one LC draft per approved bank allocation (PM R10).",
+   "Given Treasury approves an allocation, then the approval, the user and the time are in the audit trail (PM R17)."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "Treasury approves bank-wise allocation in the UI before LC creation (P-M16)."
+  ],
+  "open_questions": [],
+  "covered_by": [
+   "S4-A06",
+   "S5-A01",
+   "S5-A02",
+   "S5-A03"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M17",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Bank replies to RFQs arrive via email in a recognizable format (no live bank API integration)",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "The system shall read bank replies to RFQs from the shared mailbox and extract the quote terms; there is no bank API. Treasury can edit the extracted values before approval.",
+  "business_rules": [
+   {
+    "rule": "Bank replies to RFQs arrive via email in a recognizable format (no live bank API integration).",
+    "source": "P-M17"
+   },
+   {
+    "rule": "Banks reply via email; the system extracts funding code, confirmation cost, tenor, margin.",
+    "source": "S4-A04"
+   },
+   {
+    "rule": "Treasury reviews, edits if required, and approves the final allocation.",
+    "source": "S4-A06"
+   },
+   {
+    "rule": "Direct bank API integration for live financing quotes is excluded.",
+    "source": "P-X03"
+   }
+  ],
+  "exceptions": [
+   {
+    "case": "Quote terms are in a format the parser has not seen.",
+    "handling": "Treasury reviews and edits the values before approval (S4-A06)."
+   },
+   {
+    "case": "A bank does not reply, or replies after the quote validity date.",
+    "handling": "Open question Q-P-M17-1"
+   },
+   {
+    "case": "A bank declines or quotes only part of its allocation.",
+    "handling": "Treasury edits the allocation before approval (S4-A06)."
+   }
+  ],
+  "acceptance_criteria": [
+   "Given a bank replies to an RFQ by email to the shared mailbox, when the system processes the reply, then it shows the funding code, confirmation cost, tenor and margin against that bank's allocation.",
+   "Given a value was extracted wrongly from a bank reply, when Treasury corrects it before approval, then the corrected value is saved and the change is in the audit trail.",
+   "Given the first live RFQ rounds, when Treasury compares the extracted quotes with the bank emails, then the share of values Treasury had to edit is recorded (PM section 10) to show whether the format was recognizable."
+  ],
+  "exclusions": [
+   "Direct bank API integration for live financing quotes (P-X03, S4-X01)."
+  ],
+  "assumptions": [
+   "Banks respond via email in a recognisable format (P-M17, S4-M02).",
+   "Default for Q-P-M17-1: Nothing happens on its own. The RFQ shows as having no reply, and Treasury decides what to do. A quote whose validity date has passed is stored, flagged as expired, and cannot be approved (Q-S4-F08-1).",
+   "Default for Q17: Not built as fields. A handling charge or a minimum charge may be noted in the quote's remarks text."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M17-1",
+    "question": "What should the system do when a bank does not reply to an RFQ, or replies after the quote validity date?",
+    "who": "Emami Treasury",
+    "blocking": false
+   },
+   {
+    "id": "Q17",
+    "question": "Should the financing quote capture handling charge per claim and minimum confirmation charge, which the real bank quotes carry but the scope fields do not?",
+    "who": "Emami Treasury",
+    "blocking": false
+   }
+  ],
+  "covered_by": [
+   "S4-A04",
+   "S4-A05",
+   "S4-A06",
+   "S4-F03",
+   "S4-F04",
+   "S4-F05",
+   "S4-F06",
+   "S4-F07",
+   "S4-F08"
+  ],
+  "conflicts": "",
+  "client_doc_notes": "The real quote email is titled \"Confirmation & Interim funding Quote\". Real quotes carry a confirmation rate per year with a minimum, a funding spread over SOFR and a handling charge per claim (PM sections 6 Step 4 and 7.1 A1)."
+ },
+ {
+  "id": "P-M18",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Vessel name appears consistently in subject/body of follow-up emails \u2014 used as the unique identifier for auto-linking discharge / ETA / quantity emails",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "The system shall use the vessel name as the unique key to link follow-up emails (ETA, ETD, discharge details, discharge quantities) to the vessel record and show them on one timeline. How to link a variant name or a vessel with two live trades is an open question.",
+  "business_rules": [
+   {
+    "rule": "Vessel name is the unique key that links follow-up emails to the vessel record.",
+    "source": "PM R5"
+   },
+   {
+    "rule": "Vessel name appears consistently in subject/body of follow-up emails.",
+    "source": "S3-M02"
+   },
+   {
+    "rule": "System uses Vessel Name as the unique identifier to auto-link discharge details, quantities, ETA/ETD updates to the original vessel record.",
+    "source": "S3-A06"
+   }
+  ],
+  "exceptions": [
+   {
+    "case": "Follow-up emails write the vessel name differently (\"MT DALMACIJA\", \"Dalmacija\", \"VSL\").",
+    "handling": "Open question Q-P-M18-1"
+   },
+   {
+    "case": "Two live trades are on the same vessel (co-loading), so the vessel name alone cannot pick the trade.",
+    "handling": "Open question Q-P-M18-1"
+   },
+   {
+    "case": "The seller substitutes another vessel (\"obn or sub\").",
+    "handling": "The substitute is a new nomination (PM section 6 Step 3)."
+   }
+  ],
+  "acceptance_criteria": [
+   "Given a follow-up email whose vessel name matches exactly one vessel record, when the system processes it, then the email is linked to that vessel and shown on its timeline.",
+   "Given a follow-up email whose vessel name matches no vessel record, when processing ends, then the email is not linked and is counted as an unlinked email (PM section 10).",
+   "Given the first live voyages, when the team reviews the count of unlinked follow-up emails, then they can see whether the vessel name appeared consistently."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "Vessel name appears consistently in follow-up emails (P-M18, S3-M02).",
+   "Default for Q-P-M18-1: As for Q-S3-F01-2 and Q-S3-F01-1, the system links on its own only on an exact vessel name match with exactly one open trade, and otherwise the user picks the record from the unlinked list."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M18-1",
+    "question": "How should the system link a follow-up email when it writes the vessel name differently (\"MT DALMACIJA\", \"Dalmacija\", \"VSL\") or when two live trades are on the same vessel? Should the user pick the record?",
+    "who": "Emami Trade",
+    "blocking": true
+   }
+  ],
+  "covered_by": [
+   "S3-A06",
+   "S3-A07",
+   "S3-F01",
+   "S3-F08",
+   "S3-F07"
+  ],
+  "conflicts": "",
+  "client_doc_notes": "Sample vessel MT DALMACIJA (IMO 9528134). The nomination read \"MT DALMACIJA obn or sub\" and named the contract as \"Ref Ctr 20431600\" (PM section 6 Step 3)."
+ },
+ {
+  "id": "P-M19",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "All discharge-related communications come to the same configured mailbox as nominations",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "The system shall read discharge-related emails from the same shared mailbox as nominations. Emails sent elsewhere are not seen by the system.",
+  "business_rules": [
+   {
+    "rule": "All discharge-related communications come to the same configured mailbox as nominations.",
+    "source": "P-M19"
+   },
+   {
+    "rule": "All discharge communications come to the configured mailbox.",
+    "source": "S3-M03"
+   },
+   {
+    "rule": "The trade mailbox is the single entry point for TC, contract, nomination, follow-up and bank quote emails.",
+    "source": "PM R1"
+   }
+  ],
+  "exceptions": [
+   {
+    "case": "Agents or ship operators send ETA, NOR or discharge updates to another address.",
+    "handling": "Open question Q-P-M13-1"
+   }
+  ],
+  "acceptance_criteria": [
+   "Given a discharge update email arrives in the shared trade mailbox, when the system processes it, then it is linked to the vessel record by vessel name (PM R5).",
+   "Given the first live voyages, when the team compares the discharge updates Emami received with those on the vessel timelines, then any update that missed the mailbox is raised with Emami IT."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "All discharge communications come to the configured mailbox (P-M19, S3-M03).",
+   "Default for Q-P-M13-1: The build reads only the shared trade mailbox (P-M13). An email that does not reach it is not read; a user may forward it to the mailbox."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M13-1",
+    "question": "Will every Trade Confirmation, contract, vessel nomination, follow-up (ETA, ETD, NOR, discharge) and bank quote email reach the shared trade mailbox, as recipient, copy or forward? The sample TC was sent to five Emami addresses.",
+    "who": "Emami IT",
+    "blocking": false
+   }
+  ],
+  "covered_by": [
+   "S3-A06",
+   "S3-A07"
+  ],
+  "conflicts": "",
+  "client_doc_notes": "ETA, NOR and discharge updates come from the ship owner or operator through agents (PM section 3)."
+ },
+ {
+  "id": "P-M20",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "One financing request per contract / vessel combination",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "The system shall create exactly one financing request for each contract and vessel combination, when the vessel is approved.",
+  "business_rules": [
+   {
+    "rule": "One financing request per contract and vessel combination, created when the vessel is approved.",
+    "source": "PM R7"
+   },
+   {
+    "rule": "On vessel nomination approval, system auto-creates a Financing Request linked to contract and vessel.",
+    "source": "S4-A01"
+   },
+   {
+    "rule": "One financing request per contract / vessel combination.",
+    "source": "S4-M04"
+   }
+  ],
+  "exceptions": [
+   {
+    "case": "The seller substitutes the vessel after a financing request exists.",
+    "handling": "Open question Q-P-M20-1"
+   },
+   {
+    "case": "A revised contract replaces an earlier one after a financing request exists.",
+    "handling": "Open question Q5"
+   }
+  ],
+  "acceptance_criteria": [
+   "Given a contract and a nominated vessel, when the user approves the vessel, then the system creates one financing request linked to that contract and vessel.",
+   "Given a financing request already exists for a contract and vessel, when the vessel approval is saved again, then the system does not create a second request."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "One financing request per contract / vessel combination (P-M20, S4-M04).",
+   "Default for Q-P-M20-1: As for Q-S4-M04-1: the first request is closed as 'vessel substituted' and kept with its RFQs and quotes; a new request is created when the substitute vessel is approved.",
+   "Default for Q5: A revised contract is held as a possible revision and never replaces the current one on its own; when a user accepts it, Step 2 and every later step for that trade are reopened."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M20-1",
+    "question": "When the seller substitutes the vessel after a financing request exists for the first vessel, does the request move to the new vessel, or is a new request created and the first one closed?",
+    "who": "Emami Treasury",
+    "blocking": false
+   },
+   {
+    "id": "Q5",
+    "question": "When a revised contract arrives, does it replace the earlier one, and what happens to approvals already given?",
+    "who": "Emami Trade",
+    "blocking": true
+   }
+  ],
+  "covered_by": [
+   "S4-A01",
+   "S4-F10"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M21",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Currency for confirmation cost is consistent with LC currency",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "The system shall record the confirmation cost in the same currency as the LC (USD) and shall not support multi-currency LCs or financing.",
+  "business_rules": [
+   {
+    "rule": "Confirmation cost currency is the same as the LC currency; no multi-currency LC.",
+    "source": "PM R15"
+   },
+   {
+    "rule": "LC Currency is USD.",
+    "source": "S5-F10"
+   },
+   {
+    "rule": "Multi-currency LC or multi-currency financing computations are excluded.",
+    "source": "P-X11"
+   }
+  ],
+  "exceptions": [
+   {
+    "case": "A bank quotes a confirmation cost or charge in a currency other than the LC currency.",
+    "handling": "Open question Q-P-M21-1"
+   }
+  ],
+  "acceptance_criteria": [
+   "Given an LC tranche in USD, when the confirmation cost from the approved quote is placed on the LC draft, then it is shown in USD.",
+   "Given any financing or LC screen, then the system offers no choice of a second currency."
+  ],
+  "exclusions": [
+   "Multi-currency LC or multi-currency financing computations (P-X11)."
+  ],
+  "assumptions": [
+   "Currency for confirmation cost is consistent with LC currency (P-M21).",
+   "Default for Q-P-M21-1: The quote cannot be approved until Treasury records the charge in the LC currency, as confirmed by the bank, with the original figure noted in the remarks text. The system does no currency conversion (P-X11)."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M21-1",
+    "question": "What should the system do if a bank quotes a confirmation cost or charge in a currency other than the LC currency?",
+    "who": "Emami Treasury",
+    "blocking": false
+   }
+  ],
+  "covered_by": [
+   "S4-F04",
+   "S5-F10",
+   "S5-F21"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M22",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "MIS data is sourced from the app's own database; no real-time pull from external sources, up to 10-12 reports are included, additional report generation to be considered as CR",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "The system shall build MIS reports only from its own database, with no real-time pull from outside sources. Up to 10 to 12 reports are included; more reports are a change request.",
+  "business_rules": [
+   {
+    "rule": "MIS uses the system's own data only; Excel export only, no PDF reports; up to 10 to 12 reports.",
+    "source": "PM R16"
+   },
+   {
+    "rule": "MIS data is sourced from the app's own database; additional report generation is a CR.",
+    "source": "P-M22"
+   },
+   {
+    "rule": "Consolidated tabular view across Steps 1-5.",
+    "source": "S6-A02"
+   }
+  ],
+  "exceptions": [
+   {
+    "case": "MIS needs LC Number and LC Status, but the LC number is given by the bank after the build's last step.",
+    "handling": "Open question Q12"
+   }
+  ],
+  "acceptance_criteria": [
+   "Given data captured in Steps 1 to 5, when the user opens any MIS report, then every figure comes from the system's own database.",
+   "Given the agreed report set, when the team counts the reports delivered, then there are no more than 12 and any further report request is logged as a change request."
+  ],
+  "exclusions": [
+   "Real-time pull from external sources (P-M22)."
+  ],
+  "assumptions": [
+   "MIS data is sourced from the app's own database; up to 10-12 reports (P-M22, S6-M01).",
+   "Default for Q-P-M22-1: As for Q-S6-A07-2, the reports the scope names are built, and none runs on a schedule until the admin sets one. Scheduled reports are saved for download only (Q-S6-A07-1).",
+   "Default for Q12: The user types the LC number and the issue date after the bank issues the LC. The system does not read them from bank emails."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M22-1",
+    "question": "Which reports make up the included set of 10 to 12 MIS reports, and which of them must run on a schedule?",
+    "who": "Emami Trade",
+    "blocking": true
+   },
+   {
+    "id": "Q12",
+    "question": "How does the LC number reach the system after the bank issues the LC (typed by the user, or read from a bank email)?",
+    "who": "Emami Trade",
+    "blocking": true
+   }
+  ],
+  "covered_by": [
+   "S6-A01",
+   "S6-A02",
+   "S6-A03",
+   "S6-A04",
+   "S6-A05",
+   "S6-A07"
+  ],
+  "conflicts": "",
+  "client_doc_notes": "Emami's real \"LC details file\" has 85 columns across twelve groups, most after the LC application (PM section 6 Step 6)."
+ },
+ {
+  "id": "P-M23",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Excel format is acceptable for MIS export (no PDF reports in POC)",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "The system shall export MIS views to Excel only; it shall not generate PDF reports.",
+  "business_rules": [
+   {
+    "rule": "Excel format is acceptable for export (no PDF reports in Phase 1).",
+    "source": "S6-M03"
+   },
+   {
+    "rule": "Excel export of any view (full or filtered) with one click.",
+    "source": "S6-A06"
+   },
+   {
+    "rule": "openpyxl for Excel.",
+    "source": "D19"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given a filtered MIS view, when the user clicks export, then the system downloads an Excel file holding the rows of that filtered view.",
+   "Given any MIS view, then the system offers no PDF report or PDF export."
+  ],
+  "exclusions": [
+   "PDF report generation in MIS (P-X10)."
+  ],
+  "assumptions": [
+   "Excel format is acceptable for MIS export (P-M23, S6-M03)."
+  ],
+  "open_questions": [],
+  "covered_by": [
+   "S6-A06"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M24",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Hosting server/DB to be provided by the client",
+  "kind": "Project term",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "Emami provides the hosting. The build runs on Emami's own Azure subscription (D16), using the Azure services fixed in D19.",
+  "business_rules": [
+   {
+    "rule": "Emami will host the Trade to LC build on its own Azure subscription.",
+    "source": "D16"
+   },
+   {
+    "rule": "Azure: Container Apps, Database for PostgreSQL Flexible Server, Blob Storage, Container Registry, Key Vault, Application Insights, all in Emami's subscription.",
+    "source": "D19"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [
+   "Hosting server and database are provided by the client (P-M24)."
+  ],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M25",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Open AI license cost and token billing to be paid directly by client",
+  "kind": "Project term",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "Emami pays the AI licence and token cost directly. For the build the AI service is Azure OpenAI in Emami's Azure subscription (D16, D19).",
+  "business_rules": [
+   {
+    "rule": "AI: Azure OpenAI only; no Anthropic model.",
+    "source": "D19"
+   },
+   {
+    "rule": "All services in Emami's Azure.",
+    "source": "D16"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [
+   "Open AI licence cost and token billing paid directly by client (P-M25, P-M34)."
+  ],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "The proposal names \"Open AI\" (and page 11 shows \"IMAP + Rules + Haiku\"; page 19 prices Azure Logic Apps and Azure Functions). D19 fixes Azure OpenAI only, no Anthropic model, no Logic Apps and no Azure Functions. D19 wins for the build; the token cost falls on Emami's Azure subscription.",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M26",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "QA for Accuracy of extracted data to be done by client",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "",
+  "requirement": "The build relies on Emami users checking the accuracy of extracted data. The system shall show every extracted record for the user to check and confirm before it is used downstream.",
+  "business_rules": [
+   {
+    "rule": "QA for accuracy of extracted data is done by the client.",
+    "source": "P-M26"
+   },
+   {
+    "rule": "The user confirms every extracted record before it is used downstream.",
+    "source": "PM R3"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given an extracted record the user has not confirmed, when a later step needs it, then the system does not use it.",
+   "Given the first weeks after go-live, when the team reviews the share of extracted fields users had to edit per document type and supplier (PM section 10), then they can see whether client QA is catching extraction errors."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "QA for accuracy of extracted data to be done by client (P-M26)."
+  ],
+  "open_questions": [],
+  "covered_by": [
+   "S1-A04",
+   "S2-A04",
+   "S2-A05",
+   "S3-A03",
+   "S4-A06"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M27",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Workflow stops at LC generation\" \u2192 change to: \"Workflow ends at MIS reporting",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "",
+  "requirement": "The system shall cover the workflow from Trade Confirmation receipt to the LC application pack, with MIS reporting (Step 6) across Steps 1 to 5. Steps after the LC application stay manual, but the LC record shall leave room for later amendment data.",
+  "business_rules": [
+   {
+    "rule": "The build covers all 6 steps, including MIS.",
+    "source": "D21"
+   },
+   {
+    "rule": "After the LC application (LC issue, amendments, shipping documents, discrepancies, payment, Bill of Entry) is not in the build.",
+    "source": "PM section 2"
+   },
+   {
+    "rule": "The first LC may not be the final LC; the LC record must allow later amendment data, though amendments are not built now.",
+    "source": "PM section 7"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given an LC pack has been approved and sent, then the system offers no LC issue, amendment, shipping document, discrepancy, payment or Bill of Entry functions.",
+   "Given the MIS, when the user opens the consolidated view, then it covers data from Steps 1 to 5 (S6-A02)."
+  ],
+  "exclusions": [
+   "LC issue, MT740 and MT799, amendments, shipping documents, Shipping Guarantee, discrepancies, payment and interest, Bill of Entry, debit notes (PM section 2)."
+  ],
+  "assumptions": [
+   "Workflow ends at MIS reporting (P-M27, after the unfinished edit)."
+  ],
+  "open_questions": [],
+  "covered_by": [
+   "S6-A02"
+  ],
+  "conflicts": "The proposal line carries an unfinished edit: it still shows the old text \"Workflow stops at LC generation\" with an instruction to change it to \"Workflow ends at MIS reporting\", so the sent text states the boundary in two ways. D21 (all 6 steps, including MIS) supports \"ends at MIS reporting\" and wins for the build. The owner should correct the proposal text.",
+  "client_doc_notes": "Emami's own process note lists twelve documents it prepares across the whole import cycle; only the first, LC opening, is in this build (PM section 2)."
+ },
+ {
+  "id": "P-M28",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Submission of LC to bank are to be done manually and any changes in the LC pertaining to feedback received from bank",
+  "kind": "Assumption",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "D17 wins for the build: the system shall send the approved LC pack to the issuing bank by email from the shared trade mailbox through Microsoft Graph. Changes to the LC that follow bank feedback stay manual.",
+  "business_rules": [
+   {
+    "rule": "Outbound email from the system (RFQ emails to banks, LC pack email to the bank) is sent through Microsoft Graph Mail.Send from the shared mailbox.",
+    "source": "D17"
+   },
+   {
+    "rule": "D17 adds sending the approved pack to the bank by email from the shared mailbox.",
+    "source": "PM section 6 Step 5"
+   },
+   {
+    "rule": "Every action is in the audit trail.",
+    "source": "PM R17"
+   },
+   {
+    "rule": "Amendments and other steps after the LC application stay manual.",
+    "source": "PM section 7"
+   }
+  ],
+  "exceptions": [
+   {
+    "case": "The approval authority returns the draft for changes.",
+    "handling": "The draft goes back to the Trade team for changes before it can be sent (PM section 5 flow)."
+   },
+   {
+    "case": "The bank asks for changes after receiving the pack.",
+    "handling": "Handled by hand outside the system (P-M28, PM section 7)."
+   }
+  ],
+  "acceptance_criteria": [
+   "Given an LC pack approved by the approval authority, when the user sends it, then the system emails the pack from the shared trade mailbox to the issuing bank and records the send in the audit trail.",
+   "Given an LC pack that is not yet approved, then the system does not offer to send it to the bank.",
+   "Given the bank asks for a change to the LC, then the system offers no LC amendment function."
+  ],
+  "exclusions": [
+   "Changes in the LC following bank feedback (P-M28)."
+  ],
+  "assumptions": [
+   "Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it.",
+   "Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Sent to bank and Issued."
+  ],
+  "open_questions": [
+   {
+    "id": "Q10",
+    "question": "Who is the approval authority for the LC pack, and is it one level or more?",
+    "who": "Emami Finance",
+    "blocking": true
+   },
+   {
+    "id": "Q13",
+    "question": "Which statuses does \"LC Status\" have after submission (submitted, approved, sent, issued, amended)?",
+    "who": "Emami Trade",
+    "blocking": true
+   }
+  ],
+  "covered_by": [
+   "S5-A09",
+   "S5-X04"
+  ],
+  "conflicts": "The proposal says LC submission to the bank is done by hand, and scope row S5-X04 excludes automated bank dispatch. D17 puts the LC pack email to the bank in scope for the 9 June build. D17 wins for the build. Changes after bank feedback stay manual. D17 applies to the 9 June option only; the 26 Oct limited option keeps sending mail out of scope (D04).",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M29",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Start of the development : Development will commence only once Iksula has received all prerequisites \u2014 IMAP access, sample PDFs, supplier master data and LC templates and Open AI license",
+  "kind": "Project term",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "Development depends on prerequisites from Emami. For the build these are Microsoft Graph access to the shared trade mailbox (read and Mail.Send), Microsoft Entra ID sign-in, Azure OpenAI and Azure AI Document Intelligence in Emami's Azure, sample documents, supplier master data and LC templates.",
+  "business_rules": [
+   {
+    "rule": "Mailbox read through Microsoft Graph, sign-in through Microsoft Entra ID, all services in Emami's Azure.",
+    "source": "D16"
+   },
+   {
+    "rule": "Microsoft Graph read and Mail.Send on the shared trade mailbox (no IMAP); Azure OpenAI only.",
+    "source": "D19"
+   },
+   {
+    "rule": "Outbound email through Microsoft Graph Mail.Send; scanned extraction with Azure AI Document Intelligence.",
+    "source": "D17"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [
+   "Development starts once all prerequisites are received (P-M29)."
+  ],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "The proposal lists IMAP access and an Open AI licence as prerequisites. D16 and D19 replace IMAP with Microsoft Graph and fix Azure OpenAI only in Emami's Azure. D16 and D19 win for the build.",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M30",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Features and Integrations: POC covers Document Intelligence, LC Generation, Vessel Compliance and Trade Workflow as defined in scope. No additional features or integrations to be included in this phase",
+  "kind": "Project term",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "The build covers the 9 June 6-step scope (D21) and no other features or integrations beyond those fixed in the decisions.",
+  "business_rules": [
+   {
+    "rule": "The build follows Option 1, the 9 June full scope: all 6 steps, including Step 4 Financing Quotation.",
+    "source": "D21"
+   },
+   {
+    "rule": "Mail through Microsoft Graph and sign-in through Microsoft Entra ID.",
+    "source": "D16"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [
+   "No additional features or integrations in this phase (P-M30)."
+  ],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "The proposal names only Document Intelligence, LC Generation, Vessel Compliance and Trade Workflow and says no integrations. D21 also puts Step 4 Financing Quotation and Step 6 MIS in the build, and D16, D17 and D19 put Microsoft Graph (read and send) and Microsoft Entra ID sign-in in the build. The decisions win for the build.",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M31",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Delivery - Iksula will follow Hybrid agile delivery methodology for this engagement",
+  "kind": "Project term",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "Iksula follows a hybrid agile delivery method. This is a project term, not a system behaviour.",
+  "business_rules": [],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [
+   "Hybrid agile delivery methodology (P-M31)."
+  ],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M32",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Detailed project plan and dependencies will be shared by Iksula project manager during kick off. This shall be mutually agreed between Iksula and client team",
+  "kind": "Project term",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "The Iksula project manager shares a detailed project plan and dependencies at kick-off, to be agreed with Emami. This is a project term, not a system behaviour.",
+  "business_rules": [],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [
+   "Project plan agreed at kick-off (P-M32)."
+  ],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M33",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Tasks mentioned in Iksula_Emami Trade to LC POC Scope of work 27 March 2026.xlsx are only eligible for development. If there are any changes to the original scope required during the implementation, that shall be raised as a change request and will go through the change request process",
+  "kind": "Project term",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "Only tasks in the agreed scope file are developed; scope changes go through the change request process. For the build the agreed scope is the 9 June 6-step scope (D20, D21).",
+  "business_rules": [
+   {
+    "rule": "The build follows the 9 June full scope: all 6 steps.",
+    "source": "D21"
+   },
+   {
+    "rule": "Scope stays the 9 June 6-step scope.",
+    "source": "D20"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [
+   "Scope changes are raised as change requests (P-M33).",
+   "Default for Q-P-M33-1: No change to the build. The owner decides the commercial treatment."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M33-1",
+    "question": "Final decisions add items that the sent proposal excludes or does not call out (D17 outbound email and scanned extraction, D20 and D22 fresh user and admin screens, D19 admin for master data). Are these handled as change requests under this clause, or as part of the agreed price?",
+    "who": "Iksula",
+    "blocking": false
+   }
+  ],
+  "covered_by": [],
+  "conflicts": "This line names the older \"Scope of work 27 March 2026.xlsx\" as the only tasks eligible for development, while P-M01 names the 9 June 2026 file. D20 and D21 fix the 9 June 6-step scope as the build basis, so the 9 June file wins for the build. The owner should correct the proposal text.",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M34",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "All 3rd party licensing, OCR / AI API, plugin and cloud infrastructure costs to be borne by the client and shall be paid directly",
+  "kind": "Project term",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "Emami pays all third-party licence, OCR and AI API, plugin and cloud costs directly. This is a commercial term, not a system behaviour.",
+  "business_rules": [
+   {
+    "rule": "All services run in Emami's Azure subscription.",
+    "source": "D16"
+   },
+   {
+    "rule": "pdfplumber is used for digital PDFs, not PyMuPDF (AGPL).",
+    "source": "D19"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [
+   "Third-party licensing, OCR / AI API, plugin and cloud costs borne by the client (P-M34)."
+  ],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M35",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Client to assign a Point-of-Contact (POC Authorized) who would be appropriately authorized to take decisions, provide clarifications, accept solutions, take delivery, provide sign-offs and authorize various project activities and commercial invoices in a timely manner",
+  "kind": "Project term",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "Emami names one authorized point of contact who takes decisions, gives clarifications, accepts deliveries and gives sign-offs. This is a project term, not a system behaviour.",
+  "business_rules": [],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [
+   "Client assigns an authorized point of contact (P-M35)."
+  ],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M36",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Hosting environment to be provided by client for the POC duration.",
+  "kind": "Project term",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "Emami provides the hosting environment. For the build this is Emami's own Azure subscription (D16), for a live application (D22).",
+  "business_rules": [
+   {
+    "rule": "Emami will host the build on its own Azure subscription.",
+    "source": "D16"
+   },
+   {
+    "rule": "The screens are built as production code for the live application, not as a prototype.",
+    "source": "D22"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [
+   "Hosting environment provided by client for the POC duration (P-M36).",
+   "Default for Q-P-M36-1: No change to the build. The owner decides the commercial treatment."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M36-1",
+    "question": "The proposal provides hosting \"for the POC duration\", but D22 builds a live application on Emami's Azure (D16). Who runs and pays for the live hosting after the POC duration and the stabilization period?",
+    "who": "Emami IT",
+    "blocking": false
+   }
+  ],
+  "covered_by": [],
+  "conflicts": "The proposal provides hosting \"for the POC duration\". D22 builds production code for the live application on Emami's Azure (D16). D16 and D22 win for the build; who runs the live hosting after the POC duration is open (Q-P-M36-1).",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M37",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "UAT Sign Off - The project is on a tight 8 weeks timeline. Client team is requested to provide all necessary approval sign-offs within 2 working days of such requests",
+  "kind": "Project term",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "Emami gives approval sign-offs within 2 working days of a request, to keep the 8-week timeline. This is a project term, not a system behaviour.",
+  "business_rules": [],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [
+   "Client sign-offs within 2 working days on an 8-week timeline (P-M37)."
+  ],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M38",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Documentation - No new documentation will be provided",
+  "kind": "Project term",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "The proposal says no new documentation is provided. This is a project term, not a system behaviour.",
+  "business_rules": [],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [
+   "No new documentation will be provided (P-M38).",
+   "Default for Q-P-X18-1: No change to the build. The owner decides the commercial treatment."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-X18-1",
+    "question": "The proposal excludes business requirements, functional documentation and test plans unless paid for separately, but this BRD and the process map are being written now. Is this documentation delivered to Emami within the price, as a paid change, or kept as internal working documents? (For the owner to decide.)",
+    "who": "Iksula",
+    "blocking": false
+   }
+  ],
+  "covered_by": [],
+  "conflicts": "The proposal says no new documentation will be provided (and P-X18 excludes business requirements, functional documentation and test plans), while this BRD and the process map are being written. Not resolved here: for the owner to decide (Q-P-X18-1).",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M39",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Training to Emami team - 3 days onsite training is inclusive.",
+  "kind": "Project term",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "Three days of onsite training for the Emami team are included. This is a project term, not a system behaviour.",
+  "business_rules": [],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [
+   "3 days onsite training is included (P-M39)."
+  ],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-M40",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Any additional training to be provided virtually only at additional CR rate",
+  "kind": "Project term",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "Any training beyond the included three days is given virtually at the change request rate. This is a project term, not a system behaviour.",
+  "business_rules": [],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [],
+  "assumptions": [
+   "Additional training virtually at CR rate (P-M40)."
+  ],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X01",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "UI/UX custom design, template change, vernacular languages",
+  "kind": "Exclusion",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "D20 wins for screen design: fresh, custom production designs are made for the user and admin screens. The system shall not offer vernacular languages.",
+  "business_rules": [
+   {
+    "rule": "Fresh production designs are made for the user screens and the admin screens.",
+    "source": "D20"
+   },
+   {
+    "rule": "The screens are built as production code with Tailwind CSS and Base UI.",
+    "source": "D22"
+   },
+   {
+    "rule": "Only English is considered as platform language.",
+    "source": "P-M10"
+   }
+  ],
+  "exceptions": [
+   {
+    "case": "The bank's form or template changes.",
+    "handling": "Open question Q-P-X01-1"
+   }
+  ],
+  "acceptance_criteria": [
+   "Given the production user and admin screens, when they are reviewed, then they follow the fresh production designs, not the 9 June prototype screens.",
+   "Given any screen, then the system offers no language other than English."
+  ],
+  "exclusions": [
+   "Vernacular languages (P-X01).",
+   "Template change (P-X01); its meaning is open question Q-P-X01-1."
+  ],
+  "assumptions": [
+   "Default for Q-P-X01-1: The admin loads a new template in the Bank Master through the admin screens, with no code change. Whether help from the build team with it is excluded work is for the owner to decide."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-X01-1",
+    "question": "What does the excluded \"template change\" cover? When a bank changes its LC form or document template after go-live, who updates the template in the Bank Master, and is that work excluded?",
+    "who": "Iksula",
+    "blocking": false
+   }
+  ],
+  "covered_by": [
+   "P-M07",
+   "P-M10"
+  ],
+  "conflicts": "The proposal excludes UI/UX custom design. D20 and D22 put fresh production designs for user and admin screens in the build. D20 and D22 win for the build. Vernacular languages stay excluded.",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X02",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Custom UI, Admin panel, integration with any system is out of scope during POC",
+  "kind": "Exclusion",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "D19, D20 and D22 win: the system shall include custom user screens and admin screens, and the integrations fixed in the decisions (Microsoft Graph mail, Microsoft Entra ID sign-in). The system shall not integrate with any other system.",
+  "business_rules": [
+   {
+    "rule": "Fresh production designs are made for the user screens and the admin screens.",
+    "source": "D20"
+   },
+   {
+    "rule": "Django admin for master data.",
+    "source": "D19"
+   },
+   {
+    "rule": "Mailbox read through Microsoft Graph, sign-in through Microsoft Entra ID.",
+    "source": "D16"
+   },
+   {
+    "rule": "SAP is not integrated; bank API, SWIFT, FX hedging and live rate feeds stay out.",
+    "source": "D21"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given an admin user, when they sign in through Microsoft Entra ID, then they can open the admin screens to maintain master data.",
+   "Given the build, then it offers no integration with SAP, a CTRM, a bank API or WhatsApp."
+  ],
+  "exclusions": [
+   "Integration with any system other than Microsoft Graph and Microsoft Entra ID (P-X02, P-X19, D21)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "P-X12",
+   "P-X19"
+  ],
+  "conflicts": "The proposal excludes custom UI, an admin panel and integration with any system. D20 and D22 put fresh user and admin screens in the build, D19 puts Django admin for master data in the build, and D16, D17 and D19 put Microsoft Graph and Microsoft Entra ID in the build. The decisions win for the build.",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X03",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Direct bank API integration for live financing quotes (RFQs go via email only)",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "",
+  "requirement": "The system shall not connect to bank APIs for live financing quotes; RFQs go by email only.",
+  "business_rules": [
+   {
+    "rule": "Bank API stays out.",
+    "source": "D21"
+   },
+   {
+    "rule": "Direct bank API integration for live financing quotes is excluded.",
+    "source": "S4-X01"
+   },
+   {
+    "rule": "System generates and sends RFQ emails to nominated banks.",
+    "source": "S4-A03"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given a financing request, then the system offers no live quote from any bank API and takes quotes only from bank reply emails."
+  ],
+  "exclusions": [
+   "Direct bank API integration for live financing quotes (P-X03, S4-X01, D21)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "S4-X01"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X04",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Automatic SWIFT messaging",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "P2",
+  "requirement": "The system shall not send or receive SWIFT messages. The design should leave room for later SWIFT-related data (MT740, MT799) after the LC application.",
+  "business_rules": [
+   {
+    "rule": "SWIFT stays out.",
+    "source": "D21"
+   },
+   {
+    "rule": "Automatic SWIFT messaging is excluded.",
+    "source": "S4-X02"
+   },
+   {
+    "rule": "Steps after the LC application, including MT740 and MT799, are mapped so the data model leaves room for them later.",
+    "source": "PM section 7"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given an approved LC pack, then the system offers no SWIFT message sending; the pack goes to the bank by email (D17)."
+  ],
+  "exclusions": [
+   "Automatic SWIFT messaging (P-X04, S4-X02, D21)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "S4-X02",
+   "S5-X03"
+  ],
+  "conflicts": "",
+  "client_doc_notes": "The real LC pack includes a SWIFT-format LC draft (Annexure I) as a document, which is not SWIFT messaging (PM section 6 Step 5). Whether it is generated is for row S5-X03."
+ },
+ {
+  "id": "P-X05",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "FX hedging automation / real-time interest-rate feeds",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "",
+  "requirement": "The system shall not automate FX hedging and shall not take real-time interest-rate feeds.",
+  "business_rules": [
+   {
+    "rule": "FX hedging and live rate feeds stay out.",
+    "source": "D21"
+   },
+   {
+    "rule": "FX hedging automation is excluded.",
+    "source": "S4-X03"
+   },
+   {
+    "rule": "Real-time interest rate feeds are excluded.",
+    "source": "S4-X04"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given a financing quote, then the system offers no FX hedging function and shows the reference rate only as quoted by the bank."
+  ],
+  "exclusions": [
+   "FX hedging automation (S4-X03).",
+   "Real-time interest-rate feeds (S4-X04)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "S4-X03",
+   "S4-X04"
+  ],
+  "conflicts": "",
+  "client_doc_notes": "Emami tracks FX cover in a separate Forex Statement (PM section 7.1 A13)."
+ },
+ {
+  "id": "P-X06",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "AIS or live vessel position tracking; port authority integration",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "P2",
+  "requirement": "The system shall not track live vessel positions (AIS) and shall not integrate with port authorities. The design should leave room for a vessel tracking source later.",
+  "business_rules": [
+   {
+    "rule": "AIS / live position tracking is excluded.",
+    "source": "S3-X02"
+   },
+   {
+    "rule": "Port authority integration is excluded.",
+    "source": "S3-X03"
+   },
+   {
+    "rule": "External vessel tracking API is deferred.",
+    "source": "S3-X01"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given a vessel record, then the system offers no live position and no port authority data; the timeline shows only events from emails."
+  ],
+  "exclusions": [
+   "AIS or live vessel position tracking (S3-X02).",
+   "Port authority integration (S3-X03)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "S3-X02",
+   "S3-X03"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X07",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "BI tool integration (Power BI / Tableau / Qlik)",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "",
+  "requirement": "The system shall not integrate with BI tools such as Power BI, Tableau or Qlik.",
+  "business_rules": [
+   {
+    "rule": "BI tool integration (Power BI / Tableau) is excluded.",
+    "source": "S6-X01"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given the MIS, then the system offers no connector to Power BI, Tableau or Qlik; data leaves the system only by Excel export."
+  ],
+  "exclusions": [
+   "BI tool integration (S6-X01)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "S6-X01"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X08",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Real-time streaming analytics or predictive / forecasting analytics",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "",
+  "requirement": "The system shall not provide real-time streaming analytics or predictive and forecasting analytics.",
+  "business_rules": [
+   {
+    "rule": "Real-time streaming analytics is excluded.",
+    "source": "S6-X02"
+   },
+   {
+    "rule": "Predictive / forecasting analytics is excluded.",
+    "source": "S6-X03"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given the MIS, then the system offers no forecast, prediction or streaming analytics view."
+  ],
+  "exclusions": [
+   "Real-time streaming analytics (S6-X02).",
+   "Predictive / forecasting analytics (S6-X03)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "S6-X02",
+   "S6-X03"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X09",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Mobile dashboard / PWA for MIS",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "",
+  "requirement": "The system shall not provide a mobile dashboard or PWA for MIS.",
+  "business_rules": [
+   {
+    "rule": "Mobile dashboard is excluded.",
+    "source": "S6-X04"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given the MIS, then the system offers no mobile app, mobile dashboard or installable PWA."
+  ],
+  "exclusions": [
+   "Mobile dashboard / PWA for MIS (S6-X04)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "S6-X04",
+   "P-X24"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X10",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "PDF report generation in MIS (Excel export only)",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "",
+  "requirement": "The system shall not generate PDF reports in MIS; MIS export is Excel only.",
+  "business_rules": [
+   {
+    "rule": "Excel export only, no PDF reports.",
+    "source": "PM R16"
+   },
+   {
+    "rule": "Excel format is acceptable for export (no PDF reports in Phase 1).",
+    "source": "S6-M03"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given any MIS view, then the system offers no PDF report; the only export is Excel."
+  ],
+  "exclusions": [
+   "PDF report generation in MIS (P-X10, S6-M03)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "P-M23"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X11",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Multi-currency LC or multi-currency financing computations",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "",
+  "requirement": "The system shall not support multi-currency LCs or multi-currency financing computations.",
+  "business_rules": [
+   {
+    "rule": "Confirmation cost currency is the same as the LC currency; no multi-currency LC.",
+    "source": "PM R15"
+   },
+   {
+    "rule": "LC Currency is USD.",
+    "source": "S5-F10"
+   }
+  ],
+  "exceptions": [
+   {
+    "case": "A bank quotes a cost in a currency other than the LC currency.",
+    "handling": "Open question Q-P-M21-1"
+   }
+  ],
+  "acceptance_criteria": [
+   "Given an LC draft or financing quote, then the system offers no second currency and no currency conversion."
+  ],
+  "exclusions": [
+   "Multi-currency LC or multi-currency financing computations (P-X11)."
+  ],
+  "assumptions": [
+   "Default for Q-P-M21-1: The quote cannot be approved until Treasury records the charge in the LC currency, as confirmed by the bank, with the original figure noted in the remarks text. The system does no currency conversion (P-X11)."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M21-1",
+    "question": "What should the system do if a bank quotes a confirmation cost or charge in a currency other than the LC currency?",
+    "who": "Emami Treasury",
+    "blocking": false
+   }
+  ],
+  "covered_by": [
+   "P-M21"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X12",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Master data maintenance UI for Bank Master / Supplier Master (client maintains masters in source system)",
+  "kind": "Exclusion",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "D13, D19 and D20 win: the system shall provide admin screens to maintain the Bank Master and the Supplier Master. Emami provides the master data.",
+  "business_rules": [
+   {
+    "rule": "Supplier contract details are entered manually by the admin in the Supplier Master.",
+    "source": "D13"
+   },
+   {
+    "rule": "Django admin for master data.",
+    "source": "D19"
+   },
+   {
+    "rule": "Fresh production designs are made for the admin screens.",
+    "source": "D20"
+   },
+   {
+    "rule": "Supplier and bank master data are provided by Emami.",
+    "source": "D12"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given an admin user, when they add or change a bank's RFQ template, contact email, document templates or SWIFT code, then the change is saved and used by the next RFQ or LC draft for that bank.",
+   "Given an admin user, when they add or change a supplier's standard clauses, then the next LC draft for that supplier uses the changed clauses.",
+   "Given a master data change, then the user, the time and the change are in the audit trail (PM R17)."
+  ],
+  "exclusions": [],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "P-M14",
+   "P-M15",
+   "S5-F08",
+   "S5-F22"
+  ],
+  "conflicts": "The proposal excludes a master data maintenance UI (client maintains masters in the source system). D13 has the admin enter supplier details in the Supplier Master, D19 puts Django admin for master data in the build, and D20 adds fresh admin screens. The decisions win for the build.",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X13",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Funding-code / confirmation-cost validation against bank statements (extracted from email only)",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "",
+  "requirement": "The system shall not validate funding codes or confirmation costs against bank statements; these values come from bank emails and Treasury review only.",
+  "business_rules": [
+   {
+    "rule": "Banks reply via email; the system extracts funding code, confirmation cost, tenor, margin.",
+    "source": "S4-A04"
+   },
+   {
+    "rule": "Treasury reviews, edits if required, and approves.",
+    "source": "S4-A06"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given an approved financing quote, then the system offers no check of the funding code or confirmation cost against bank statements."
+  ],
+  "exclusions": [
+   "Funding-code / confirmation-cost validation against bank statements (P-X13)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "S4-A04",
+   "S4-A06"
+  ],
+  "conflicts": "",
+  "client_doc_notes": "Emami keeps its own interest and charges reconciliation in Excel after payment (PM section 7.1 A11)."
+ },
+ {
+  "id": "P-X14",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Use of Ready built bots likes of UiPath, Automation anywhere, Blue Prism etc.",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "",
+  "requirement": "The system shall not use ready-built RPA bots such as UiPath, Automation Anywhere or Blue Prism.",
+  "business_rules": [
+   {
+    "rule": "The build stack is React, Django, django-q2, Microsoft Graph, Azure OpenAI and Azure AI Document Intelligence in Emami's Azure.",
+    "source": "D19"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given the deployed solution, then it contains no UiPath, Automation Anywhere or Blue Prism component."
+  ],
+  "exclusions": [
+   "Ready-built bots (P-X14)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X15",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Vulnerability Assessment, Performance and load testing",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "",
+  "requirement": "Vulnerability assessment, performance testing and load testing are not part of the build.",
+  "business_rules": [],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given the delivery plan, then it contains no vulnerability assessment, performance test or load test activity."
+  ],
+  "exclusions": [
+   "Vulnerability Assessment, Performance and load testing (P-X15)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X16",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Any scope item not called out as part of this proposal",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "",
+  "requirement": "The system shall not include any scope item that the proposal does not call out, except items added by Final decisions (D17, D19, D20, D21, D22).",
+  "business_rules": [
+   {
+    "rule": "Outbound email and scanned extraction are in scope for the 9 June build.",
+    "source": "D17"
+   },
+   {
+    "rule": "Fresh user and admin screens are in scope.",
+    "source": "D20"
+   },
+   {
+    "rule": "All 6 steps of the 9 June scope are in the build.",
+    "source": "D21"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given a feature request that neither the proposal, the 9 June scope nor a Final decision names, then it is raised as a change request and not built."
+  ],
+  "exclusions": [
+   "Any scope item not called out as part of this proposal (P-X16)."
+  ],
+  "assumptions": [
+   "Default for Q-P-M33-1: No change to the build. The owner decides the commercial treatment."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-M33-1",
+    "question": "Final decisions add items that the sent proposal excludes or does not call out (D17 outbound email and scanned extraction, D20 and D22 fresh user and admin screens, D19 admin for master data). Are these handled as change requests under this clause, or as part of the agreed price?",
+    "who": "Iksula",
+    "blocking": false
+   }
+  ],
+  "covered_by": [],
+  "conflicts": "Final decisions add items the proposal excludes or does not call out (D17 outbound email and scanned extraction, D19 admin for master data, D20 and D22 fresh user and admin screens). The decisions win for the build.",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X17",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Any performance or accuracy impact caused by third-party OCR / AI APIs or external data sources is outside Iksula guarantee",
+  "kind": "Exclusion",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "Iksula does not guarantee performance or accuracy losses caused by third-party OCR or AI APIs or outside data sources. This is a commercial term, not a system behaviour.",
+  "business_rules": [
+   {
+    "rule": "Azure OpenAI extracts; Azure AI Document Intelligence reads scanned files.",
+    "source": "D19"
+   },
+   {
+    "rule": "The user confirms every extracted record before it is used downstream.",
+    "source": "PM R3"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [
+   "Performance or accuracy impact of third-party OCR / AI APIs or external data sources (P-X17)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X18",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "No documentation i.e. Business requirements, Functional documentation, Test plan, etc.. are factored into this plan. However, if required it can be done on additional cost/time basis",
+  "kind": "Exclusion",
+  "in_build": "Not a build item",
+  "priority": "",
+  "requirement": "The proposal excludes business requirements, functional documentation and test plans unless paid for separately. This is a commercial term, not a system behaviour.",
+  "business_rules": [],
+  "exceptions": [],
+  "acceptance_criteria": [],
+  "exclusions": [
+   "Business requirements, functional documentation, test plan (P-X18)."
+  ],
+  "assumptions": [
+   "Default for Q-P-X18-1: No change to the build. The owner decides the commercial treatment."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-X18-1",
+    "question": "The proposal excludes business requirements, functional documentation and test plans unless paid for separately, but this BRD and the process map are being written now. Is this documentation delivered to Emami within the price, as a paid change, or kept as internal working documents? (For the owner to decide.)",
+    "who": "Iksula",
+    "blocking": false
+   }
+  ],
+  "covered_by": [],
+  "conflicts": "The proposal excludes business requirements, functional documentation and test plans (and P-M38 says no new documentation), while this BRD and the process map are being written. Not resolved here: for the owner to decide (Q-P-X18-1).",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X19",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "SAP / CTRM / Bank API / WhatsApp Business API / or any other integration",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "",
+  "requirement": "The system shall not integrate with SAP, a CTRM, bank APIs, the WhatsApp Business API or any other system, except Microsoft Graph and Microsoft Entra ID fixed in the decisions.",
+  "business_rules": [
+   {
+    "rule": "SAP is not integrated; bank API stays out.",
+    "source": "D21"
+   },
+   {
+    "rule": "Mail through Microsoft Graph and sign-in through Microsoft Entra ID.",
+    "source": "D16"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given the build, then it offers no SAP, CTRM, bank API or WhatsApp Business API connection.",
+   "Given a deal agreed by phone or chat, then the system does not capture it from SAP or WhatsApp; the trade starts from the TC email (PM section 2)."
+  ],
+  "exclusions": [
+   "SAP / CTRM / Bank API / WhatsApp Business API integration (P-X19, D21)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "P-X02",
+   "P-X03"
+  ],
+  "conflicts": "The proposal excludes \"any other integration\". D16, D17 and D19 put Microsoft Graph (mail read and send) and Microsoft Entra ID sign-in in the build. The decisions win for those two; all other integrations stay excluded.",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X20",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Outbound email sending functionality",
+  "kind": "Exclusion",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "D17 wins: the system shall send RFQ emails to banks and the approved LC pack email to the issuing bank through Microsoft Graph Mail.Send from the shared trade mailbox.",
+  "business_rules": [
+   {
+    "rule": "Outbound email from the system (RFQ emails to banks, LC pack email to the bank) through Microsoft Graph Mail.Send from the shared mailbox.",
+    "source": "D17"
+   },
+   {
+    "rule": "System generates and sends RFQ emails to nominated banks using configured templates.",
+    "source": "S4-A03"
+   },
+   {
+    "rule": "Every action is in the audit trail.",
+    "source": "PM R17"
+   }
+  ],
+  "exceptions": [
+   {
+    "case": "Other emails (to the broker for a corrected TC, to the seller for a substitute vessel).",
+    "handling": "Open question Q-P-X20-1"
+   }
+  ],
+  "acceptance_criteria": [
+   "Given Treasury has entered the bank-wise allocation, when Treasury sends the RFQs, then the system sends one email to each allocated bank from the shared trade mailbox using that bank's template, and records each send in the audit trail.",
+   "Given an LC pack approved by the approval authority, when the user sends it, then the system emails the pack to the issuing bank from the shared trade mailbox and records the send in the audit trail.",
+   "Given an LC pack that is not approved, then the system does not offer to send it."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "Default for Q-P-X20-1: No. Only the RFQ emails and the LC pack email are sent by the system (D17), each only when a user presses send. All other emails are sent by hand outside the system.",
+   "Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-X20-1",
+    "question": "D17 puts two outbound emails in scope: RFQ emails to banks and the LC pack email to the bank. Should the system send any other email (for example to the broker for a corrected TC, or to the seller for a substitute vessel), or are all other emails sent by hand?",
+    "who": "Emami Trade",
+    "blocking": false
+   },
+   {
+    "id": "Q10",
+    "question": "Who is the approval authority for the LC pack, and is it one level or more?",
+    "who": "Emami Finance",
+    "blocking": true
+   }
+  ],
+  "covered_by": [
+   "S4-A03",
+   "P-M28",
+   "S5-X04"
+  ],
+  "conflicts": "The proposal excludes outbound email sending, and scope row S5-X04 excludes automated bank dispatch, yet scope row S4-A03 already has the system send RFQ emails. D17 puts RFQ emails and the LC pack email in scope for the 9 June build. D17 wins for the build. D17 applies to the 9 June option only; the 26 Oct limited option keeps sending mail out (D04).",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X21",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Third-party vessel API for live data",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "P2",
+  "requirement": "The system shall not use a third-party vessel API for live data; vessel data comes from the nomination and Q88. The design should leave room for a vessel data source later.",
+  "business_rules": [
+   {
+    "rule": "External vessel tracking API is deferred.",
+    "source": "S3-X01"
+   },
+   {
+    "rule": "Vessel particulars come from the Q88 / nomination, entered by hand.",
+    "source": "D12"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given a vessel nomination, then the system takes vessel data only from the nomination email and the Q88, and offers no lookup in a third-party vessel API."
+  ],
+  "exclusions": [
+   "Third-party vessel API for live data (P-X21, S3-X01)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "S3-X01"
+  ],
+  "conflicts": "",
+  "client_doc_notes": "The Q88 is the INTERTANKO standard tanker questionnaire, version 6, sent as a Word file (PM section 6 Step 3)."
+ },
+ {
+  "id": "P-X22",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Digital signature handling",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "",
+  "requirement": "The system shall not handle digital signatures. Signing, countersigning and stamp paper stay manual.",
+  "business_rules": [
+   {
+    "rule": "Digital signature is excluded.",
+    "source": "S5-X01"
+   },
+   {
+    "rule": "Countersigning and returning the contract stays manual.",
+    "source": "PM section 6 Step 2"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given a generated LC document or a received contract, then the system offers no digital signing."
+  ],
+  "exclusions": [
+   "Digital signature handling (P-X22, S5-X01)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "S5-X01"
+  ],
+  "conflicts": "",
+  "client_doc_notes": "The sample contract arrived signed with a request to countersign and return it; the LC pack includes stamp paper (PM section 6 Steps 2 and 5)."
+ },
+ {
+  "id": "P-X23",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Image-based data extraction (scanned)",
+  "kind": "Exclusion",
+  "in_build": "Yes",
+  "priority": "P0",
+  "requirement": "D17 wins: the system shall extract data from scanned documents (image PDFs) using Azure AI Document Intelligence, and show the result for the user to review and confirm.",
+  "business_rules": [
+   {
+    "rule": "Extraction from scanned documents (image PDFs) using Azure AI Document Intelligence is in scope.",
+    "source": "D17"
+   },
+   {
+    "rule": "Azure AI Document Intelligence for scanned files; pdfplumber for digital PDFs.",
+    "source": "D19"
+   },
+   {
+    "rule": "The user confirms every extracted record before it is used downstream.",
+    "source": "PM R3"
+   }
+  ],
+  "exceptions": [
+   {
+    "case": "A scanned document is too poor to read.",
+    "handling": "Open question Q-P-X23-1"
+   }
+  ],
+  "acceptance_criteria": [
+   "Given a scanned contract PDF with no text layer, when the system processes it, then it extracts the contract terms with Azure AI Document Intelligence and shows them for the user to review.",
+   "Given a digital PDF with a text layer, when the system processes it, then it reads the text directly (pdfplumber) without OCR.",
+   "Given extracted fields from a scanned document, when the user has not confirmed them, then the system does not use them downstream."
+  ],
+  "exclusions": [],
+  "assumptions": [
+   "Default for Q-P-X23-1: The user types the fields by hand on the review screen, and the record shows that they were entered by hand."
+  ],
+  "open_questions": [
+   {
+    "id": "Q-P-X23-1",
+    "question": "What should the system do when a scanned document is too poor to read (for example, low-quality scan or handwriting)? Does the user type the fields by hand on the review screen?",
+    "who": "Emami Trade",
+    "blocking": false
+   }
+  ],
+  "covered_by": [
+   "S1-A03",
+   "S2-A03",
+   "S4-A04"
+  ],
+  "conflicts": "The proposal excludes image-based (scanned) data extraction, and scope row S2-M02 assumes readable PDFs. D17 puts scanned extraction with Azure AI Document Intelligence in scope for the 9 June build. D17 wins for the build.",
+  "client_doc_notes": "The real sample sales contract is a 12-page scanned PDF with no text layer and needs OCR (PM section 6 Step 2)."
+ },
+ {
+  "id": "P-X24",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Mobile application/PWA development",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "",
+  "requirement": "The system shall not include a mobile application or PWA.",
+  "business_rules": [],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given the build, then it offers no mobile app and no installable PWA."
+  ],
+  "exclusions": [
+   "Mobile application / PWA development (P-X24)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [
+   "P-X09"
+  ],
+  "conflicts": "",
+  "client_doc_notes": ""
+ },
+ {
+  "id": "P-X25",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Application performance Reports",
+  "kind": "Exclusion",
+  "in_build": "No",
+  "priority": "",
+  "requirement": "The system shall not produce application performance reports. Business measures from the audit trail (PM section 10) are not application performance reports.",
+  "business_rules": [
+   {
+    "rule": "The build records process metrics from the audit trail so targets can be set later.",
+    "source": "PM section 10"
+   }
+  ],
+  "exceptions": [],
+  "acceptance_criteria": [
+   "Given the build, then it offers no application performance report (for example response time or uptime reports)."
+  ],
+  "exclusions": [
+   "Application performance reports (P-X25)."
+  ],
+  "assumptions": [],
+  "open_questions": [],
+  "covered_by": [],
+  "conflicts": "",
+  "client_doc_notes": ""
+ }
+]

@@ -1,0 +1,2215 @@
+[
+ {
+  "id": "S1-O01",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Business objective",
+  "scope_line": "Formally confirm trade terms agreed between Buyer, Seller, and Broker. Converts informal deal into formal trade commitment ensuring all parties agree on price and quantity."
+ },
+ {
+  "id": "S1-W01",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Current workflow",
+  "scope_line": "Broker sends Trade Confirmation via email"
+ },
+ {
+  "id": "S1-W02",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Current workflow",
+  "scope_line": "Trade team downloads the confirmation document"
+ },
+ {
+  "id": "S1-W03",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Current workflow",
+  "scope_line": "User opens the trade confirmation manually"
+ },
+ {
+  "id": "S1-W04",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Current workflow",
+  "scope_line": "User compares confirmation with previously captured deal Excel"
+ },
+ {
+  "id": "S1-W05",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Current workflow",
+  "scope_line": "If mismatch found: User manually updates Excel"
+ },
+ {
+  "id": "S1-W06",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Current workflow",
+  "scope_line": "User saves updated trade Excel file"
+ },
+ {
+  "id": "S1-W07",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Current workflow",
+  "scope_line": "User forwards confirmation to internal stakeholders"
+ },
+ {
+  "id": "S1-W08",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Current workflow",
+  "scope_line": "Trade marked as Confirmed"
+ },
+ {
+  "id": "S1-W09",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Current workflow",
+  "scope_line": "Contract drafting initiated"
+ },
+ {
+  "id": "S1-D01",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Documents used",
+  "scope_line": "Trade Confirmation Document (Broker-issued) in PDF format."
+ },
+ {
+  "id": "S1-D02",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Documents used",
+  "scope_line": "Sample: Seller: ADM International SARL | Buyer: Emami Agrotech Ltd | Commodity: Crude Degummed Soybean Oil | Qty: 5000 MT | Price: USD 1174 PMT | Shipment: Aug 1–31 2025"
+ },
+ {
+  "id": "S1-F01",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Key field",
+  "scope_line": "Contract Reference",
+  "field_note": "Trade ID"
+ },
+ {
+  "id": "S1-F02",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Key field",
+  "scope_line": "Commodity",
+  "field_note": "Product"
+ },
+ {
+  "id": "S1-F03",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Key field",
+  "scope_line": "Quantity",
+  "field_note": "MT"
+ },
+ {
+  "id": "S1-F04",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Key field",
+  "scope_line": "Price",
+  "field_note": "USD/MT"
+ },
+ {
+  "id": "S1-F05",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Key field",
+  "scope_line": "Shipment Window",
+  "field_note": "Dates"
+ },
+ {
+  "id": "S1-F06",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Key field",
+  "scope_line": "Payment Terms",
+  "field_note": "LC"
+ },
+ {
+  "id": "S1-F07",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Key field",
+  "scope_line": "Origin",
+  "field_note": "Country"
+ },
+ {
+  "id": "S1-F08",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Key field",
+  "scope_line": "Destination",
+  "field_note": "Port"
+ },
+ {
+  "id": "S1-A01",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Expected automation",
+  "scope_line": "System must read the incoming emails of trade confirmation."
+ },
+ {
+  "id": "S1-A02",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Expected automation",
+  "scope_line": "System extract the trade details from email body or System download the PDF attachment."
+ },
+ {
+  "id": "S1-A03",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Expected automation",
+  "scope_line": "OCR extracts trade fields"
+ },
+ {
+  "id": "S1-A04",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Expected automation",
+  "scope_line": "Provide user a view to see the extract details and confirm."
+ },
+ {
+  "id": "S1-A05",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Expected automation",
+  "scope_line": "Trade moves to Contract stage"
+ },
+ {
+  "id": "S1-X01",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Exclusion",
+  "scope_line": "Broker-side validation"
+ },
+ {
+  "id": "S1-X02",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Exclusion",
+  "scope_line": "External messaging automation"
+ },
+ {
+  "id": "S1-M01",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Assumption",
+  "scope_line": "Trade confirmation format remains readable"
+ },
+ {
+  "id": "S1-M02",
+  "step": 1,
+  "step_name": "Trade Confirmation Receipt",
+  "scope_column": "Assumption",
+  "scope_line": "Required fields exist in document"
+ },
+ {
+  "id": "S2-O01",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Business objective",
+  "scope_line": "Generate the legal contract governing the trade. Defines commercial obligations, payment method, shipping requirements, legal terms, and quantity tolerance. The legal backbone of trade execution."
+ },
+ {
+  "id": "S2-W01",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Current workflow",
+  "scope_line": "Seller prepares contract"
+ },
+ {
+  "id": "S2-W02",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Current workflow",
+  "scope_line": "Contract sent via email"
+ },
+ {
+  "id": "S2-W03",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Current workflow",
+  "scope_line": "User downloads contract PDF"
+ },
+ {
+  "id": "S2-W04",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Current workflow",
+  "scope_line": "User manually opens contract"
+ },
+ {
+  "id": "S2-W05",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Current workflow",
+  "scope_line": "User reads all contract terms"
+ },
+ {
+  "id": "S2-W06",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Current workflow",
+  "scope_line": "Key fields manually noted"
+ },
+ {
+  "id": "S2-W07",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Current workflow",
+  "scope_line": "Contract stored in folder"
+ },
+ {
+  "id": "S2-W08",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Current workflow",
+  "scope_line": "Contract forwarded to finance team"
+ },
+ {
+  "id": "S2-W09",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Current workflow",
+  "scope_line": "LC preparation begins using contract data"
+ },
+ {
+  "id": "S2-D01",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Documents used",
+  "scope_line": "Sales Contract PDF"
+ },
+ {
+  "id": "S2-D02",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Documents used",
+  "scope_line": "Sample: Qty: 5000 MT ±2% | Payment: Irrevocable LC | Port: Kandla | Shipment: Aug Window"
+ },
+ {
+  "id": "S2-F01",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Key field",
+  "scope_line": "Trade",
+  "field_note": "Commodity"
+ },
+ {
+  "id": "S2-F02",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Key field",
+  "scope_line": "Logistics",
+  "field_note": "Shipment window"
+ },
+ {
+  "id": "S2-F03",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Key field",
+  "scope_line": "Finance",
+  "field_note": "LC terms"
+ },
+ {
+  "id": "S2-F04",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Key field",
+  "scope_line": "Legal",
+  "field_note": "Arbitration"
+ },
+ {
+  "id": "S2-F05",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Key field",
+  "scope_line": "Quantity",
+  "field_note": "Tolerance ±%"
+ },
+ {
+  "id": "S2-A01",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Expected automation",
+  "scope_line": "System read the defined email box for getting contract related emails."
+ },
+ {
+  "id": "S2-A02",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Expected automation",
+  "scope_line": "Download the contract attachment and store at secure location"
+ },
+ {
+  "id": "S2-A03",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Expected automation",
+  "scope_line": "Extract the details of PDF and store the details in backend storage."
+ },
+ {
+  "id": "S2-A04",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Expected automation",
+  "scope_line": "Provide UI screen for user to see the extracted details and review."
+ },
+ {
+  "id": "S2-A05",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Expected automation",
+  "scope_line": "Once confirmed by user then information is marked as confirmed in database and available for use for further processing."
+ },
+ {
+  "id": "S2-X01",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Exclusion",
+  "scope_line": "Contract negotiation automation"
+ },
+ {
+  "id": "S2-X02",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Exclusion",
+  "scope_line": "Contract drafting automation"
+ },
+ {
+  "id": "S2-M01",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Assumption",
+  "scope_line": "Contracts contain recognizable clauses"
+ },
+ {
+  "id": "S2-M02",
+  "step": 2,
+  "step_name": "Sales Contract Finalization",
+  "scope_column": "Assumption",
+  "scope_line": "Documents are readable PDFs"
+ },
+ {
+  "id": "S3-O01",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Business objective",
+  "scope_line": "Confirm which vessel will carry cargo. Ensures logistics readiness, compliance, and shipment feasibility."
+ },
+ {
+  "id": "S3-W01",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Current workflow",
+  "scope_line": "Seller sends vessel nomination email"
+ },
+ {
+  "id": "S3-W02",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Current workflow",
+  "scope_line": "Vessel Q88 document received"
+ },
+ {
+  "id": "S3-W03",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Current workflow",
+  "scope_line": "User downloads Q88 file"
+ },
+ {
+  "id": "S3-W04",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Current workflow",
+  "scope_line": "User manually reviews vessel details"
+ },
+ {
+  "id": "S3-W05",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Current workflow",
+  "scope_line": "Capacity verified manually"
+ },
+ {
+  "id": "S3-W06",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Current workflow",
+  "scope_line": "Insurance verified manually"
+ },
+ {
+  "id": "S3-W07",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Current workflow",
+  "scope_line": "Vessel accepted"
+ },
+ {
+  "id": "S3-W08",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Current workflow",
+  "scope_line": "Subsequent emails arrive over the shipment cycle with discharge details, discharge quantities, ETA/ETD updates, port changes — currently tracked manually in mailboxes"
+ },
+ {
+  "id": "S3-W09",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Current workflow",
+  "scope_line": "User manually links each follow-up email to the original vessel record"
+ },
+ {
+  "id": "S3-D01",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Documents used",
+  "scope_line": "Vessel Nomination (Q88)"
+ },
+ {
+  "id": "S3-D02",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Documents used",
+  "scope_line": "Sample: Vessel: DALMACIJA | IMO: 9528134 | Capacity: 53,109 m³ | Classification: Bureau Veritas"
+ },
+ {
+  "id": "S3-F01",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Key field",
+  "scope_line": "Vessel Name (Unique Identifier)",
+  "field_note": "Primary key for linking all related communications"
+ },
+ {
+  "id": "S3-F02",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Key field",
+  "scope_line": "IMO Number",
+  "field_note": "Vessel registry"
+ },
+ {
+  "id": "S3-F03",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Key field",
+  "scope_line": "Insurance Status",
+  "field_note": "Valid / Expired"
+ },
+ {
+  "id": "S3-F04",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Key field",
+  "scope_line": "Cargo Capacity",
+  "field_note": "MT / m³"
+ },
+ {
+  "id": "S3-F05",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Key field",
+  "scope_line": "Classification Society",
+  "field_note": "Society name"
+ },
+ {
+  "id": "S3-F06",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Key field",
+  "scope_line": "Discharge Port",
+  "field_note": "Port code"
+ },
+ {
+  "id": "S3-F07",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Key field",
+  "scope_line": "Discharged Quantity (MT)",
+  "field_note": "Per discharge event"
+ },
+ {
+  "id": "S3-F08",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Key field",
+  "scope_line": "ETA / ETD Updates",
+  "field_note": "Date / time stamps"
+ },
+ {
+  "id": "S3-F09",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Key field",
+  "scope_line": "Linked Trade ID / Contract Ref",
+  "field_note": "Foreign keys"
+ },
+ {
+  "id": "S3-A01",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Expected automation",
+  "scope_line": "System reads the defined email box for vessel nomination & related emails."
+ },
+ {
+  "id": "S3-A02",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Expected automation",
+  "scope_line": "Extract details from email body and attachments (Q88 PDF)."
+ },
+ {
+  "id": "S3-A03",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Expected automation",
+  "scope_line": "UI shows trade, nominated vessel, and compliance checklist."
+ },
+ {
+  "id": "S3-A04",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Expected automation",
+  "scope_line": "System validates compliance rules and flags mismatch / expired items."
+ },
+ {
+  "id": "S3-A05",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Expected automation",
+  "scope_line": "User approves vessel."
+ },
+ {
+  "id": "S3-A06",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Expected automation",
+  "scope_line": "System auto-monitors mailbox for follow-up emails and uses Vessel Name as the unique identifier to auto-link discharge details, quantities, ETA/ETD updates to the original vessel record."
+ },
+ {
+  "id": "S3-A07",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Expected automation",
+  "scope_line": "UI shows consolidated vessel timeline (nomination → discharge events → completion)."
+ },
+ {
+  "id": "S3-X01",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Exclusion",
+  "scope_line": "External vessel tracking API (deferred)"
+ },
+ {
+  "id": "S3-X02",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Exclusion",
+  "scope_line": "AIS / live position tracking"
+ },
+ {
+  "id": "S3-X03",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Exclusion",
+  "scope_line": "Port authority integration"
+ },
+ {
+  "id": "S3-M01",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Assumption",
+  "scope_line": "Vessel documents are standardized Q88 format"
+ },
+ {
+  "id": "S3-M02",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Assumption",
+  "scope_line": "Vessel name appears consistently in subject/body of follow-up emails"
+ },
+ {
+  "id": "S3-M03",
+  "step": 3,
+  "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
+  "scope_column": "Assumption",
+  "scope_line": "All discharge communications come to the configured mailbox"
+ },
+ {
+  "id": "S4-O01",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Business objective",
+  "scope_line": "Capture treasury team's bank-wise allocation decisions and obtain financing quotations from multiple banks BEFORE initiating LC application. Generates funding codes and confirmation cost data required by the LC step."
+ },
+ {
+  "id": "S4-W01",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Current workflow",
+  "scope_line": "Trade team forwards approved contract & vessel nomination to Treasury team"
+ },
+ {
+  "id": "S4-W02",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Current workflow",
+  "scope_line": "Treasury reviews and decides bank-wise quantity allocation (e.g., 3,000 / 4,000 / 3,000 MT split across three banks)"
+ },
+ {
+  "id": "S4-W03",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Current workflow",
+  "scope_line": "Treasury manually drafts RFQ emails to each nominated bank"
+ },
+ {
+  "id": "S4-W04",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Current workflow",
+  "scope_line": "Banks respond with financing quotations (funding code, confirmation cost %, tenor, margin)"
+ },
+ {
+  "id": "S4-W05",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Current workflow",
+  "scope_line": "Treasury manually consolidates quotes in Excel for comparison"
+ },
+ {
+  "id": "S4-W06",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Current workflow",
+  "scope_line": "Treasury approves final allocation + funding codes"
+ },
+ {
+  "id": "S4-W07",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Current workflow",
+  "scope_line": "Approved allocation, funding codes and confirmation costs shared with Trade team via email"
+ },
+ {
+  "id": "S4-W08",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Current workflow",
+  "scope_line": "Trade team uses these inputs in LC Application Preparation"
+ },
+ {
+  "id": "S4-D01",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Documents used",
+  "scope_line": "Treasury Allocation Sheet (Excel)"
+ },
+ {
+  "id": "S4-D02",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Documents used",
+  "scope_line": "Bank Quotation Emails"
+ },
+ {
+  "id": "S4-D03",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Documents used",
+  "scope_line": "Funding Code Confirmation"
+ },
+ {
+  "id": "S4-D04",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Documents used",
+  "scope_line": "Confirmation Cost Statement"
+ },
+ {
+  "id": "S4-D05",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Documents used",
+  "scope_line": "Sample: Bank A — 3000 MT @ 0.45% confirmation, Funding Code FC-XXXX, Tenor 180 days"
+ },
+ {
+  "id": "S4-F01",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Key field",
+  "scope_line": "Bank Name",
+  "field_note": "Per nominated bank"
+ },
+ {
+  "id": "S4-F02",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Key field",
+  "scope_line": "Allocated Quantity",
+  "field_note": "MT (must equal contract qty)"
+ },
+ {
+  "id": "S4-F03",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Key field",
+  "scope_line": "Funding Code",
+  "field_note": "Bank-issued code"
+ },
+ {
+  "id": "S4-F04",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Key field",
+  "scope_line": "Confirmation Cost",
+  "field_note": "% (basis points)"
+ },
+ {
+  "id": "S4-F05",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Key field",
+  "scope_line": "Tenor",
+  "field_note": "Days"
+ },
+ {
+  "id": "S4-F06",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Key field",
+  "scope_line": "Margin / Spread",
+  "field_note": "%"
+ },
+ {
+  "id": "S4-F07",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Key field",
+  "scope_line": "Reference Rate",
+  "field_note": "LIBOR / SOFR / Term-SOFR"
+ },
+ {
+  "id": "S4-F08",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Key field",
+  "scope_line": "Quote Validity",
+  "field_note": "Date"
+ },
+ {
+  "id": "S4-F09",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Key field",
+  "scope_line": "Total Allocated Quantity",
+  "field_note": "MT"
+ },
+ {
+  "id": "S4-F10",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Key field",
+  "scope_line": "Linked Contract Ref / Vessel",
+  "field_note": "Foreign keys"
+ },
+ {
+  "id": "S4-A01",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Expected automation",
+  "scope_line": "On vessel nomination approval, system auto-creates a Financing Request linked to contract & vessel."
+ },
+ {
+  "id": "S4-A02",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Expected automation",
+  "scope_line": "Treasury user enters bank-wise allocation in UI (validated to total = contract qty)."
+ },
+ {
+  "id": "S4-A03",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Expected automation",
+  "scope_line": "System generates and sends RFQ emails to nominated banks using configured templates."
+ },
+ {
+  "id": "S4-A04",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Expected automation",
+  "scope_line": "Banks reply via email; system OCR/parser extracts funding code, confirmation cost, tenor, margin and posts to UI."
+ },
+ {
+  "id": "S4-A05",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Expected automation",
+  "scope_line": "UI shows side-by-side quote comparison across banks."
+ },
+ {
+  "id": "S4-A06",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Expected automation",
+  "scope_line": "Treasury reviews, edits if required, and approves the final allocation."
+ },
+ {
+  "id": "S4-A07",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Expected automation",
+  "scope_line": "Approved allocation, funding codes and confirmation costs are saved against the contract and auto-flow into the LC Application Preparation step."
+ },
+ {
+  "id": "S4-A08",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Expected automation",
+  "scope_line": "Audit trail of allocation, quotes received, and approval captured."
+ },
+ {
+  "id": "S4-X01",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Exclusion",
+  "scope_line": "Direct bank API integration for live financing quotes"
+ },
+ {
+  "id": "S4-X02",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Exclusion",
+  "scope_line": "Automatic SWIFT messaging"
+ },
+ {
+  "id": "S4-X03",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Exclusion",
+  "scope_line": "FX hedging automation"
+ },
+ {
+  "id": "S4-X04",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Exclusion",
+  "scope_line": "Real-time interest rate feeds"
+ },
+ {
+  "id": "S4-M01",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Assumption",
+  "scope_line": "Bank list and RFQ templates pre-configured by client"
+ },
+ {
+  "id": "S4-M02",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Assumption",
+  "scope_line": "Banks respond via email in a recognisable format"
+ },
+ {
+  "id": "S4-M03",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Assumption",
+  "scope_line": "Treasury performs final validation before approval"
+ },
+ {
+  "id": "S4-M04",
+  "step": 4,
+  "step_name": "Financing Quotation (Treasury Bank Allocation)",
+  "scope_column": "Assumption",
+  "scope_line": "One financing request per contract / vessel combination"
+ },
+ {
+  "id": "S5-O01",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Business objective",
+  "scope_line": "Prepare the Letter of Credit (LC) application package for bank submission. Converts all trade details into bank-specific LC format with all mandatory declarations. Most effort-heavy step."
+ },
+ {
+  "id": "S5-W01",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User receives finalized contract from supplier"
+ },
+ {
+  "id": "S5-W02",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User receives approved bank allocation, funding codes & confirmation costs from Treasury"
+ },
+ {
+  "id": "S5-W03",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User opens internal working Excel file"
+ },
+ {
+  "id": "S5-W04",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User manually extracts trade details from contract"
+ },
+ {
+  "id": "S5-W05",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User enters data into Excel working sheet"
+ },
+ {
+  "id": "S5-W06",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User identifies issuing bank for each LC tranche (per Treasury allocation)"
+ },
+ {
+  "id": "S5-W07",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User selects bank-specific LC template"
+ },
+ {
+  "id": "S5-W08",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User opens LC template document (10-12 different document types per bank)"
+ },
+ {
+  "id": "S5-W09",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User manually copies beneficiary name from contract"
+ },
+ {
+  "id": "S5-W10",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User pastes beneficiary into LC form"
+ },
+ {
+  "id": "S5-W11",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User fills Commodity, Shipment dates, Port, Quantity, LC amount, Funding Code, Confirmation Cost"
+ },
+ {
+  "id": "S5-W12",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User refers to past LC examples and supplier-specific standard clauses"
+ },
+ {
+  "id": "S5-W13",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User prepares FEMA, OGL, Insurance declarations and LC undertaking manually"
+ },
+ {
+  "id": "S5-W14",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User prepares Covering Letter manually"
+ },
+ {
+  "id": "S5-W15",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User checks all forms manually"
+ },
+ {
+  "id": "S5-W16",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "User saves completed LC package"
+ },
+ {
+  "id": "S5-W17",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Current workflow",
+  "scope_line": "LC draft forwarded to approval authority"
+ },
+ {
+  "id": "S5-D01",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Documents used",
+  "scope_line": "Import LC Application Form"
+ },
+ {
+  "id": "S5-D02",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Documents used",
+  "scope_line": "FEMA Declaration"
+ },
+ {
+  "id": "S5-D03",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Documents used",
+  "scope_line": "OGL Declaration"
+ },
+ {
+  "id": "S5-D04",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Documents used",
+  "scope_line": "Insurance Declaration"
+ },
+ {
+  "id": "S5-D05",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Documents used",
+  "scope_line": "LC Undertaking"
+ },
+ {
+  "id": "S5-D06",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Documents used",
+  "scope_line": "Covering Letter"
+ },
+ {
+  "id": "S5-D07",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Documents used",
+  "scope_line": "Stamp Paper"
+ },
+ {
+  "id": "S5-D08",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Documents used",
+  "scope_line": "Insurance Copy"
+ },
+ {
+  "id": "S5-D09",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Documents used",
+  "scope_line": "Bank-specific document set (10-12 documents per bank — varies by issuing bank)"
+ },
+ {
+  "id": "S5-D10",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Documents used",
+  "scope_line": "Supplier-specific standard clauses & terms"
+ },
+ {
+  "id": "S5-F01",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Contract Number",
+  "field_note": "From Contract"
+ },
+ {
+  "id": "S5-F02",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Commodity",
+  "field_note": "From Contract"
+ },
+ {
+  "id": "S5-F03",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Quantity (per bank tranche from Treasury allocation)",
+  "field_note": "From Treasury Allocation"
+ },
+ {
+  "id": "S5-F04",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Price",
+  "field_note": "From Contract"
+ },
+ {
+  "id": "S5-F05",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Beneficiary Name",
+  "field_note": "From Contract"
+ },
+ {
+  "id": "S5-F06",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Beneficiary Address",
+  "field_note": "From Contract"
+ },
+ {
+  "id": "S5-F07",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Issuing Bank Name (per tranche)",
+  "field_note": "From Treasury Allocation"
+ },
+ {
+  "id": "S5-F08",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "SWIFT Code",
+  "field_note": "From Bank Master"
+ },
+ {
+  "id": "S5-F09",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "LC Amount (per tranche)",
+  "field_note": "Calculated"
+ },
+ {
+  "id": "S5-F10",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "LC Currency",
+  "field_note": "USD"
+ },
+ {
+  "id": "S5-F11",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Shipment Date",
+  "field_note": "From Contract"
+ },
+ {
+  "id": "S5-F12",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Expiry Date",
+  "field_note": "From Contract"
+ },
+ {
+  "id": "S5-F13",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Tolerance",
+  "field_note": "From Contract"
+ },
+ {
+  "id": "S5-F14",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Load Port",
+  "field_note": "From Contract"
+ },
+ {
+  "id": "S5-F15",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Discharge Port",
+  "field_note": "From Contract"
+ },
+ {
+  "id": "S5-F16",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Shipment Terms",
+  "field_note": "From Contract"
+ },
+ {
+  "id": "S5-F17",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "FEMA Declaration",
+  "field_note": "Required"
+ },
+ {
+  "id": "S5-F18",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "OGL Status",
+  "field_note": "Required"
+ },
+ {
+  "id": "S5-F19",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Insurance Value",
+  "field_note": "Required"
+ },
+ {
+  "id": "S5-F20",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Funding Code (from Step 4.0)",
+  "field_note": "From Financing Quotation"
+ },
+ {
+  "id": "S5-F21",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Confirmation Cost (from Step 4.0)",
+  "field_note": "From Financing Quotation"
+ },
+ {
+  "id": "S5-F22",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Key field",
+  "scope_line": "Supplier-specific Standard Clauses",
+  "field_note": "From Supplier Master"
+ },
+ {
+  "id": "S5-A01",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Expected automation",
+  "scope_line": "Contract record + approved Treasury financing allocation available in system."
+ },
+ {
+  "id": "S5-A02",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Expected automation",
+  "scope_line": "User selects 'Create LC' for the contract."
+ },
+ {
+  "id": "S5-A03",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Expected automation",
+  "scope_line": "System auto-splits LC creation into multiple drafts per Treasury bank allocation (e.g., 3 LC drafts for 3,000/4,000/3,000 MT)."
+ },
+ {
+  "id": "S5-A04",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Expected automation",
+  "scope_line": "For each LC draft, system retrieves: contract data, vessel data, funding code, confirmation cost, supplier-specific standard clauses, and bank-specific document templates."
+ },
+ {
+  "id": "S5-A05",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Expected automation",
+  "scope_line": "System maps fields to bank-specific templates."
+ },
+ {
+  "id": "S5-A06",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Expected automation",
+  "scope_line": "System auto-generates the full bank-specific document set (10-12 documents) including FEMA, OGL, Insurance declaration, LC undertaking, Covering letter."
+ },
+ {
+  "id": "S5-A07",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Expected automation",
+  "scope_line": "User reviews each generated draft."
+ },
+ {
+  "id": "S5-A08",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Expected automation",
+  "scope_line": "User edits only exceptional fields."
+ },
+ {
+  "id": "S5-A09",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Expected automation",
+  "scope_line": "User submits LC for approval workflow."
+ },
+ {
+  "id": "S5-X01",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Exclusion",
+  "scope_line": "Digital signature"
+ },
+ {
+  "id": "S5-X02",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Exclusion",
+  "scope_line": "Bank API submission"
+ },
+ {
+  "id": "S5-X03",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Exclusion",
+  "scope_line": "SWIFT generation"
+ },
+ {
+  "id": "S5-X04",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Exclusion",
+  "scope_line": "Automated bank dispatch (LC files exported for manual submission)"
+ },
+ {
+  "id": "S5-M01",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Assumption",
+  "scope_line": "POC assumptions"
+ },
+ {
+  "id": "S5-M02",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Assumption",
+  "scope_line": "Number of suppliers - 10"
+ },
+ {
+  "id": "S5-M03",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Assumption",
+  "scope_line": "Number of banks - 4"
+ },
+ {
+  "id": "S5-M04",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Assumption",
+  "scope_line": "Number of templates per bank - upto 12"
+ },
+ {
+  "id": "S5-M05",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Assumption",
+  "scope_line": "Format for publishing Bank documents - Word/PDFSupplier-specific standard clauses are maintained as a configurable master"
+ },
+ {
+  "id": "S5-M06",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Assumption",
+  "scope_line": "Treasury allocation is finalized and approved before LC creation"
+ },
+ {
+  "id": "S5-M07",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Assumption",
+  "scope_line": "Contract data is available"
+ },
+ {
+  "id": "S5-M08",
+  "step": 5,
+  "step_name": "LC Application Preparation (Highest Automation ROI)",
+  "scope_column": "Assumption",
+  "scope_line": "User performs final validation"
+ },
+ {
+  "id": "S6-O01",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Business objective",
+  "scope_line": "Provide consolidated reporting and analytics across all trade-lifecycle data captured in Steps 1-5; enable Excel export of any extracted data and supplier-wise / bank-wise comparison for management review."
+ },
+ {
+  "id": "S6-W01",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Current workflow",
+  "scope_line": "Today: Different teams maintain separate Excel sheets for trade, contract, vessel, financing and LC data"
+ },
+ {
+  "id": "S6-W02",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Current workflow",
+  "scope_line": "Analyst manually consolidates data from multiple sources into a single Excel"
+ },
+ {
+  "id": "S6-W03",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Current workflow",
+  "scope_line": "Supplier-wise and bank-wise comparisons done manually"
+ },
+ {
+  "id": "S6-W04",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Current workflow",
+  "scope_line": "Management reports prepared on ad-hoc basis"
+ },
+ {
+  "id": "S6-W05",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Current workflow",
+  "scope_line": "No standard view of LC lifecycle KPIs"
+ },
+ {
+  "id": "S6-D01",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Documents used",
+  "scope_line": "Internal MIS Excel"
+ },
+ {
+  "id": "S6-D02",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Documents used",
+  "scope_line": "Supplier Performance Report"
+ },
+ {
+  "id": "S6-D03",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Documents used",
+  "scope_line": "Bank-wise LC Distribution Report"
+ },
+ {
+  "id": "S6-D04",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Documents used",
+  "scope_line": "Sample: Consolidated sheet showing Trade ID, Contract Ref, Vessel, Allocation per Bank, Funding Code, LC Number, Status, Confirmation Cost"
+ },
+ {
+  "id": "S6-F01",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "Trade ID",
+  "field_note": "Foreign keys for filtering & grouping across all reports"
+ },
+ {
+  "id": "S6-F02",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "Contract Reference",
+  "field_note": ""
+ },
+ {
+  "id": "S6-F03",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "Supplier Name",
+  "field_note": ""
+ },
+ {
+  "id": "S6-F04",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "Commodity",
+  "field_note": ""
+ },
+ {
+  "id": "S6-F05",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "Quantity",
+  "field_note": ""
+ },
+ {
+  "id": "S6-F06",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "Price",
+  "field_note": ""
+ },
+ {
+  "id": "S6-F07",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "Vessel Name",
+  "field_note": ""
+ },
+ {
+  "id": "S6-F08",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "Discharged Quantity",
+  "field_note": ""
+ },
+ {
+  "id": "S6-F09",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "Bank Name",
+  "field_note": ""
+ },
+ {
+  "id": "S6-F10",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "Allocated Quantity",
+  "field_note": ""
+ },
+ {
+  "id": "S6-F11",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "Funding Code",
+  "field_note": ""
+ },
+ {
+  "id": "S6-F12",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "Confirmation Cost",
+  "field_note": ""
+ },
+ {
+  "id": "S6-F13",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "LC Number",
+  "field_note": ""
+ },
+ {
+  "id": "S6-F14",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "LC Amount",
+  "field_note": ""
+ },
+ {
+  "id": "S6-F15",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "LC Status",
+  "field_note": ""
+ },
+ {
+  "id": "S6-F16",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "Lifecycle Stage",
+  "field_note": ""
+ },
+ {
+  "id": "S6-F17",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Key field",
+  "scope_line": "Date Stamps",
+  "field_note": ""
+ },
+ {
+  "id": "S6-A01",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Expected automation",
+  "scope_line": "MIS Dashboard with filters: Supplier, Bank, Date range, Vessel, Lifecycle Stage, Status."
+ },
+ {
+  "id": "S6-A02",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Expected automation",
+  "scope_line": "Consolidated tabular view across Steps 1-5 (Trade Confirmation → Contract → Vessel → Financing → LC)."
+ },
+ {
+  "id": "S6-A03",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Expected automation",
+  "scope_line": "Supplier-wise statistics: count of LCs, total value, avg confirmation cost, qty discharged, on-time vs delayed."
+ },
+ {
+  "id": "S6-A04",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Expected automation",
+  "scope_line": "Bank-wise distribution: count and value of LCs per bank, avg confirmation cost per bank."
+ },
+ {
+  "id": "S6-A05",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Expected automation",
+  "scope_line": "Comparison tools: side-by-side supplier comparison, side-by-side bank comparison."
+ },
+ {
+  "id": "S6-A06",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Expected automation",
+  "scope_line": "Excel export of any view (full or filtered) with one click."
+ },
+ {
+  "id": "S6-A07",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Expected automation",
+  "scope_line": "On-demand and scheduled report generation."
+ },
+ {
+  "id": "S6-X01",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Exclusion",
+  "scope_line": "BI tool integration (Power BI / Tableau)"
+ },
+ {
+  "id": "S6-X02",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Exclusion",
+  "scope_line": "Real-time streaming analytics"
+ },
+ {
+  "id": "S6-X03",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Exclusion",
+  "scope_line": "Predictive / forecasting analytics"
+ },
+ {
+  "id": "S6-X04",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Exclusion",
+  "scope_line": "Mobile dashboard"
+ },
+ {
+  "id": "S6-M01",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Assumption",
+  "scope_line": "Source data is captured in standardized format across Steps 1-5"
+ },
+ {
+  "id": "S6-M02",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Assumption",
+  "scope_line": "Supplier Master and Bank Master are maintained"
+ },
+ {
+  "id": "S6-M03",
+  "step": 6,
+  "step_name": "MIS Reporting & Excel Export",
+  "scope_column": "Assumption",
+  "scope_line": "Excel format is acceptable for export (no PDF reports in Phase 1)"
+ },
+ {
+  "id": "P-M01",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Please refer “Iksula_Emami Trade to LC POC Scope of work 09 June 2026.xlsx” for POC development"
+ },
+ {
+  "id": "P-M02",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Number of suppliers - 10"
+ },
+ {
+  "id": "P-M03",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Number of banks - 4"
+ },
+ {
+  "id": "P-M04",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Number of templates per bank - upto 12"
+ },
+ {
+  "id": "P-M05",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Format for publishing Bank documents - Word/PDF"
+ },
+ {
+  "id": "P-M06",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Refer appendix for screenshots of Web interface"
+ },
+ {
+  "id": "P-M07",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "The design created for prototyping is deemed as final design and will be applied for final production"
+ },
+ {
+  "id": "P-M08",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Only Brand guidelines will be changed (Logo, fonts, color guidelines)"
+ },
+ {
+  "id": "P-M09",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Default/free icons will be used for production version"
+ },
+ {
+  "id": "P-M10",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Only English is considered as platform language"
+ },
+ {
+  "id": "P-M11",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "As suppliers may have the different terminologies for the documents, hence this needs to be made standardized to make the document readable, e.g. such mails can be tagged with standard terms like “Trade contract”"
+ },
+ {
+  "id": "P-M12",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "This will help bot to identify the mail faster and extract the data"
+ },
+ {
+  "id": "P-M13",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "A single recipient mailbox is a prerequisite to read the incoming mails from different stakeholders"
+ },
+ {
+  "id": "P-M14",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Bank Master (with RFQ email templates, contact emails, document templates 10-12 per bank) is pre-configured by client"
+ },
+ {
+  "id": "P-M15",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Supplier Master with standard clauses & terms per supplier relationship is pre-configured by client"
+ },
+ {
+  "id": "P-M16",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Treasury team will manually approve bank-wise allocation in the UI before LC creation"
+ },
+ {
+  "id": "P-M17",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Bank replies to RFQs arrive via email in a recognizable format (no live bank API integration)"
+ },
+ {
+  "id": "P-M18",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Vessel name appears consistently in subject/body of follow-up emails — used as the unique identifier for auto-linking discharge / ETA / quantity emails"
+ },
+ {
+  "id": "P-M19",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "All discharge-related communications come to the same configured mailbox as nominations"
+ },
+ {
+  "id": "P-M20",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "One financing request per contract / vessel combination"
+ },
+ {
+  "id": "P-M21",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Currency for confirmation cost is consistent with LC currency"
+ },
+ {
+  "id": "P-M22",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "MIS data is sourced from the app's own database; no real-time pull from external sources, up to 10-12 reports are included, additional report generation to be considered as CR"
+ },
+ {
+  "id": "P-M23",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Excel format is acceptable for MIS export (no PDF reports in POC)"
+ },
+ {
+  "id": "P-M24",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Hosting server/DB to be provided by the client"
+ },
+ {
+  "id": "P-M25",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Open AI license cost and token billing to be paid directly by client"
+ },
+ {
+  "id": "P-M26",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "QA for Accuracy of extracted data to be done by client"
+ },
+ {
+  "id": "P-M27",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Workflow stops at LC generation\" → change to: \"Workflow ends at MIS reporting"
+ },
+ {
+  "id": "P-M28",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Submission of LC to bank are to be done manually and any changes in the LC pertaining to feedback received from bank"
+ },
+ {
+  "id": "P-M29",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Start of the development : Development will commence only once Iksula has received all prerequisites — IMAP access, sample PDFs, supplier master data and LC templates and Open AI license"
+ },
+ {
+  "id": "P-M30",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Features and Integrations: POC covers Document Intelligence, LC Generation, Vessel Compliance and Trade Workflow as defined in scope. No additional features or integrations to be included in this phase"
+ },
+ {
+  "id": "P-M31",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Delivery - Iksula will follow Hybrid agile delivery methodology for this engagement"
+ },
+ {
+  "id": "P-M32",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Detailed project plan and dependencies will be shared by Iksula project manager during kick off. This shall be mutually agreed between Iksula and client team"
+ },
+ {
+  "id": "P-M33",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Tasks mentioned in Iksula_Emami Trade to LC POC Scope of work 27 March 2026.xlsx are only eligible for development. If there are any changes to the original scope required during the implementation, that shall be raised as a change request and will go through the change request process"
+ },
+ {
+  "id": "P-M34",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "All 3rd party licensing, OCR / AI API, plugin and cloud infrastructure costs to be borne by the client and shall be paid directly"
+ },
+ {
+  "id": "P-M35",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Client to assign a Point-of-Contact (POC Authorized) who would be appropriately authorized to take decisions, provide clarifications, accept solutions, take delivery, provide sign-offs and authorize various project activities and commercial invoices in a timely manner"
+ },
+ {
+  "id": "P-M36",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Hosting environment to be provided by client for the POC duration."
+ },
+ {
+  "id": "P-M37",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "UAT Sign Off - The project is on a tight 8 weeks timeline. Client team is requested to provide all necessary approval sign-offs within 2 working days of such requests"
+ },
+ {
+  "id": "P-M38",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Documentation - No new documentation will be provided"
+ },
+ {
+  "id": "P-M39",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Training to Emami team - 3 days onsite training is inclusive."
+ },
+ {
+  "id": "P-M40",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal assumption",
+  "scope_line": "Any additional training to be provided virtually only at additional CR rate"
+ },
+ {
+  "id": "P-X01",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "UI/UX custom design, template change, vernacular languages"
+ },
+ {
+  "id": "P-X02",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Custom UI, Admin panel, integration with any system is out of scope during POC"
+ },
+ {
+  "id": "P-X03",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Direct bank API integration for live financing quotes (RFQs go via email only)"
+ },
+ {
+  "id": "P-X04",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Automatic SWIFT messaging"
+ },
+ {
+  "id": "P-X05",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "FX hedging automation / real-time interest-rate feeds"
+ },
+ {
+  "id": "P-X06",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "AIS or live vessel position tracking; port authority integration"
+ },
+ {
+  "id": "P-X07",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "BI tool integration (Power BI / Tableau / Qlik)"
+ },
+ {
+  "id": "P-X08",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Real-time streaming analytics or predictive / forecasting analytics"
+ },
+ {
+  "id": "P-X09",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Mobile dashboard / PWA for MIS"
+ },
+ {
+  "id": "P-X10",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "PDF report generation in MIS (Excel export only)"
+ },
+ {
+  "id": "P-X11",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Multi-currency LC or multi-currency financing computations"
+ },
+ {
+  "id": "P-X12",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Master data maintenance UI for Bank Master / Supplier Master (client maintains masters in source system)"
+ },
+ {
+  "id": "P-X13",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Funding-code / confirmation-cost validation against bank statements (extracted from email only)"
+ },
+ {
+  "id": "P-X14",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Use of Ready built bots likes of UiPath, Automation anywhere, Blue Prism etc."
+ },
+ {
+  "id": "P-X15",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Vulnerability Assessment, Performance and load testing"
+ },
+ {
+  "id": "P-X16",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Any scope item not called out as part of this proposal"
+ },
+ {
+  "id": "P-X17",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Any performance or accuracy impact caused by third-party OCR / AI APIs or external data sources is outside Iksula guarantee"
+ },
+ {
+  "id": "P-X18",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "No documentation i.e. Business requirements, Functional documentation, Test plan, etc.. are factored into this plan. However, if required it can be done on additional cost/time basis"
+ },
+ {
+  "id": "P-X19",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "SAP / CTRM / Bank API / WhatsApp Business API / or any other integration"
+ },
+ {
+  "id": "P-X20",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Outbound email sending functionality"
+ },
+ {
+  "id": "P-X21",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Third-party vessel API for live data"
+ },
+ {
+  "id": "P-X22",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Digital signature handling"
+ },
+ {
+  "id": "P-X23",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Image-based data extraction (scanned)"
+ },
+ {
+  "id": "P-X24",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Mobile application/PWA development"
+ },
+ {
+  "id": "P-X25",
+  "step": 0,
+  "step_name": "9 June proposal",
+  "scope_column": "Proposal exclusion",
+  "scope_line": "Application performance Reports"
+ }
+]

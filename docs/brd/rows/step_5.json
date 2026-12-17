@@ -1,0 +1,4010 @@
+[
+  {
+    "id": "S5-O01",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Business objective",
+    "scope_line": "Prepare the Letter of Credit (LC) application package for bank submission. Converts all trade details into bank-specific LC format with all mandatory declarations. Most effort-heavy step.",
+    "kind": "Objective",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall prepare the LC application pack for bank submission: one bank-specific pack per Treasury bank tranche, built from the confirmed contract and the approved financing data, with all mandatory declarations. The user reviews each pack and submits it for approval.",
+    "business_rules": [
+      {
+        "rule": "One LC draft is made per Treasury bank allocation.",
+        "source": "PM R10"
+      },
+      {
+        "rule": "Each pack follows the issuing bank's own format and document set, which varies by issuing bank.",
+        "source": "S5-D09"
+      },
+      {
+        "rule": "FEMA declaration, OGL status and insurance value are required on every LC.",
+        "source": "PM R13"
+      },
+      {
+        "rule": "The user edits only exceptional fields and submits the LC for approval.",
+        "source": "PM R14"
+      },
+      {
+        "rule": "Every action in LC preparation is recorded in the audit trail.",
+        "source": "PM R17"
+      },
+      {
+        "rule": "The first LC may not be the final LC (the sample LC was opened for one tranche and enhanced later), so the LC record must leave room for later amendment data, although amendments are not built now.",
+        "source": "PM section 7"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The approval authority returns the draft for changes.",
+        "handling": "The draft goes back to LC preparation, is changed and is submitted again (PM section 5)."
+      },
+      {
+        "case": "The LC draft differs from the contract's LC clauses (in the sample: partial shipment and expiry).",
+        "handling": "Open question Q11"
+      },
+      {
+        "case": "The bank's form or template changes.",
+        "handling": "Open question Q-S5-A05-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a confirmed contract and an approved Treasury allocation across three banks (for example 3,000 / 4,000 / 3,000 MT), when the user selects 'Create LC', then the system creates three LC drafts, one per bank, each with that bank's own document set.",
+      "Given an LC draft with the FEMA declaration, OGL status or insurance value missing, when the user submits it for approval, then the system does not submit it and shows which required item is missing.",
+      "Given any create, edit or submit action on an LC draft, when it is saved, then the audit trail shows the action, the user and the time."
+    ],
+    "exclusions": [
+      "Digital signature (S5-X01)",
+      "Bank API submission (S5-X02)",
+      "SWIFT generation (S5-X03)"
+    ],
+    "assumptions": [
+      "Treasury allocation is finalized and approved before LC creation (S5-M06)",
+      "Contract data is available (S5-M07)",
+      "User performs final validation (S5-M08)",
+      "Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it.",
+      "Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything.",
+      "Default for Q11: Not built. The system does not check the LC draft against the contract's LC terms; the preparer and the approver check them.",
+      "Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Drafts already made keep the template they were made with. A draft not yet sent to the bank may be remade by the user with the new template."
+    ],
+    "open_questions": [
+      {
+        "id": "Q10",
+        "question": "Who is the approval authority for the LC pack, and is it one level or more?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q14",
+        "question": "Who does what between the Trade team and the Finance team in Step 5?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q11",
+        "question": "Should the build check the LC draft against the contract's LC terms (expiry, partial shipment, confirmation, documents)?",
+        "who": "Emami Trade",
+        "blocking": false
+      },
+      {
+        "id": "Q-S5-A05-1",
+        "question": "When a bank changes its form or template, who loads the new template, and what happens to drafts already made with the old one?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A01",
+      "S5-A02",
+      "S5-A03",
+      "S5-A04",
+      "S5-A05",
+      "S5-A06",
+      "S5-A07",
+      "S5-A08",
+      "S5-A09",
+      "S5-X04"
+    ],
+    "conflicts": "The scope excludes automated bank dispatch (S5-X04) and the proposal says LC submission to the bank is manual and outbound email is excluded (P-M28, P-X20), but decision D17 (Final) puts the LC pack email to the bank in scope, sent through Microsoft Graph from the shared mailbox. D17 wins for the build.",
+    "client_doc_notes": "The real pack for one bank holds: the bank's own LC application form, the SWIFT LC draft (Annexure I), the FEMA declaration, the OGL declaration, the declaration for marine insurance, the marine insurance open cover policy copy, a self-certified copy of the sales contract, the LC undertaking, the covering letter and stamp paper (PM section 6 Step 5). The scope calls this the most effort-heavy step. In the sample trade the issuing bank's tranche was 1,000 MT of 5,000 MT."
+  },
+  {
+    "id": "S5-W01",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User receives finalized contract from supplier",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "Instead of the user receiving the contract by hand, the system shall take the contract confirmed in Step 2 (received in the trade mailbox or uploaded by hand) and make it available to LC preparation.",
+    "business_rules": [
+      {
+        "rule": "The trade mailbox is the single entry point for contract emails.",
+        "source": "PM R1"
+      },
+      {
+        "rule": "A contract can be uploaded by hand when it does not come by email or there is no TC.",
+        "source": "PM R2"
+      },
+      {
+        "rule": "The user confirms every extracted record before it is used downstream.",
+        "source": "PM R3"
+      },
+      {
+        "rule": "Once confirmed by the user, the contract information is marked as confirmed and available for further processing.",
+        "source": "S2-A05"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The contract arrives after the vessel nomination.",
+        "handling": "LC creation waits until the contract record is confirmed (S5-A01, S5-M07)."
+      },
+      {
+        "case": "A revised contract replaces an earlier one.",
+        "handling": "Open question Q5"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a contract confirmed in Step 2, when the user opens LC preparation for that contract, then the contract data is shown from the system and no file has to be opened by hand.",
+      "Given a contract that has been extracted but not yet confirmed by the user, when the user looks for it in LC preparation, then the system does not offer 'Create LC' for it."
+    ],
+    "exclusions": [
+      "Contract negotiation automation (S2-X01)"
+    ],
+    "assumptions": [
+      "Contract data is available (S5-M07)",
+      "Default for Q5: A revised contract is held as a possible revision and never replaces the current one on its own; when a user accepts it, Step 2 and every later step for that trade are reopened."
+    ],
+    "open_questions": [
+      {
+        "id": "Q5",
+        "question": "When a revised contract arrives, does it replace the earlier one, and what happens to approvals already given?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S2-A01",
+      "S2-A05",
+      "S5-A01",
+      "S5-A04"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The sample contract is a 12-page scanned PDF with no text layer, signed by the seller and forwarded by the broker, and it reached Emami four days after the TC. Its email subject starts with the seller's contract number (sample 520/20431600) and then repeats the TC subject."
+  },
+  {
+    "id": "S5-W02",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User receives approved bank allocation, funding codes & confirmation costs from Treasury",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "Instead of an email from Treasury, the system shall carry the approved bank-wise allocation, funding codes and confirmation costs saved in Step 4 straight into LC preparation for that contract.",
+    "business_rules": [
+      {
+        "rule": "Approved allocation, funding codes and confirmation costs are saved against the contract and flow into LC Application Preparation.",
+        "source": "S4-A07"
+      },
+      {
+        "rule": "Treasury approves the final allocation before any LC is created.",
+        "source": "PM R9"
+      },
+      {
+        "rule": "Funding code and confirmation cost come from the approved financing quote.",
+        "source": "PM R12"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "A bank declines or quotes only part of its allocation, so the split must change.",
+        "handling": "Open question Q-S5-A03-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given Treasury has approved the allocation for a contract, when the user opens that contract in LC preparation, then each bank's allocated quantity, funding code and confirmation cost is shown as approved by Treasury.",
+      "Given the Treasury allocation for a contract is not yet approved, when the user opens LC preparation, then no allocation data is offered for LC creation for that contract."
+    ],
+    "exclusions": [
+      "Funding-code and confirmation-cost validation against bank statements (P-X13)"
+    ],
+    "assumptions": [
+      "Treasury allocation is finalized and approved before LC creation (S5-M06)",
+      "Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything.",
+      "Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled."
+    ],
+    "open_questions": [
+      {
+        "id": "Q14",
+        "question": "Who does what between the Trade team and the Finance team in Step 5?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q-S5-A03-1",
+        "question": "If Treasury changes an approved allocation after LC drafts exist (for example a bank declines or quotes only part of its share), what happens to the drafts already made?",
+        "who": "Emami Treasury",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S4-A07",
+      "S5-A01",
+      "S5-A04"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Scope sample: Bank A, 3000 MT at 0.45% confirmation, Funding Code FC-XXXX, Tenor 180 days (S4-D05). The real quote email is titled 'Confirmation & Interim funding Quote', and the sample LC uses a London reimbursing bank with 180 days usance (PM section 6 Step 4)."
+  },
+  {
+    "id": "S5-W03",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User opens internal working Excel file",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall make the internal working Excel file unnecessary for LC preparation: the LC draft record for each tranche holds the working data, and any view can still be exported to Excel.",
+    "business_rules": [
+      {
+        "rule": "For each LC draft the system retrieves contract data, vessel data, funding code, confirmation cost, supplier-specific standard clauses and bank-specific document templates.",
+        "source": "S5-A04"
+      },
+      {
+        "rule": "Excel export of any view (full or filtered) with one click.",
+        "source": "S6-A06"
+      },
+      {
+        "rule": "MIS uses the system's own data only.",
+        "source": "PM R16"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given an LC draft has been created, when the user prepares the pack, then every Step 5 field is on the draft screen and the user does not need a separate working Excel.",
+      "Given the user wants the LC draft data in Excel, when they export the view, then the export holds the same values as the draft."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-W03-1: The build uses the Step 5 scope fields only. Nothing else from the working Excel is carried into the system."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-W03-1",
+        "question": "Does the internal working Excel used today for LC preparation hold any data that the LC pack needs but that is not one of the Step 5 scope fields?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S6-A06"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Today Emami tracks LCs in the 'LC details file' (85 columns in twelve groups, including Letter of Credit and Finance Quote) and in a vessel tracker with 'LC Opening Deadline', 'Actual LC opening Date' and 'LC opening terms (as per contract)' (PM sections 6 Step 6 and 7.2)."
+  },
+  {
+    "id": "S5-W04",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User manually extracts trade details from contract",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "Instead of the user reading the contract by hand, the system shall use the terms extracted in Step 2 and confirmed by the user, and fill them into each LC draft.",
+    "business_rules": [
+      {
+        "rule": "The system extracts the details of the contract and stores them in backend storage.",
+        "source": "S2-A03"
+      },
+      {
+        "rule": "Extraction from scanned documents (image PDFs) is done with Azure AI Document Intelligence.",
+        "source": "D17"
+      },
+      {
+        "rule": "The user confirms every extracted record before it is used downstream.",
+        "source": "PM R3"
+      },
+      {
+        "rule": "Contract Number, Commodity, Price, Beneficiary Name and Address, Shipment Date, Expiry Date, Tolerance, Load Port, Discharge Port and Shipment Terms are taken from the contract.",
+        "source": "S5-F01"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "A contract field could not be read and was left empty at contract confirmation.",
+        "handling": "The user fills it on the draft as an exceptional field (S5-A08)."
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a confirmed contract, when the LC drafts are created, then each draft shows the contract number, commodity, price, beneficiary name and address, shipment date, expiry date, tolerance, load port, discharge port and shipment terms from the confirmed contract record.",
+      "Given a contract field that is empty in the confirmed contract record, when the draft is created, then the field is shown empty for the user to fill and no value is guessed."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Contract data is available (S5-M07)",
+      "Contracts contain recognizable clauses (S2-M01)"
+    ],
+    "open_questions": [],
+    "covered_by": [
+      "S2-A03",
+      "S2-A05",
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "The proposal excludes image-based (scanned) extraction (P-X23), but decision D17 (Final) puts extraction from scanned documents in scope through Azure AI Document Intelligence. D17 wins for the build; this matters because the sample contract is a scanned PDF.",
+    "client_doc_notes": "The sample contract holds, clause by clause: commodity, origin 'any origin except Paraguay', quantity 5,000 MT with 2% more or less at seller's option, price USD 1,174 per MT, parity CNF one safe port Kandla, shipment period 1 to 31 Aug 2025, payment by irrevocable confirmed LC at sight, LC expiry at least 60 days after the last shipment day (PM section 6 Step 2)."
+  },
+  {
+    "id": "S5-W05",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User enters data into Excel working sheet",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "Instead of typing data into an Excel working sheet, the system shall store all LC data on the LC draft record, filled from its sources, so the user only adds or corrects exceptional fields.",
+    "business_rules": [
+      {
+        "rule": "For each LC draft the system retrieves the data it needs from the system's records.",
+        "source": "S5-A04"
+      },
+      {
+        "rule": "The user edits only exceptional fields.",
+        "source": "PM R14"
+      },
+      {
+        "rule": "Every action is recorded in the audit trail.",
+        "source": "PM R17"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given an LC draft has been created, when the user opens it, then every field that has a source in the system is already filled and the user does not type it again.",
+      "Given the user changes a field on the draft, when the change is saved, then the audit trail records the old value, the new value, the user and the time."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-A08-1: The quantity, price, LC amount, currency, issuing bank, funding code and confirmation cost cannot be edited on the draft; to change them, the earlier step is reopened. Every other field may be edited on the draft, and every edit keeps the old and the new value in the audit trail."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-A08-1",
+        "question": "Which LC draft fields may the user edit, and which must stay as taken from their source (contract, Treasury allocation, financing quote, masters)?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A08"
+    ],
+    "conflicts": "",
+    "client_doc_notes": ""
+  },
+  {
+    "id": "S5-W06",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User identifies issuing bank for each LC tranche (per Treasury allocation)",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "Instead of the user identifying the issuing bank for each tranche, the system shall take the issuing bank of each tranche from the approved Treasury allocation and create one draft for each bank.",
+    "business_rules": [
+      {
+        "rule": "Issuing Bank Name (per tranche) is taken from the Treasury allocation.",
+        "source": "S5-F07"
+      },
+      {
+        "rule": "One LC draft per Treasury bank allocation.",
+        "source": "PM R10"
+      },
+      {
+        "rule": "Treasury approves the final allocation before any LC is created.",
+        "source": "PM R9"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The approved allocation changes after the drafts are made.",
+        "handling": "Open question Q-S5-A03-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given an approved allocation that gives the issuing bank a tranche of 1,000 MT, when the LC drafts are created, then the draft for that tranche names that bank as issuing bank.",
+      "Given an approved allocation across two banks, when the drafts are created, then each draft names a different issuing bank and no draft names a bank that is not in the approved allocation."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Treasury allocation is finalized and approved before LC creation (S5-M06)",
+      "Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-A03-1",
+        "question": "If Treasury changes an approved allocation after LC drafts exist (for example a bank declines or quotes only part of its share), what happens to the drafts already made?",
+        "who": "Emami Treasury",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A03",
+      "S5-A04"
+    ],
+    "conflicts": "The 9 June proposal Step 5 page says the user selects the issuing bank and the template follows, but the scope says the system splits LC creation per Treasury bank allocation (S5-A03, S5-F07). The scope wins for the build (D21: the build follows the 9 June full scope).",
+    "client_doc_notes": "In the sample trade the issuing bank was a public sector bank, Kolkata branch, with a tranche of 1,000 MT of 5,000 MT (PM sections 3 and 6 Step 4)."
+  },
+  {
+    "id": "S5-W07",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User selects bank-specific LC template",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "Instead of the user picking the bank's LC template, the system shall use the document templates set up for the tranche's issuing bank in the Bank Master.",
+    "business_rules": [
+      {
+        "rule": "The Bank Master holds RFQ email templates, contact emails and 10 to 12 document templates per bank, pre-configured by the client.",
+        "source": "P-M14"
+      },
+      {
+        "rule": "For each LC draft the system retrieves the bank-specific document templates.",
+        "source": "S5-A04"
+      },
+      {
+        "rule": "Supplier and bank master data are provided by Emami.",
+        "source": "D12"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The issuing bank has no templates in the Bank Master.",
+        "handling": "Open question Q-S5-A04-1"
+      },
+      {
+        "case": "The bank's form or template changes.",
+        "handling": "Open question Q-S5-A05-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given bank A has its templates in the Bank Master, when a draft is created for a tranche with bank A, then every document of that draft uses bank A's templates.",
+      "Given the issuing bank of a tranche has no templates in the Bank Master, when 'Create LC' is selected, then the system does not use another bank's templates for that tranche."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Number of templates per bank - upto 12 (S5-M04)",
+      "Default for Q-S5-A04-1: LC creation stops for that bank's tranche, with a message naming the missing templates. Drafts for the other banks are still made.",
+      "Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Drafts already made keep the template they were made with. A draft not yet sent to the bank may be remade by the user with the new template."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-A04-1",
+        "question": "What should the system do when the issuing bank of a tranche has no document templates in the Bank Master: stop LC creation for that bank, or create the draft with the missing documents marked?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q-S5-A05-1",
+        "question": "When a bank changes its form or template, who loads the new template, and what happens to drafts already made with the old one?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The scope says 10 to 12 documents per bank, varying by issuing bank (S5-D09)."
+  },
+  {
+    "id": "S5-W08",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User opens LC template document (10-12 different document types per bank)",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "Instead of the user opening each of the 10 to 12 template documents, the system shall generate every document of the issuing bank's set for the tranche in one go.",
+    "business_rules": [
+      {
+        "rule": "The system auto-generates the full bank-specific document set (10 to 12 documents), including FEMA, OGL, insurance declaration, LC undertaking and covering letter.",
+        "source": "S5-A06"
+      },
+      {
+        "rule": "The document set varies by issuing bank.",
+        "source": "S5-D09"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "A document in the set cannot be produced by the system (stamp paper, insurance policy copy).",
+        "handling": "Open questions Q-S5-D07-1 and Q-S5-D08-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a bank whose document set is set up in the Bank Master, when a draft is created for that bank, then every document in that set is generated for the tranche without the user opening any template.",
+      "Given two banks with different document sets, when drafts are created for both, then each draft holds its own bank's set and not the other bank's."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Number of templates per bank - upto 12 (S5-M04)",
+      "Default for Q-S5-D07-1: If the bank's template set includes a stamp paper text, it is filled like any other template. Otherwise the stamp paper is listed in the pack as an item the user arranges.",
+      "Default for Q-S5-D08-1: The user attaches the current policy copy to each LC pack. The pack cannot be submitted for approval while it is missing."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-D07-1",
+        "question": "For the stamp paper, should the system produce the text to be printed on it, or only list it as an item of the pack for the user to arrange?",
+        "who": "Emami Trade",
+        "blocking": false
+      },
+      {
+        "id": "Q-S5-D08-1",
+        "question": "Where does the marine insurance open cover policy copy come from (uploaded once and kept on file, or attached per LC), and who keeps it current?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A06"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The real pack for one bank holds: the bank's own LC application form, the SWIFT LC draft (Annexure I), the FEMA declaration, the OGL declaration, the declaration for marine insurance, the marine insurance open cover policy copy, a self-certified copy of the sales contract, the LC undertaking, the covering letter and stamp paper (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-W09",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User manually copies beneficiary name from contract",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "Instead of copying the beneficiary name from the contract, the system shall take it from the confirmed contract record and use it in every document of the pack that needs it.",
+    "business_rules": [
+      {
+        "rule": "Beneficiary Name is taken from the contract.",
+        "source": "S5-F05"
+      },
+      {
+        "rule": "In the SWIFT LC draft, the beneficiary is field 59, taken from the contract.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The user corrected the beneficiary name when confirming the contract.",
+        "handling": "The draft uses the confirmed value (PM R3)."
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the confirmed contract names ADM International SARL as seller, when the draft is generated, then field 59 of the SWIFT LC draft and the beneficiary place on the application form show ADM International SARL as on the confirmed contract.",
+      "Given the user corrected the beneficiary name during contract review, when the draft is generated, then the corrected confirmed name is used and not the first extracted value."
+    ],
+    "exclusions": [],
+    "assumptions": [],
+    "open_questions": [],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Sample seller and beneficiary: ADM International SARL, Switzerland (PM section 3)."
+  },
+  {
+    "id": "S5-W10",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User pastes beneficiary into LC form",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "Instead of pasting the beneficiary into the LC form, the system shall place the beneficiary name and address into the issuing bank's LC form and every other document of the pack that carries them.",
+    "business_rules": [
+      {
+        "rule": "Beneficiary Name is taken from the contract.",
+        "source": "S5-F05"
+      },
+      {
+        "rule": "Beneficiary Address is taken from the contract.",
+        "source": "S5-F06"
+      },
+      {
+        "rule": "The system maps fields to bank-specific templates.",
+        "source": "S5-A05"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given a bank form with places for beneficiary name and address, when the draft is generated, then both places are filled from the confirmed contract.",
+      "Given the user edits the beneficiary address on a draft, when the documents are generated again, then every document of that draft shows the edited address."
+    ],
+    "exclusions": [],
+    "assumptions": [],
+    "open_questions": [],
+    "covered_by": [
+      "S5-A05",
+      "S5-A06"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "In the sample SWIFT LC draft the beneficiary is field 59 and the applicant (Emami) is field 50 (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-W11",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User fills Commodity, Shipment dates, Port, Quantity, LC amount, Funding Code, Confirmation Cost",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "Instead of the user filling commodity, shipment dates, port, quantity, LC amount, funding code and confirmation cost, the system shall fill each one from its recorded source into the bank documents.",
+    "business_rules": [
+      {
+        "rule": "Commodity is taken from the contract.",
+        "source": "S5-F02"
+      },
+      {
+        "rule": "Quantity is the bank tranche quantity from the Treasury allocation.",
+        "source": "S5-F03"
+      },
+      {
+        "rule": "LC Amount per tranche is calculated.",
+        "source": "S5-F09"
+      },
+      {
+        "rule": "Shipment Date is taken from the contract.",
+        "source": "S5-F11"
+      },
+      {
+        "rule": "Load Port and Discharge Port are taken from the contract.",
+        "source": "S5-F14"
+      },
+      {
+        "rule": "Funding Code and Confirmation Cost come from the financing quotation (Step 4).",
+        "source": "S5-F20"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The quote validity date of the approved financing has passed when the LC is created.",
+        "handling": "Open question Q-S5-F20-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the sample contract (USD 1,174 per MT, discharge port Kandla) and an approved tranche of 1,000 MT, when the draft is generated, then it shows quantity 1,000 MT, LC amount USD 1,174,000 and discharge port Kandla.",
+      "Given two tranches with different banks, when the drafts are generated, then each draft shows the funding code and confirmation cost approved for its own bank."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F11-1: The latest shipment date is the last day of the contract shipment period. The extension clause is carried as clause text; the system does not move the date.",
+      "Default for Q-S5-F20-1: The draft is flagged, and it cannot be submitted for approval until Treasury records that the bank has confirmed the quote again, or approves a new quote."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F11-1",
+        "question": "Which contract date fills the LC 'Shipment Date' (latest shipment date, 44C): the last day of the contract shipment period, or another date? How is the contract's shipment period extension clause handled?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q-S5-F20-1",
+        "question": "If the quote validity date of the approved financing has passed when the LC is created, should the system warn, block, or ask Treasury to confirm again?",
+        "who": "Emami Treasury",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "In the sample SWIFT LC draft: amount 32B is quantity x price for the tranche, with the amount also in words; load port 44E and discharge port 44F from the contract; latest shipment date 44C (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-W12",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User refers to past LC examples and supplier-specific standard clauses",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "Instead of the user looking up past LCs and supplier clauses, the system shall add the supplier's standard clauses from the Supplier Master to each draft.",
+    "business_rules": [
+      {
+        "rule": "Supplier-specific standard clauses are taken from the Supplier Master.",
+        "source": "S5-F22"
+      },
+      {
+        "rule": "Supplier contract details (standard clauses and terms) are entered by hand by the admin in the Supplier Master.",
+        "source": "D13"
+      },
+      {
+        "rule": "Supplier clauses come from the Supplier Master.",
+        "source": "PM R12"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The supplier on the contract has no standard clauses in the Supplier Master.",
+        "handling": "Open question Q-S5-F22-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the supplier on the contract has standard clauses in the Supplier Master, when the draft is generated, then those clauses appear in the draft.",
+      "Given the admin changes a supplier's clauses in the Supplier Master, when a new draft is created for that supplier, then the new draft uses the changed clauses."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Supplier-specific standard clauses are maintained as a configurable master (S5-M05)",
+      "Default for Q-S5-W12-1: No separate view is built. The LC list can be filtered by supplier, so earlier drafts can be opened to read; nothing is copied from them automatically.",
+      "Default for Q-S5-F22-1: LC creation is blocked for that supplier until the admin adds its standard clauses in the Supplier Master. The message names what is missing."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-W12-1",
+        "question": "Does the user still need to see earlier LC drafts for the same supplier as a reference while preparing a new one, now that the clauses come from the Supplier Master?",
+        "who": "Emami Trade",
+        "blocking": false
+      },
+      {
+        "id": "Q-S5-F22-1",
+        "question": "What should the system do when the supplier on the contract has no standard clauses in the Supplier Master?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "The proposal says the Supplier Master is pre-configured by the client and excludes a master data maintenance UI (P-M15, P-X12), but decision D13 (Final) says the admin enters supplier clauses by hand in the Supplier Master, and D19 and D20 (Final) put Django admin and fresh admin screens in the build. The decisions win for the build.",
+    "client_doc_notes": ""
+  },
+  {
+    "id": "S5-W13",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User prepares FEMA, OGL, Insurance declarations and LC undertaking manually",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "Instead of preparing them by hand, the system shall generate the FEMA declaration, OGL declaration, insurance declaration and LC undertaking from the issuing bank's templates for each tranche.",
+    "business_rules": [
+      {
+        "rule": "The generated document set includes FEMA, OGL, insurance declaration and LC undertaking.",
+        "source": "S5-A06"
+      },
+      {
+        "rule": "FEMA declaration, OGL status and insurance value are required on every LC.",
+        "source": "PM R13"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given the issuing bank's templates for the FEMA, OGL and insurance declarations and the LC undertaking, when the draft is generated, then all four documents are produced with the tranche's data.",
+      "Given the OGL status is not filled on a draft, when the user submits the draft, then the system does not submit it and shows the OGL status as missing."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F17-1: The FEMA declaration is the bank's fixed text filled with the trade data, and any other choice or value the form asks for is entered by the user. The draft cannot be submitted until it is filled.",
+      "Default for Q-S5-F18-1: The user sets the OGL status on each draft, and the system never fills it on its own. The user selects it from a list kept as an admin setting; the list starts empty, and while it is empty the user types the status. The draft cannot be submitted without it.",
+      "Default for Q-S5-F19-1: The user enters the insurance value on each draft, and the system does not calculate it. The tranche LC amount is shown next to the field for reference. The draft cannot be submitted without it."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F17-1",
+        "question": "What does the FEMA declaration need from the system: only the bank's fixed text filled with trade data, or also a choice or value that the user must give?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q-S5-F18-1",
+        "question": "What values can 'OGL Status' take, and where does the value come from (commodity, contract, or a user choice)?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q-S5-F19-1",
+        "question": "How is the insurance value on the insurance declaration worked out (from the tranche LC amount, by a basis the insurer sets, or entered by the user)?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A06",
+      "S5-A09"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The real pack names these documents: FEMA declaration, OGL declaration, declaration for marine insurance, LC undertaking (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-W14",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User prepares Covering Letter manually",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "Instead of writing the covering letter by hand, the system shall generate it from the issuing bank's template, listing the enclosures of that tranche's pack.",
+    "business_rules": [
+      {
+        "rule": "The generated document set includes the covering letter.",
+        "source": "S5-A06"
+      },
+      {
+        "rule": "The covering letter lists the enclosures.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given a generated pack, when the user opens the covering letter, then it lists each enclosure of that pack.",
+      "Given two banks with different document sets, when both covering letters are generated, then each letter lists only its own bank's enclosures."
+    ],
+    "exclusions": [],
+    "assumptions": [],
+    "open_questions": [],
+    "covered_by": [
+      "S5-A06"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "In the real sample pack the covering letter lists the enclosures (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-W15",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User checks all forms manually",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall reduce the manual form check by filling every document of a draft from one set of values and writing the amount in words from the calculated amount; the user still reviews each draft before submitting it.",
+    "business_rules": [
+      {
+        "rule": "The amount in words must match the amount in figures.",
+        "source": "PM section 6 Step 5"
+      },
+      {
+        "rule": "User reviews each generated draft.",
+        "source": "S5-A07"
+      },
+      {
+        "rule": "User performs final validation.",
+        "source": "S5-M08"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The draft differs from the contract's LC clauses (in the sample: partial shipment 'NOT ALLOWED' where the contract allows part shipment; expiry 30 Sep 2025 where the contract asks for at least 60 days after 31 Aug 2025).",
+        "handling": "Open question Q11"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a generated pack, when the user reviews it, then the same field (for example the LC amount) shows the same value in every document of that pack.",
+      "Given an LC amount of USD 1,174,000, when the documents are generated, then the amount in words states the same amount as the figures."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "User performs final validation (S5-M08)",
+      "Default for Q11: Not built. The system does not check the LC draft against the contract's LC terms; the preparer and the approver check them."
+    ],
+    "open_questions": [
+      {
+        "id": "Q11",
+        "question": "Should the build check the LC draft against the contract's LC terms (expiry, partial shipment, confirmation, documents)?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A06",
+      "S5-A07",
+      "S5-A08"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The sample LC draft differs from the contract on two points: partial shipment 'NOT ALLOWED' where the contract says part shipment should be allowed, and expiry 30 Sep 2025 where the contract asks for at least 60 days after 31 Aug 2025. Such differences lead to seller objections and LC amendments (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-W16",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "User saves completed LC package",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "Instead of the user saving the package in a folder, the system shall store the generated documents of each tranche against its LC draft and let the user download them in Word or PDF form.",
+    "business_rules": [
+      {
+        "rule": "Bank documents are published in Word or PDF format.",
+        "source": "S5-M05"
+      },
+      {
+        "rule": "Documents are filled with docxtpl on the bank Word forms and turned into PDF with Gotenberg; files are kept in Azure Blob Storage in Emami's subscription.",
+        "source": "D19"
+      },
+      {
+        "rule": "The documents are ready to download in PDF or Word.",
+        "source": "9 June proposal"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given a generated pack, when the user downloads it, then each document can be downloaded in Word or PDF form.",
+      "Given the user leaves a draft before submitting it, when they open it again, then the generated documents and their edits are still there."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Format for publishing Bank documents - Word/PDF (S5-M05)",
+      "Default for Q-S5-M05-1: Both. Each document is filled on the bank's Word form and also produced as a PDF (D19). The user may download either."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-M05-1",
+        "question": "For each bank document, is the published format Word, PDF, or both?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A06",
+      "S5-A09",
+      "S5-X04"
+    ],
+    "conflicts": "",
+    "client_doc_notes": ""
+  },
+  {
+    "id": "S5-W17",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Current workflow",
+    "scope_line": "LC draft forwarded to approval authority",
+    "kind": "Manual step replaced",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "Instead of forwarding the draft by email, the system shall send each submitted LC draft into an approval workflow where the approval authority approves it or returns it for changes.",
+    "business_rules": [
+      {
+        "rule": "User submits LC for approval workflow.",
+        "source": "S5-A09"
+      },
+      {
+        "rule": "The approval authority approves or returns the LC draft before it goes to the bank.",
+        "source": "PM section 3"
+      },
+      {
+        "rule": "A returned draft goes back to LC preparation.",
+        "source": "PM section 5"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The approval authority returns the draft for changes.",
+        "handling": "The draft goes back to LC preparation, is changed and is submitted again (PM section 5)."
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a submitted LC draft, when the approval authority opens it, then they can approve it or return it for changes.",
+      "Given the approval authority returns a draft, when the preparer opens it, then the draft can be changed and submitted again, and the return is in the audit trail."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it.",
+      "Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Sent to bank and Issued.",
+      "Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything."
+    ],
+    "open_questions": [
+      {
+        "id": "Q10",
+        "question": "Who is the approval authority for the LC pack, and is it one level or more?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q13",
+        "question": "Which statuses does \"LC Status\" have after submission (submitted, approved, sent, issued, amended)?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q14",
+        "question": "Who does what between the Trade team and the Finance team in Step 5?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A09",
+      "S5-X04"
+    ],
+    "conflicts": "",
+    "client_doc_notes": ""
+  },
+  {
+    "id": "S5-D01",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Documents used",
+    "scope_line": "Import LC Application Form",
+    "kind": "Document",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall fill the issuing bank's own Import LC Application Form for each tranche from that bank's Word template, with the SWIFT LC draft (Annexure I) where the bank's set includes it.",
+    "business_rules": [
+      {
+        "rule": "Document templates (10 to 12 per bank) are part of the Bank Master, pre-configured by the client.",
+        "source": "P-M14"
+      },
+      {
+        "rule": "Bank Word forms are filled with docxtpl; PDF copies are made with Gotenberg.",
+        "source": "D19"
+      },
+      {
+        "rule": "The system maps fields to bank-specific templates.",
+        "source": "S5-A05"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The bank changes its application form.",
+        "handling": "Open question Q-S5-A05-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the issuing bank's application form template, when the draft is generated, then the form carries the tranche's contract number, beneficiary, quantity, LC amount and currency from the draft.",
+      "Given two tranches with two different banks, when both drafts are generated, then each application form is that bank's own form."
+    ],
+    "exclusions": [
+      "Bank API submission (S5-X02)"
+    ],
+    "assumptions": [
+      "Format for publishing Bank documents - Word/PDF (S5-M05)",
+      "Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Drafts already made keep the template they were made with. A draft not yet sent to the bank may be remade by the user with the new template."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-A05-1",
+        "question": "When a bank changes its form or template, who loads the new template, and what happens to drafts already made with the old one?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A05",
+      "S5-A06"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The sample pack uses the bank's own LC application form together with the SWIFT LC draft (Annexure I). The SWIFT draft carries 40A form of credit (irrevocable), 31D expiry and place, 50 applicant (Emami), 59 beneficiary, 32B amount, 39A tolerance, 41A available with, 42C draft at, 42A drawee, 43P and 43T, 44E, 44F, 44C, 45A, 46A, 47A, 71B, 48, 49, 53D, 78, 57D and 72 (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-D02",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Documents used",
+    "scope_line": "FEMA Declaration",
+    "kind": "Document",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall generate the FEMA declaration for every LC tranche from the issuing bank's template.",
+    "business_rules": [
+      {
+        "rule": "The generated document set includes the FEMA declaration.",
+        "source": "S5-A06"
+      },
+      {
+        "rule": "FEMA Declaration is a required field on every LC.",
+        "source": "S5-F17"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given the issuing bank's FEMA declaration template, when the draft is generated, then a FEMA declaration is produced for that tranche.",
+      "Given a draft without its FEMA declaration content complete, when the user submits it, then the system does not submit it and shows the FEMA declaration as missing."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F17-1: The FEMA declaration is the bank's fixed text filled with the trade data, and any other choice or value the form asks for is entered by the user. The draft cannot be submitted until it is filled."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F17-1",
+        "question": "What does the FEMA declaration need from the system: only the bank's fixed text filled with trade data, or also a choice or value that the user must give?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A06",
+      "S5-A09"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The FEMA declaration is one of the documents in the real sample pack for one bank (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-D03",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Documents used",
+    "scope_line": "OGL Declaration",
+    "kind": "Document",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall generate the OGL declaration for every LC tranche from the issuing bank's template, using the OGL status on the draft.",
+    "business_rules": [
+      {
+        "rule": "The generated document set includes the OGL declaration.",
+        "source": "S5-A06"
+      },
+      {
+        "rule": "OGL Status is a required field on every LC.",
+        "source": "S5-F18"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given the issuing bank's OGL declaration template and an OGL status on the draft, when the draft is generated, then the OGL declaration shows that status.",
+      "Given a draft with no OGL status, when the user submits it, then the system does not submit it and shows the OGL status as missing."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F18-1: The user sets the OGL status on each draft, and the system never fills it on its own. The user selects it from a list kept as an admin setting; the list starts empty, and while it is empty the user types the status. The draft cannot be submitted without it."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F18-1",
+        "question": "What values can 'OGL Status' take, and where does the value come from (commodity, contract, or a user choice)?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A06",
+      "S5-A09"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The OGL declaration is one of the documents in the real sample pack for one bank (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-D04",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Documents used",
+    "scope_line": "Insurance Declaration",
+    "kind": "Document",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall generate the insurance declaration (declaration for marine insurance) for every LC tranche from the issuing bank's template, using the insurance value on the draft.",
+    "business_rules": [
+      {
+        "rule": "The generated document set includes the insurance declaration.",
+        "source": "S5-A06"
+      },
+      {
+        "rule": "Insurance Value is a required field on every LC.",
+        "source": "S5-F19"
+      },
+      {
+        "rule": "Under the contract, insurance is by the buyer (Emami).",
+        "source": "PM section 6 Step 2"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given the issuing bank's insurance declaration template and an insurance value on the draft, when the draft is generated, then the declaration shows that value.",
+      "Given a draft with no insurance value, when the user submits it, then the system does not submit it and shows the insurance value as missing."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F19-1: The user enters the insurance value on each draft, and the system does not calculate it. The tranche LC amount is shown next to the field for reference. The draft cannot be submitted without it."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F19-1",
+        "question": "How is the insurance value on the insurance declaration worked out (from the tranche LC amount, by a basis the insurer sets, or entered by the user)?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A06",
+      "S5-A09"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The real pack has a 'declaration for marine insurance' and a copy of the marine insurance open cover policy. The sample contract puts insurance on the buyer (PM section 6 Steps 2 and 5)."
+  },
+  {
+    "id": "S5-D05",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Documents used",
+    "scope_line": "LC Undertaking",
+    "kind": "Document",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall generate the LC undertaking for every LC tranche from the issuing bank's template.",
+    "business_rules": [
+      {
+        "rule": "The generated document set includes the LC undertaking.",
+        "source": "S5-A06"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given the issuing bank's LC undertaking template, when the draft is generated, then an LC undertaking is produced with the tranche's data.",
+      "Given a bank whose set has no LC undertaking template in the Bank Master, when the draft is generated, then the system does not take another bank's undertaking template."
+    ],
+    "exclusions": [
+      "Digital signature (S5-X01)"
+    ],
+    "assumptions": [
+      "Default for Q-S5-A04-1: LC creation stops for that bank's tranche, with a message naming the missing templates. Drafts for the other banks are still made."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-A04-1",
+        "question": "What should the system do when the issuing bank of a tranche has no document templates in the Bank Master: stop LC creation for that bank, or create the draft with the missing documents marked?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A06"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The LC undertaking is one of the documents in the real sample pack for one bank (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-D06",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Documents used",
+    "scope_line": "Covering Letter",
+    "kind": "Document",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall generate the covering letter for every LC tranche from the issuing bank's template, listing all enclosures of that tranche's pack.",
+    "business_rules": [
+      {
+        "rule": "The generated document set includes the covering letter.",
+        "source": "S5-A06"
+      },
+      {
+        "rule": "The covering letter lists the enclosures.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given a generated pack, when the covering letter is produced, then it lists each enclosure of that pack.",
+      "Given the bank's document set differs from another bank's, when the covering letters are produced, then each letter lists only its own pack's enclosures."
+    ],
+    "exclusions": [
+      "Digital signature (S5-X01)"
+    ],
+    "assumptions": [],
+    "open_questions": [],
+    "covered_by": [
+      "S5-A06"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "In the real sample pack the covering letter lists the enclosures (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-D07",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Documents used",
+    "scope_line": "Stamp Paper",
+    "kind": "Document",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall show the stamp paper as an item of the issuing bank's pack where the bank's set needs it. What the system produces for it is an open question.",
+    "business_rules": [
+      {
+        "rule": "Stamp Paper is one of the documents used in LC preparation.",
+        "source": "S5-D07"
+      },
+      {
+        "rule": "Stamp paper is part of the real sample pack for one bank.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given a bank whose document set includes stamp paper, when the pack is generated, then the stamp paper appears as an item of that pack.",
+      "Given a bank whose document set does not include stamp paper, when the pack is generated, then no stamp paper item appears."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-D07-1: If the bank's template set includes a stamp paper text, it is filled like any other template. Otherwise the stamp paper is listed in the pack as an item the user arranges."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-D07-1",
+        "question": "For the stamp paper, should the system produce the text to be printed on it, or only list it as an item of the pack for the user to arrange?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A06"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Stamp paper is part of the real sample pack (PM section 6 Step 5). In the import cycle Emami also uses stamp paper for discrepancy acceptance (PM section 7.1, A8), which is outside this build."
+  },
+  {
+    "id": "S5-D08",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Documents used",
+    "scope_line": "Insurance Copy",
+    "kind": "Document",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall include a copy of the marine insurance policy in each pack whose bank set needs it. Where the copy comes from is an open question.",
+    "business_rules": [
+      {
+        "rule": "Insurance Copy is one of the documents used in LC preparation.",
+        "source": "S5-D08"
+      },
+      {
+        "rule": "The real pack includes the marine insurance open cover policy copy.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The policy copy on file has expired or is missing.",
+        "handling": "Open question Q-S5-D08-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a policy copy is held in the system and the bank's set needs it, when the pack is generated, then the policy copy is part of the pack.",
+      "Given no policy copy is held in the system, when the pack is generated, then the pack shows the insurance copy as missing."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-D08-1: The user attaches the current policy copy to each LC pack. The pack cannot be submitted for approval while it is missing."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-D08-1",
+        "question": "Where does the marine insurance open cover policy copy come from (uploaded once and kept on file, or attached per LC), and who keeps it current?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A06"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The real pack holds the marine insurance open cover policy copy (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-D09",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Documents used",
+    "scope_line": "Bank-specific document set (10-12 documents per bank - varies by issuing bank)",
+    "kind": "Document",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall hold, for each issuing bank, its own document set as set up in the Bank Master, and shall generate that whole set for each tranche with that bank.",
+    "business_rules": [
+      {
+        "rule": "Each bank has a set of 10 to 12 documents, which varies by issuing bank.",
+        "source": "S5-D09"
+      },
+      {
+        "rule": "Document templates are part of the Bank Master, pre-configured by the client.",
+        "source": "P-M14"
+      },
+      {
+        "rule": "The system auto-generates the full bank-specific document set.",
+        "source": "S5-A06"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "A document in the set needs a signature or self-certification.",
+        "handling": "Open question Q-S5-D09-1"
+      },
+      {
+        "case": "The bank's form or template changes.",
+        "handling": "Open question Q-S5-A05-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given bank A and bank B with different document sets in the Bank Master, when drafts are created for both, then each draft holds exactly its own bank's set.",
+      "Given a bank's document set is changed in the Bank Master, when a new draft is created for that bank, then the new draft uses the changed set."
+    ],
+    "exclusions": [
+      "Digital signature (S5-X01)"
+    ],
+    "assumptions": [
+      "Number of banks - 4 (S5-M03)",
+      "Number of templates per bank - upto 12 (S5-M04)",
+      "Default for Q-S5-D09-1: Yes. The system produces unsigned documents for wet signature. Digital signature stays excluded (S5-X01).",
+      "Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Drafts already made keep the template they were made with. A draft not yet sent to the bank may be remade by the user with the new template."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-D09-1",
+        "question": "For documents that need a signature or self-certification (for example the self-certified copy of the sales contract), does the system produce an unsigned copy for a wet signature?",
+        "who": "Emami Trade",
+        "blocking": false
+      },
+      {
+        "id": "Q-S5-A05-1",
+        "question": "When a bank changes its form or template, who loads the new template, and what happens to drafts already made with the old one?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A06"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The real pack for one bank holds: the bank's own LC application form, the SWIFT LC draft (Annexure I), the FEMA declaration, the OGL declaration, the declaration for marine insurance, the marine insurance open cover policy copy, a self-certified copy of the sales contract, the LC undertaking, the covering letter and stamp paper (PM section 6 Step 5). The SWIFT LC draft (Annexure I) and the self-certified contract copy are in the real pack but are not named in the scope's document list, so they fall under this bank-specific set."
+  },
+  {
+    "id": "S5-D10",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Documents used",
+    "scope_line": "Supplier-specific standard clauses & terms",
+    "kind": "Document",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall keep each supplier's standard clauses and terms in the Supplier Master, entered by the admin, and use them in every LC draft for that supplier.",
+    "business_rules": [
+      {
+        "rule": "Supplier contract details (standard clauses and terms) are entered by hand by the admin in the Supplier Master.",
+        "source": "D13"
+      },
+      {
+        "rule": "Supplier-specific standard clauses are taken from the Supplier Master.",
+        "source": "S5-F22"
+      },
+      {
+        "rule": "Supplier-specific standard clauses are maintained as a configurable master.",
+        "source": "S5-M05"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The supplier has no standard clauses in the Supplier Master.",
+        "handling": "Open question Q-S5-F22-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the admin has entered standard clauses for a supplier, when an LC draft is created for a contract with that supplier, then the draft carries those clauses.",
+      "Given two suppliers with different clauses, when drafts are created for each, then each draft carries only its own supplier's clauses."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Supplier-specific standard clauses are maintained as a configurable master (S5-M05)",
+      "Default for Q-S5-F22-1: LC creation is blocked for that supplier until the admin adds its standard clauses in the Supplier Master. The message names what is missing.",
+      "Default for Q-S5-A05-2: Documents required (46A) and additional conditions (47A) come from the Supplier Master clauses, and presentation period (48), charges (71B) and instructions (78) come from the issuing bank's template. The contract's clause text is shown next to each for the user to compare. A field with no text is flagged, and the draft cannot be submitted until the user fills it."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F22-1",
+        "question": "What should the system do when the supplier on the contract has no standard clauses in the Supplier Master?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q-S5-A05-2",
+        "question": "Where do the texts for documents required (46A), additional conditions (47A), presentation period (48), charges (71B) and instructions (78) come from: the Supplier Master clauses, the bank's template, or the contract?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "The proposal says the Supplier Master is pre-configured by the client and excludes a master data maintenance UI (P-M15, P-X12), but decision D13 (Final) says the admin enters supplier clauses by hand in the Supplier Master, and D19 and D20 (Final) put Django admin and fresh admin screens in the build. The decisions win for the build.",
+    "client_doc_notes": ""
+  },
+  {
+    "id": "S5-F01",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Contract Number",
+    "field_note": "From Contract",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the contract number from the confirmed contract record and show it on the LC draft and in every document that needs it.",
+    "business_rules": [
+      {
+        "rule": "Source: From Contract.",
+        "source": "S5-F01"
+      },
+      {
+        "rule": "The contract email subject starts with the seller's contract number, followed by the TC subject.",
+        "source": "PM section 6 Step 2"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The contract was uploaded by hand without a TC.",
+        "handling": "The contract number is the one confirmed by the user on that contract (PM R2, PM R3)."
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a confirmed contract numbered 520/20431600, when the LC drafts are generated, then every document that shows the contract number shows 520/20431600.",
+      "Given a contract uploaded by hand without a TC, when an LC draft is created, then the draft shows the contract number confirmed on that contract."
+    ],
+    "exclusions": [],
+    "assumptions": [],
+    "open_questions": [],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Sample contract number 520/20431600. The vessel nomination quotes it as 'Ref Ctr 20431600', without the prefix (PM section 6 Steps 2 and 3)."
+  },
+  {
+    "id": "S5-F02",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Commodity",
+    "field_note": "From Contract",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the commodity from the confirmed contract record and use it in the goods description of the LC documents.",
+    "business_rules": [
+      {
+        "rule": "Source: From Contract.",
+        "source": "S5-F02"
+      },
+      {
+        "rule": "Goods are field 45A in the SWIFT LC draft.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The TC uses a short form (for example 'CDSBO').",
+        "handling": "The LC uses the contract's commodity, not the TC text (S5-F02)."
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the confirmed contract commodity is crude degummed soybean oil, when the draft is generated, then the goods description shows the contract's commodity and not the TC short form 'CDSBO'.",
+      "Given the user corrected the commodity during contract review, when the draft is generated, then the corrected confirmed value is used."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F02-1: The system fills the goods description from the confirmed contract: commodity, tranche quantity, price, parity and origin as written. The user checks it on the draft."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F02-1",
+        "question": "What text goes into the goods description (45A): the commodity name only, or the commodity with quantity, price, origin and parity as in Emami's past drafts?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Sample commodity: Crude Degummed Soybean Oil; the TC writes it as 'CDSBO' (PM section 6 Step 1; S1 sample)."
+  },
+  {
+    "id": "S5-F03",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Quantity (per bank tranche from Treasury allocation)",
+    "field_note": "From Treasury Allocation",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall set the quantity of each LC draft to the quantity that Treasury allocated to that draft's bank.",
+    "business_rules": [
+      {
+        "rule": "Source: From Treasury Allocation.",
+        "source": "S5-F03"
+      },
+      {
+        "rule": "Bank-wise allocated quantity must total the contract quantity.",
+        "source": "PM R8"
+      },
+      {
+        "rule": "One LC draft per Treasury bank allocation.",
+        "source": "PM R10"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The allocation uses the contract's 2% tolerance.",
+        "handling": "Open question Q9"
+      },
+      {
+        "case": "Treasury changes the allocation after drafts exist.",
+        "handling": "Open question Q-S5-A03-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given an approved allocation of 3,000 / 4,000 / 3,000 MT across three banks, when the drafts are created, then the drafts show 3,000 MT, 4,000 MT and 3,000 MT for their banks.",
+      "Given an approved allocation, when the drafts are created, then the draft quantities add up to the approved allocation total."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.",
+      "Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled."
+    ],
+    "open_questions": [
+      {
+        "id": "Q9",
+        "question": "Does the bank split have to equal the contract quantity exactly, or may it use the 2% tolerance?",
+        "who": "Emami Treasury",
+        "blocking": false
+      },
+      {
+        "id": "Q-S5-A03-1",
+        "question": "If Treasury changes an approved allocation after LC drafts exist (for example a bank declines or quotes only part of its share), what happens to the drafts already made?",
+        "who": "Emami Treasury",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A03",
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "In the sample trade the first LC was opened for the issuing bank's tranche of 1,000 MT of 5,000 MT; amendment 1 later raised it to the full 5,000 MT (PM sections 6 Step 4 and 7.1, A2 and A4)."
+  },
+  {
+    "id": "S5-F04",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Price",
+    "field_note": "From Contract",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the price per MT from the confirmed contract record and use it in the LC amount and the LC documents.",
+    "business_rules": [
+      {
+        "rule": "Source: From Contract.",
+        "source": "S5-F04"
+      },
+      {
+        "rule": "LC amount per tranche is quantity x price.",
+        "source": "PM R11"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The user corrected the price during contract review.",
+        "handling": "The draft uses the confirmed value (PM R3)."
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the confirmed contract price is USD 1,174 per MT, when the draft is generated, then the price on the draft is USD 1,174 per MT.",
+      "Given the TC and the contract show different prices, when the draft is generated, then the price comes from the confirmed contract and not from the TC."
+    ],
+    "exclusions": [],
+    "assumptions": [],
+    "open_questions": [],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Sample price: USD 1,174 per MT (TC and contract) (PM section 6 Step 2)."
+  },
+  {
+    "id": "S5-F05",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Beneficiary Name",
+    "field_note": "From Contract",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the beneficiary name from the confirmed contract record and use it in field 59 of the SWIFT LC draft and the other documents.",
+    "business_rules": [
+      {
+        "rule": "Source: From Contract.",
+        "source": "S5-F05"
+      },
+      {
+        "rule": "Beneficiary is field 59 in the SWIFT LC draft, from the contract.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The extracted name was wrong and corrected at contract review.",
+        "handling": "The draft uses the confirmed value (PM R3)."
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the confirmed contract beneficiary is ADM International SARL, when the draft is generated, then field 59 shows ADM International SARL.",
+      "Given the beneficiary name is empty in the confirmed contract record, when the draft is created, then the field is shown empty for the user to fill (S5-A08)."
+    ],
+    "exclusions": [],
+    "assumptions": [],
+    "open_questions": [],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Sample beneficiary: ADM International SARL, Switzerland (PM section 3)."
+  },
+  {
+    "id": "S5-F06",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Beneficiary Address",
+    "field_note": "From Contract",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the beneficiary address from the confirmed contract record and use it with the beneficiary name in the LC documents.",
+    "business_rules": [
+      {
+        "rule": "Source: From Contract.",
+        "source": "S5-F06"
+      },
+      {
+        "rule": "Beneficiary is field 59 in the SWIFT LC draft, from the contract.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The address is missing from the confirmed contract record.",
+        "handling": "The user fills it on the draft as an exceptional field (S5-A08)."
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the confirmed contract carries the beneficiary address, when the draft is generated, then field 59 shows that address with the beneficiary name.",
+      "Given the address is empty in the confirmed contract record, when the draft is created, then the address is shown empty for the user to fill and no address is guessed."
+    ],
+    "exclusions": [],
+    "assumptions": [],
+    "open_questions": [],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05",
+      "S5-A08"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Sample beneficiary: ADM International SARL, Switzerland (PM section 3)."
+  },
+  {
+    "id": "S5-F07",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Issuing Bank Name (per tranche)",
+    "field_note": "From Treasury Allocation",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the issuing bank of each tranche from the approved Treasury allocation.",
+    "business_rules": [
+      {
+        "rule": "Source: From Treasury Allocation.",
+        "source": "S5-F07"
+      },
+      {
+        "rule": "The drawee (42A) in the SWIFT LC draft is the issuing bank.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "A bank declines after approval, so the split changes.",
+        "handling": "Open question Q-S5-A03-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given an approved allocation with three banks, when drafts are created, then each draft names one of those banks as issuing bank and as drawee (42A).",
+      "Given the allocation is not yet approved, when the user opens LC preparation, then no issuing bank is taken from it."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-A03-1",
+        "question": "If Treasury changes an approved allocation after LC drafts exist (for example a bank declines or quotes only part of its share), what happens to the drafts already made?",
+        "who": "Emami Treasury",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A03",
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "The 9 June proposal Step 5 page says the user selects the issuing bank and the template follows, but the scope says the system splits LC creation per Treasury bank allocation (S5-A03, S5-F07). The scope wins for the build (D21: the build follows the 9 June full scope).",
+    "client_doc_notes": "In the sample trade the issuing bank was a public sector bank, Kolkata branch (PM section 3)."
+  },
+  {
+    "id": "S5-F08",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "SWIFT Code",
+    "field_note": "From Bank Master",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the SWIFT code from the Bank Master.",
+    "business_rules": [
+      {
+        "rule": "Source: From Bank Master.",
+        "source": "S5-F08"
+      },
+      {
+        "rule": "SWIFT code comes from the Bank Master.",
+        "source": "PM R12"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The seller's nominated advising and confirming bank is not in the Bank Master.",
+        "handling": "Open question Q-S5-F08-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the issuing bank's SWIFT code is in the Bank Master, when the draft is generated, then that SWIFT code appears where the bank's template asks for it.",
+      "Given the Bank Master has no SWIFT code for a bank needed on the draft, when the draft is generated, then the field is shown empty for the user to fill and no code is guessed."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F08-1: The SWIFT Code field covers every bank named in the LC (issuing, advising and confirming, reimbursing), with codes from the Bank Master. If the seller's nominated bank is not in the Bank Master, the user types its SWIFT code on the draft, and the field is flagged for the approver to check."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F08-1",
+        "question": "Which banks' SWIFT codes does the 'SWIFT Code' field cover (issuing, advising and confirming, reimbursing), and where does the SWIFT code of the seller's nominated bank come from if that bank is not in the Bank Master?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The SWIFT LC draft names several banks: the issuing bank as drawee (42A), the seller's nominated bank in 41A (available with, by negotiation) and 57D (advise through), and the reimbursing bank in 53D (from financing). Sample banks: a Zurich bank advises and confirms; an Indian bank's London branch reimburses (PM sections 3 and 6 Step 5)."
+  },
+  {
+    "id": "S5-F09",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "LC Amount (per tranche)",
+    "field_note": "Calculated",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall calculate the LC amount of each tranche as tranche quantity x contract price, and write the amount in words from the same figure.",
+    "business_rules": [
+      {
+        "rule": "Source: Calculated.",
+        "source": "S5-F09"
+      },
+      {
+        "rule": "LC amount per tranche is calculated as quantity x price; currency USD; tolerance carried from the contract.",
+        "source": "PM R11"
+      },
+      {
+        "rule": "Amount 32B is quantity x price for the tranche, with the amount also in words.",
+        "source": "PM section 6 Step 5"
+      },
+      {
+        "rule": "The amount in words must match the amount in figures.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The contract says the LC amount must include the 2% tolerance, while the sample SWIFT draft shows tolerance in 39A.",
+        "handling": "Open question Q-S5-F09-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a tranche of 1,000 MT and a contract price of USD 1,174 per MT, when the draft is generated, then 32B shows USD 1,174,000 and the amount in words states the same amount.",
+      "Given the quantity or price on a draft changes, when the draft is saved, then the LC amount and the amount in words are calculated again from the new values."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F09-1: Yes. The LC amount in 32B is the tranche quantity x the contract price, and the tolerance is shown only in 39A, as in rule R11 and the sample SWIFT draft."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F09-1",
+        "question": "The sample contract says the LC amount must include the 2% tolerance, while the sample SWIFT draft puts quantity x price in 32B and the tolerance in 39A. Is 32B always quantity x price, with the tolerance shown only in 39A?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A05",
+      "S5-A06"
+    ],
+    "conflicts": "The sample contract says the LC amount is to include the 2% tolerance (PM section 6 Step 2), while rule R11 and the sample SWIFT draft put quantity x price in 32B and the tolerance in 39A. The build follows R11 and the sample draft until Emami answers Q-S5-F09-1.",
+    "client_doc_notes": "Sample SWIFT draft: 32B is quantity x price for the tranche with the amount in words; 39A says 'plus or minus 2 percent'. The sample contract says the LC amount is to include the 2% tolerance (PM section 6 Steps 2 and 5)."
+  },
+  {
+    "id": "S5-F10",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "LC Currency",
+    "field_note": "USD",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall create every LC in USD.",
+    "business_rules": [
+      {
+        "rule": "LC Currency: USD.",
+        "source": "S5-F10"
+      },
+      {
+        "rule": "Confirmation cost currency is the same as the LC currency; no multi-currency LC.",
+        "source": "PM R15"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "A contract is priced in a currency other than USD.",
+        "handling": "Open question Q-S5-F10-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a contract priced in USD, when the draft is generated, then 32B shows the amount in USD.",
+      "Given any LC draft, when the user reviews it, then the system offers no choice of a second LC currency."
+    ],
+    "exclusions": [
+      "Multi-currency LC or multi-currency financing computations (P-X11)"
+    ],
+    "assumptions": [
+      "Currency for confirmation cost is consistent with LC currency (P-M21)",
+      "Default for Q-S5-F10-1: LC creation is blocked for that contract with a message, because the LC currency is USD and multi-currency LCs are excluded (P-X11). The LC is prepared outside the system."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F10-1",
+        "question": "What should the system do if a contract is priced in a currency other than USD?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Sample contract price is USD 1,174 per MT (PM section 6 Step 2)."
+  },
+  {
+    "id": "S5-F11",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Shipment Date",
+    "field_note": "From Contract",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the shipment date for the LC (latest shipment date, 44C) from the confirmed contract record.",
+    "business_rules": [
+      {
+        "rule": "Source: From Contract.",
+        "source": "S5-F11"
+      },
+      {
+        "rule": "Latest shipment date is field 44C in the SWIFT LC draft.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The contract allows the shipment period to be extended for load-port delays, with the LC extended the same way.",
+        "handling": "Open question Q-S5-F11-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a confirmed contract with a shipment period, when the draft is created, then the shipment date on the draft comes from that contract and not from the TC or the vessel nomination.",
+      "Given the shipment date is empty in the confirmed contract record, when the draft is created, then the field is shown empty for the user to fill and no date is guessed."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F11-1: The latest shipment date is the last day of the contract shipment period. The extension clause is carried as clause text; the system does not move the date."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F11-1",
+        "question": "Which contract date fills the LC 'Shipment Date' (latest shipment date, 44C): the last day of the contract shipment period, or another date? How is the contract's shipment period extension clause handled?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Sample contract shipment period: 1 to 31 Aug 2025, with an extension clause for load-port delays under which the LC is extended the same way. The TC writes the period as 'AUG '25' (PM section 6 Step 2)."
+  },
+  {
+    "id": "S5-F12",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Expiry Date",
+    "field_note": "From Contract",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the LC expiry date and place of expiry (31D) from the confirmed contract record.",
+    "business_rules": [
+      {
+        "rule": "Source: From Contract.",
+        "source": "S5-F12"
+      },
+      {
+        "rule": "Expiry date and place are field 31D in the SWIFT LC draft.",
+        "source": "PM section 6 Step 5"
+      },
+      {
+        "rule": "The sample contract asks for LC expiry at least 60 days after the last shipment day, in the advising bank's country.",
+        "source": "PM section 6 Step 2"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The expiry date on the draft does not meet the contract's expiry rule (the sample draft had 30 Sep 2025).",
+        "handling": "Open question Q11"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the expiry date is set on the draft, when the draft is generated, then 31D shows that date and the place of expiry from the contract.",
+      "Given the contract gives only an expiry rule and no date, when the draft is created, then the system does not put in a date that no source gives."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F12-1: The user enters the expiry date, with the contract's expiry rule shown next to the field; the system does not work the date out from the rule.",
+      "Default for Q11: Not built. The system does not check the LC draft against the contract's LC terms; the preparer and the approver check them."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F12-1",
+        "question": "The contract gives an expiry rule (at least 60 days after the last shipment day) rather than a date. Does the system work out the expiry date from that rule, or does the user enter it?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q11",
+        "question": "Should the build check the LC draft against the contract's LC terms (expiry, partial shipment, confirmation, documents)?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Sample contract: LC expiry at least 60 days after the last shipment day (31 Aug 2025), in the advising bank's country. The sample LC draft used 30 Sep 2025, which does not meet that clause (PM section 6 Steps 2 and 5)."
+  },
+  {
+    "id": "S5-F13",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Tolerance",
+    "field_note": "From Contract",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the quantity tolerance from the confirmed contract record and show it in field 39A of the SWIFT LC draft.",
+    "business_rules": [
+      {
+        "rule": "Source: From Contract.",
+        "source": "S5-F13"
+      },
+      {
+        "rule": "Tolerance 39A reads 'plus or minus 2 percent', from the contract.",
+        "source": "PM section 6 Step 5"
+      },
+      {
+        "rule": "Tolerance is carried from the contract.",
+        "source": "PM R11"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The contract has no tolerance clause.",
+        "handling": "The field is shown empty for the user to fill (S5-A08)."
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the contract tolerance is 2% more or less at seller's option, when the draft is generated, then 39A shows plus or minus 2 percent.",
+      "Given the tolerance is empty in the confirmed contract record, when the draft is created, then 39A is shown empty for the user to fill."
+    ],
+    "exclusions": [],
+    "assumptions": [],
+    "open_questions": [],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Sample contract: 5,000 MT with 2% more or less at seller's option; sample SWIFT draft 39A 'plus or minus 2 percent' (PM section 6 Steps 2 and 5)."
+  },
+  {
+    "id": "S5-F14",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Load Port",
+    "field_note": "From Contract",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the load port from the confirmed contract record and show it in field 44E of the SWIFT LC draft.",
+    "business_rules": [
+      {
+        "rule": "Source: From Contract.",
+        "source": "S5-F14"
+      },
+      {
+        "rule": "Load port 44E is taken from the contract.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The contract names only an origin, while the nomination names the actual load ports.",
+        "handling": "Open question Q-S5-F14-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the confirmed contract names a load port, when the draft is generated, then 44E shows that port.",
+      "Given the confirmed contract names no load port, when the draft is created, then 44E is shown empty for the user to fill and no port is taken from another source without an answer to Q-S5-F14-1."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F14-1: The system fills 44E with the load port or origin text as written in the confirmed contract. The user may change it on the draft, for example to the load ports named in the vessel nomination, and the change is kept in the audit trail."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F14-1",
+        "question": "When the contract names only an origin (for example 'any origin except Paraguay') and the vessel nomination names the actual load ports, what goes into the load port field (44E)?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Sample contract origin: 'any origin except Paraguay' (TC: 'Argie origin'). The vessel nomination email lists the load ports (PM section 6 Steps 2 and 3)."
+  },
+  {
+    "id": "S5-F15",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Discharge Port",
+    "field_note": "From Contract",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the discharge port from the confirmed contract record and show it in field 44F of the SWIFT LC draft.",
+    "business_rules": [
+      {
+        "rule": "Source: From Contract.",
+        "source": "S5-F15"
+      },
+      {
+        "rule": "Discharge port 44F is taken from the contract.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The discharge port changes during the voyage (port change emails).",
+        "handling": "The LC draft keeps the contract value; port changes are linked to the vessel timeline (S3-A06)."
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the confirmed contract parity is CNF one safe port Kandla, when the draft is generated, then 44F shows Kandla.",
+      "Given the discharge port is empty in the confirmed contract record, when the draft is created, then 44F is shown empty for the user to fill."
+    ],
+    "exclusions": [],
+    "assumptions": [],
+    "open_questions": [],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Sample contract parity: CNF one safe port, one safe berth Kandla (PM section 6 Step 2)."
+  },
+  {
+    "id": "S5-F16",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Shipment Terms",
+    "field_note": "From Contract",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the shipment terms from the confirmed contract record and place them in the LC documents.",
+    "business_rules": [
+      {
+        "rule": "Source: From Contract.",
+        "source": "S5-F16"
+      },
+      {
+        "rule": "Partial shipment is field 43P and transshipment is field 43T in the SWIFT LC draft.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The draft states partial shipment 'NOT ALLOWED' where the contract allows part shipment (sample).",
+        "handling": "Open question Q11"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the confirmed contract parity is CNF one safe port Kandla, when the draft is generated, then the shipment terms on the draft are the contract's terms.",
+      "Given the contract allows part shipment, when the draft is generated, then 43P does not state a term that differs from the contract without the user seeing it."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F16-1: Shipment Terms covers parity, partial shipment (43P), transshipment (43T) and the shipment period extension, each from the confirmed contract. A term the contract does not state is left empty and flagged, and the draft cannot be submitted until the user fills it.",
+      "Default for Q11: Not built. The system does not check the LC draft against the contract's LC terms; the preparer and the approver check them."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F16-1",
+        "question": "Which contract terms make up 'Shipment Terms' on the LC: the parity (for example CNF), partial shipment (43P), transshipment (43T), the shipment period extension, or all of these?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q11",
+        "question": "Should the build check the LC draft against the contract's LC terms (expiry, partial shipment, confirmation, documents)?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Sample contract: parity CNF one safe port Kandla (TC basis 'CNF'); part shipment and third-party documents allowed; shipment period extension for load-port delays. The sample LC draft said partial shipment 'NOT ALLOWED' (PM section 6 Steps 2 and 5)."
+  },
+  {
+    "id": "S5-F17",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "FEMA Declaration",
+    "field_note": "Required",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall require the FEMA declaration on every LC draft and shall not submit a draft for approval without it.",
+    "business_rules": [
+      {
+        "rule": "FEMA Declaration: Required.",
+        "source": "S5-F17"
+      },
+      {
+        "rule": "FEMA declaration, OGL status and insurance value are required on every LC.",
+        "source": "PM R13"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given a draft with the FEMA declaration complete, when the user submits it, then the submission is accepted.",
+      "Given a draft without the FEMA declaration, when the user submits it, then the system does not submit it and shows the FEMA declaration as missing."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F17-1: The FEMA declaration is the bank's fixed text filled with the trade data, and any other choice or value the form asks for is entered by the user. The draft cannot be submitted until it is filled."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F17-1",
+        "question": "What does the FEMA declaration need from the system: only the bank's fixed text filled with trade data, or also a choice or value that the user must give?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A06",
+      "S5-A09"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The FEMA declaration is a separate document in the real sample pack (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-F18",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "OGL Status",
+    "field_note": "Required",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall require the OGL status on every LC draft and shall not submit a draft for approval without it.",
+    "business_rules": [
+      {
+        "rule": "OGL Status: Required.",
+        "source": "S5-F18"
+      },
+      {
+        "rule": "FEMA declaration, OGL status and insurance value are required on every LC.",
+        "source": "PM R13"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given a draft with the OGL status filled, when the draft is generated, then the OGL declaration shows that status.",
+      "Given a draft with no OGL status, when the user submits it, then the system does not submit it and shows the OGL status as missing."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F18-1: The user sets the OGL status on each draft, and the system never fills it on its own. The user selects it from a list kept as an admin setting; the list starts empty, and while it is empty the user types the status. The draft cannot be submitted without it."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F18-1",
+        "question": "What values can 'OGL Status' take, and where does the value come from (commodity, contract, or a user choice)?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A06",
+      "S5-A09"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The OGL declaration is a separate document in the real sample pack (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-F19",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Insurance Value",
+    "field_note": "Required",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall require the insurance value on every LC draft and shall not submit a draft for approval without it.",
+    "business_rules": [
+      {
+        "rule": "Insurance Value: Required.",
+        "source": "S5-F19"
+      },
+      {
+        "rule": "FEMA declaration, OGL status and insurance value are required on every LC.",
+        "source": "PM R13"
+      },
+      {
+        "rule": "Under the contract, insurance is by the buyer (Emami).",
+        "source": "PM section 6 Step 2"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given a draft with an insurance value, when the draft is generated, then the insurance declaration shows that value.",
+      "Given a draft with no insurance value, when the user submits it, then the system does not submit it and shows the insurance value as missing."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F19-1: The user enters the insurance value on each draft, and the system does not calculate it. The tranche LC amount is shown next to the field for reference. The draft cannot be submitted without it."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F19-1",
+        "question": "How is the insurance value on the insurance declaration worked out (from the tranche LC amount, by a basis the insurer sets, or entered by the user)?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A06",
+      "S5-A09"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The real pack has a declaration for marine insurance and a copy of the marine insurance open cover policy; the sample contract puts insurance on the buyer (PM section 6 Steps 2 and 5)."
+  },
+  {
+    "id": "S5-F20",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Funding Code (from Step 4.0)",
+    "field_note": "From Financing Quotation",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the funding code of each tranche from the financing quotation that Treasury approved for that tranche's bank in Step 4.",
+    "business_rules": [
+      {
+        "rule": "Source: From Financing Quotation (Step 4).",
+        "source": "S5-F20"
+      },
+      {
+        "rule": "Funding code comes from the approved financing quote.",
+        "source": "PM R12"
+      },
+      {
+        "rule": "Approved allocation, funding codes and confirmation costs are saved against the contract and flow into LC preparation.",
+        "source": "S4-A07"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The quote validity date has passed when the LC is created.",
+        "handling": "Open question Q-S5-F20-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given Treasury approved funding code FC-XXXX for bank A, when the draft for bank A is created, then the draft shows FC-XXXX.",
+      "Given two banks with different approved funding codes, when their drafts are created, then each draft shows only its own bank's funding code."
+    ],
+    "exclusions": [
+      "Funding-code and confirmation-cost validation against bank statements (P-X13)"
+    ],
+    "assumptions": [
+      "Default for Q-S5-F20-1: The draft is flagged, and it cannot be submitted for approval until Treasury records that the bank has confirmed the quote again, or approves a new quote."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F20-1",
+        "question": "If the quote validity date of the approved financing has passed when the LC is created, should the system warn, block, or ask Treasury to confirm again?",
+        "who": "Emami Treasury",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Scope sample: Funding Code FC-XXXX for Bank A (S4-D05). The real quotes carry a confirmation rate, SOFR plus a spread and a tenor (PM section 7.2)."
+  },
+  {
+    "id": "S5-F21",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Confirmation Cost (from Step 4.0)",
+    "field_note": "From Financing Quotation",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the confirmation cost of each tranche from the financing quotation that Treasury approved for that tranche's bank in Step 4.",
+    "business_rules": [
+      {
+        "rule": "Source: From Financing Quotation (Step 4).",
+        "source": "S5-F21"
+      },
+      {
+        "rule": "Confirmation cost comes from the approved financing quote.",
+        "source": "PM R12"
+      },
+      {
+        "rule": "Confirmation cost currency is the same as the LC currency.",
+        "source": "PM R15"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The real bank quote also carries a handling charge per claim and a minimum confirmation charge.",
+        "handling": "Open question Q17"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given Treasury approved a confirmation cost of 0.45% for bank A, when the draft for bank A is created, then the draft shows 0.45%.",
+      "Given two banks with different approved confirmation costs, when their drafts are created, then each draft shows only its own bank's confirmation cost."
+    ],
+    "exclusions": [
+      "Funding-code and confirmation-cost validation against bank statements (P-X13)"
+    ],
+    "assumptions": [
+      "Currency for confirmation cost is consistent with LC currency (P-M21)",
+      "Default for Q17: Not built as fields. A handling charge or a minimum charge may be noted in the quote's remarks text.",
+      "Default for Q-S5-F21-1: The confirmation cost is kept on the LC record. It is printed in a bank document only where that bank's template has a place for it."
+    ],
+    "open_questions": [
+      {
+        "id": "Q17",
+        "question": "Should the financing quote capture handling charge per claim and minimum confirmation charge, which the real bank quotes carry but the scope fields do not?",
+        "who": "Emami Treasury",
+        "blocking": false
+      },
+      {
+        "id": "Q-S5-F21-1",
+        "question": "Where is the confirmation cost printed in the bank's documents (application form, covering letter), or is it only kept on the LC record?",
+        "who": "Emami Treasury",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Scope sample: Bank A, 3000 MT at 0.45% confirmation (S4-D05). Real quotes state a confirmation rate per year with a minimum, and a handling charge per claim (PM section 7.1, A1)."
+  },
+  {
+    "id": "S5-F22",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Key field",
+    "scope_line": "Supplier-specific Standard Clauses",
+    "field_note": "From Supplier Master",
+    "kind": "Field",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall take the supplier-specific standard clauses from the Supplier Master record of the contract's supplier.",
+    "business_rules": [
+      {
+        "rule": "Source: From Supplier Master.",
+        "source": "S5-F22"
+      },
+      {
+        "rule": "Supplier contract details (standard clauses and terms) are entered by hand by the admin in the Supplier Master.",
+        "source": "D13"
+      },
+      {
+        "rule": "Supplier clauses come from the Supplier Master.",
+        "source": "PM R12"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The supplier has no clauses in the Supplier Master.",
+        "handling": "Open question Q-S5-F22-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the supplier has standard clauses in the Supplier Master, when the draft is generated, then the draft carries those clauses.",
+      "Given the supplier has no clauses in the Supplier Master, when the draft is created, then the system does not take another supplier's clauses."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-F22-1: LC creation is blocked for that supplier until the admin adds its standard clauses in the Supplier Master. The message names what is missing.",
+      "Default for Q-S5-A05-2: Documents required (46A) and additional conditions (47A) come from the Supplier Master clauses, and presentation period (48), charges (71B) and instructions (78) come from the issuing bank's template. The contract's clause text is shown next to each for the user to compare. A field with no text is flagged, and the draft cannot be submitted until the user fills it."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-F22-1",
+        "question": "What should the system do when the supplier on the contract has no standard clauses in the Supplier Master?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q-S5-A05-2",
+        "question": "Where do the texts for documents required (46A), additional conditions (47A), presentation period (48), charges (71B) and instructions (78) come from: the Supplier Master clauses, the bank's template, or the contract?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A05"
+    ],
+    "conflicts": "The proposal says the Supplier Master is pre-configured by the client and excludes a master data maintenance UI (P-M15, P-X12), but decision D13 (Final) says the admin enters supplier clauses by hand in the Supplier Master, and D19 and D20 (Final) put Django admin and fresh admin screens in the build. The decisions win for the build.",
+    "client_doc_notes": ""
+  },
+  {
+    "id": "S5-A01",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Expected automation",
+    "scope_line": "Contract record + approved Treasury financing allocation available in system.",
+    "kind": "Requirement",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall offer LC creation for a contract only when the contract record is confirmed and the Treasury financing allocation for it is approved.",
+    "business_rules": [
+      {
+        "rule": "Contract record and approved Treasury financing allocation are available in the system before LC creation.",
+        "source": "S5-A01"
+      },
+      {
+        "rule": "Treasury approves the final allocation before any LC is created.",
+        "source": "PM R9"
+      },
+      {
+        "rule": "The user confirms every extracted record before it is used downstream.",
+        "source": "PM R3"
+      },
+      {
+        "rule": "LC preparation starts when the contract, the vessel and the Treasury allocation are all approved.",
+        "source": "PM section 6 Step 5"
+      },
+      {
+        "rule": "One financing request per contract and vessel combination, created when the vessel is approved.",
+        "source": "PM R7"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "A revised contract arrives after LC drafts exist.",
+        "handling": "Open question Q5"
+      },
+      {
+        "case": "The approved allocation changes after LC drafts exist.",
+        "handling": "Open question Q-S5-A03-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a confirmed contract whose Treasury allocation is approved, when the user opens LC preparation, then 'Create LC' is offered for that contract.",
+      "Given a confirmed contract whose Treasury allocation is not yet approved, when the user opens LC preparation, then 'Create LC' is not offered for that contract.",
+      "Given a contract that is not yet confirmed, when the user opens LC preparation, then 'Create LC' is not offered for that contract."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Treasury allocation is finalized and approved before LC creation (S5-M06)",
+      "Contract data is available (S5-M07)",
+      "Default for Q5: A revised contract is held as a possible revision and never replaces the current one on its own; when a user accepts it, Step 2 and every later step for that trade are reopened.",
+      "Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled."
+    ],
+    "open_questions": [
+      {
+        "id": "Q5",
+        "question": "When a revised contract arrives, does it replace the earlier one, and what happens to approvals already given?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q-S5-A03-1",
+        "question": "If Treasury changes an approved allocation after LC drafts exist (for example a bank declines or quotes only part of its share), what happens to the drafts already made?",
+        "who": "Emami Treasury",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-F01",
+      "S5-F03",
+      "S5-F07",
+      "S5-F20",
+      "S5-F21"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "In the sample trade the nomination came before the signed contract, and the broker chased the LC the next morning, so all three approvals can be needed in a hurry (PM section 5)."
+  },
+  {
+    "id": "S5-A02",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Expected automation",
+    "scope_line": "User selects 'Create LC' for the contract.",
+    "kind": "Requirement",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall list the contracts that are ready for LC preparation and let the user start LC creation for a contract with one 'Create LC' action.",
+    "business_rules": [
+      {
+        "rule": "User selects 'Create LC' for the contract.",
+        "source": "S5-A02"
+      },
+      {
+        "rule": "The user views the list of pending trade LCs and clicks 'Create LC'; contract, Treasury allocation and funding codes load automatically.",
+        "source": "9 June proposal"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "'Create LC' is selected again for a contract that already has drafts.",
+        "handling": "Open question Q-S5-A02-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given two contracts ready for LC preparation and one that is not, when the user opens the list, then only the two ready contracts show 'Create LC'.",
+      "Given the user selects 'Create LC' for a ready contract, when the action completes, then the LC drafts for that contract are created and the action is in the audit trail."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-A02-1: It is blocked while live drafts exist for the contract; to make new drafts, the user first cancels the existing ones, which are kept as cancelled, not deleted.",
+      "Default for Q16: Not built. No LC opening deadline is shown.",
+      "Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-A02-1",
+        "question": "What should happen when 'Create LC' is selected again for a contract that already has LC drafts: block it, replace the drafts, or add new ones?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q16",
+        "question": "Should the build show an LC opening deadline per trade (the contract ties it to the seller's shipment advice and the vessel's ETA at the load port; Emami's vessel tracker has an \"LC Opening Deadline\" column)?",
+        "who": "Emami Trade",
+        "blocking": false
+      },
+      {
+        "id": "Q14",
+        "question": "Who does what between the Trade team and the Finance team in Step 5?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-F01"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The vessel tracker has 'LC Opening Deadline' and 'Actual LC opening Date' columns, and in the sample the vessel was loading before the LC opened (PM section 7.2)."
+  },
+  {
+    "id": "S5-A03",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Expected automation",
+    "scope_line": "System auto-splits LC creation into multiple drafts per Treasury bank allocation (e.g., 3 LC drafts for 3,000/4,000/3,000 MT).",
+    "kind": "Requirement",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall create one LC draft for each bank in the approved Treasury allocation, each carrying that bank's allocated quantity, funding code and confirmation cost.",
+    "business_rules": [
+      {
+        "rule": "The system auto-splits LC creation into one draft per Treasury bank allocation (for example 3 LC drafts for 3,000 / 4,000 / 3,000 MT).",
+        "source": "S5-A03"
+      },
+      {
+        "rule": "One LC draft per Treasury bank allocation.",
+        "source": "PM R10"
+      },
+      {
+        "rule": "Quantity per bank tranche comes from the Treasury allocation.",
+        "source": "S5-F03"
+      },
+      {
+        "rule": "Issuing bank per tranche comes from the Treasury allocation.",
+        "source": "S5-F07"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The allocation uses the contract tolerance, so the tranches do not add up exactly to the contract quantity.",
+        "handling": "Open question Q9"
+      },
+      {
+        "case": "Treasury changes the allocation after drafts exist.",
+        "handling": "Open question Q-S5-A03-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given an approved allocation of 3,000 / 4,000 / 3,000 MT across three banks, when the user selects 'Create LC', then three drafts are created with those quantities and banks.",
+      "Given an approved allocation with a single bank, when the user selects 'Create LC', then one draft is created for that bank.",
+      "Given drafts have been created, when the user adds up the draft quantities, then the total equals the approved allocation total."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Treasury allocation is finalized and approved before LC creation (S5-M06)",
+      "Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.",
+      "Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled."
+    ],
+    "open_questions": [
+      {
+        "id": "Q9",
+        "question": "Does the bank split have to equal the contract quantity exactly, or may it use the 2% tolerance?",
+        "who": "Emami Treasury",
+        "blocking": false
+      },
+      {
+        "id": "Q-S5-A03-1",
+        "question": "If Treasury changes an approved allocation after LC drafts exist (for example a bank declines or quotes only part of its share), what happens to the drafts already made?",
+        "who": "Emami Treasury",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-F03",
+      "S5-F07",
+      "S5-F09",
+      "S5-F20",
+      "S5-F21"
+    ],
+    "conflicts": "The 9 June proposal Step 5 page says the user selects the issuing bank and the template follows, but the scope says the system splits LC creation per Treasury bank allocation (S5-A03, S5-F07). The scope wins for the build (D21: the build follows the 9 June full scope).",
+    "client_doc_notes": "Scope example split: 3,000 / 4,000 / 3,000 MT. In the sample trade the issuing bank's tranche was 1,000 MT of 5,000 MT (PM section 6 Step 4)."
+  },
+  {
+    "id": "S5-A04",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Expected automation",
+    "scope_line": "For each LC draft, system retrieves: contract data, vessel data, funding code, confirmation cost, supplier-specific standard clauses, and bank-specific document templates.",
+    "kind": "Requirement",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "For each LC draft, the system shall retrieve the contract data, vessel data, funding code, confirmation cost, supplier-specific standard clauses and the issuing bank's document templates from their recorded sources.",
+    "business_rules": [
+      {
+        "rule": "For each LC draft the system retrieves contract data, vessel data, funding code, confirmation cost, supplier-specific standard clauses and bank-specific document templates.",
+        "source": "S5-A04"
+      },
+      {
+        "rule": "Funding code and confirmation cost come from the approved financing quote; supplier clauses from the Supplier Master; SWIFT code from the Bank Master.",
+        "source": "PM R12"
+      },
+      {
+        "rule": "The SWIFT LC draft also needs the draft tenor (42C, from the financing terms) and the reimbursing bank (53D, from financing), which are not in the Step 5 field list.",
+        "source": "PM section 6 Step 5"
+      },
+      {
+        "rule": "Vessel particulars come from the Q88 and the nomination.",
+        "source": "D12"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The issuing bank has no templates in the Bank Master.",
+        "handling": "Open question Q-S5-A04-1"
+      },
+      {
+        "case": "The supplier has no clauses in the Supplier Master.",
+        "handling": "Open question Q-S5-F22-1"
+      },
+      {
+        "case": "The seller substitutes the vessel ('obn or sub') after drafts are made.",
+        "handling": "Open question Q-S5-A04-3"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a confirmed contract, an approved vessel and an approved allocation, when the drafts are created, then each draft holds the contract data, the vessel data, its own bank's funding code and confirmation cost, the supplier's clauses and its own bank's templates.",
+      "Given the issuing bank of a tranche has no templates in the Bank Master, when the drafts are created, then the system does not use another bank's templates for that tranche."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Contract data is available (S5-M07)",
+      "Supplier-specific standard clauses are maintained as a configurable master (S5-M05)",
+      "Default for Q-S5-A04-1: LC creation stops for that bank's tranche, with a message naming the missing templates. Drafts for the other banks are still made.",
+      "Default for Q-S5-A04-2: Vessel name and IMO number are filled in every document whose bank template has a place for them. No other vessel value is used.",
+      "Default for Q-S5-A04-3: The drafts are put on hold and flagged. When the substitute vessel and its financing are approved, the user remakes the drafts, and the old ones are kept as cancelled.",
+      "Default for Q-S5-F22-1: LC creation is blocked for that supplier until the admin adds its standard clauses in the Supplier Master. The message names what is missing."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-A04-1",
+        "question": "What should the system do when the issuing bank of a tranche has no document templates in the Bank Master: stop LC creation for that bank, or create the draft with the missing documents marked?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q-S5-A04-2",
+        "question": "Which vessel data (for example vessel name, IMO number) must appear in which LC documents, given that the Step 5 field list names no vessel field?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q-S5-A04-3",
+        "question": "If the seller substitutes the vessel after LC drafts are made, are the drafts updated with the new vessel or made again?",
+        "who": "Emami Trade",
+        "blocking": false
+      },
+      {
+        "id": "Q-S5-F22-1",
+        "question": "What should the system do when the supplier on the contract has no standard clauses in the Supplier Master?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-F01",
+      "S5-F02",
+      "S5-F03",
+      "S5-F04",
+      "S5-F05",
+      "S5-F06",
+      "S5-F07",
+      "S5-F08",
+      "S5-F11",
+      "S5-F12",
+      "S5-F13",
+      "S5-F14",
+      "S5-F15",
+      "S5-F16",
+      "S5-F20",
+      "S5-F21",
+      "S5-F22"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Sample SWIFT draft: 42C draft at 180 days from the financing terms; 53D reimbursing bank from financing (an Indian bank's London branch in the sample) (PM sections 3 and 6 Step 5)."
+  },
+  {
+    "id": "S5-A05",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Expected automation",
+    "scope_line": "System maps fields to bank-specific templates.",
+    "kind": "Requirement",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall place each LC field into its place in each of the issuing bank's templates, so that the bank's own forms and the SWIFT LC draft are filled from the draft's values.",
+    "business_rules": [
+      {
+        "rule": "System maps fields to bank-specific templates.",
+        "source": "S5-A05"
+      },
+      {
+        "rule": "Bank Word forms are filled with docxtpl; PDF copies are made with Gotenberg.",
+        "source": "D19"
+      },
+      {
+        "rule": "SWIFT LC draft fields and their sources: 40A irrevocable; 31D expiry and place; 50 applicant (Emami); 59 beneficiary (contract); 32B amount (quantity x price for the tranche, also in words); 39A tolerance (contract); 41A the seller's nominated bank by negotiation; 42C draft at (financing terms); 42A drawee (issuing bank); 43P and 43T; 44E and 44F (contract); 44C latest shipment date; 45A goods; 46A documents required; 47A additional conditions; 71B charges; 48 presentation period; 49 confirmation; 53D reimbursing bank (financing); 78 instructions; 57D advise through; 72 sender to receiver.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The bank's form or template changes.",
+        "handling": "Open question Q-S5-A05-1"
+      },
+      {
+        "case": "No source is stated for the texts of 46A, 47A, 48, 71B and 78.",
+        "handling": "Open question Q-S5-A05-2"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the sample contract and a 1,000 MT tranche, when the SWIFT LC draft is generated, then 50 shows Emami, 59 shows the contract beneficiary, 32B shows USD 1,174,000, 39A shows plus or minus 2 percent and 44F shows Kandla.",
+      "Given a field that has a place in the bank's template but no value on the draft, when the document is generated, then the place is left empty and no value is guessed."
+    ],
+    "exclusions": [
+      "SWIFT generation (S5-X03)"
+    ],
+    "assumptions": [
+      "Format for publishing Bank documents - Word/PDF (S5-M05)",
+      "Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Drafts already made keep the template they were made with. A draft not yet sent to the bank may be remade by the user with the new template.",
+      "Default for Q-S5-A05-2: Documents required (46A) and additional conditions (47A) come from the Supplier Master clauses, and presentation period (48), charges (71B) and instructions (78) come from the issuing bank's template. The contract's clause text is shown next to each for the user to compare. A field with no text is flagged, and the draft cannot be submitted until the user fills it."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-A05-1",
+        "question": "When a bank changes its form or template, who loads the new template, and what happens to drafts already made with the old one?",
+        "who": "Emami Trade",
+        "blocking": false
+      },
+      {
+        "id": "Q-S5-A05-2",
+        "question": "Where do the texts for documents required (46A), additional conditions (47A), presentation period (48), charges (71B) and instructions (78) come from: the Supplier Master clauses, the bank's template, or the contract?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-F01",
+      "S5-F02",
+      "S5-F03",
+      "S5-F04",
+      "S5-F05",
+      "S5-F06",
+      "S5-F07",
+      "S5-F08",
+      "S5-F09",
+      "S5-F10",
+      "S5-F11",
+      "S5-F12",
+      "S5-F13",
+      "S5-F14",
+      "S5-F15",
+      "S5-F16",
+      "S5-F17",
+      "S5-F18",
+      "S5-F19",
+      "S5-F20",
+      "S5-F21",
+      "S5-F22"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The sample SWIFT LC draft (Annexure I) follows the field list above (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-A06",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Expected automation",
+    "scope_line": "System auto-generates the full bank-specific document set (10-12 documents) including FEMA, OGL, Insurance declaration, LC undertaking, Covering letter.",
+    "kind": "Requirement",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall generate the full bank-specific document set for each tranche (10 to 12 documents), including the FEMA, OGL and insurance declarations, the LC undertaking and the covering letter.",
+    "business_rules": [
+      {
+        "rule": "System auto-generates the full bank-specific document set (10 to 12 documents) including FEMA, OGL, insurance declaration, LC undertaking and covering letter.",
+        "source": "S5-A06"
+      },
+      {
+        "rule": "Up to 12 templates per bank.",
+        "source": "S5-M04"
+      },
+      {
+        "rule": "Bank documents are published in Word or PDF format.",
+        "source": "S5-M05"
+      },
+      {
+        "rule": "The covering letter lists the enclosures.",
+        "source": "PM section 6 Step 5"
+      },
+      {
+        "rule": "The amount in words must match the amount in figures.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "Stamp paper cannot be generated as a document.",
+        "handling": "Open question Q-S5-D07-1"
+      },
+      {
+        "case": "The insurance policy copy is a file, not a generated document.",
+        "handling": "Open question Q-S5-D08-1"
+      },
+      {
+        "case": "A document needs a signature or self-certification.",
+        "handling": "Open question Q-S5-D09-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a bank whose document set is set up in the Bank Master, when the draft is generated, then every document of that set is produced, including the FEMA, OGL and insurance declarations, the LC undertaking and the covering letter.",
+      "Given the generated pack, when the user opens the covering letter, then it lists every enclosure of that pack.",
+      "Given the generated pack, when the user compares the amount in words with the amount in figures, then they state the same amount."
+    ],
+    "exclusions": [
+      "Digital signature (S5-X01)"
+    ],
+    "assumptions": [
+      "Number of templates per bank - upto 12 (S5-M04)",
+      "Format for publishing Bank documents - Word/PDF (S5-M05)",
+      "Default for Q-S5-D07-1: If the bank's template set includes a stamp paper text, it is filled like any other template. Otherwise the stamp paper is listed in the pack as an item the user arranges.",
+      "Default for Q-S5-D08-1: The user attaches the current policy copy to each LC pack. The pack cannot be submitted for approval while it is missing.",
+      "Default for Q-S5-D09-1: Yes. The system produces unsigned documents for wet signature. Digital signature stays excluded (S5-X01)."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-D07-1",
+        "question": "For the stamp paper, should the system produce the text to be printed on it, or only list it as an item of the pack for the user to arrange?",
+        "who": "Emami Trade",
+        "blocking": false
+      },
+      {
+        "id": "Q-S5-D08-1",
+        "question": "Where does the marine insurance open cover policy copy come from (uploaded once and kept on file, or attached per LC), and who keeps it current?",
+        "who": "Emami Trade",
+        "blocking": false
+      },
+      {
+        "id": "Q-S5-D09-1",
+        "question": "For documents that need a signature or self-certification (for example the self-certified copy of the sales contract), does the system produce an unsigned copy for a wet signature?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-F01",
+      "S5-F02",
+      "S5-F03",
+      "S5-F04",
+      "S5-F05",
+      "S5-F06",
+      "S5-F09",
+      "S5-F10",
+      "S5-F17",
+      "S5-F18",
+      "S5-F19",
+      "S5-F22"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The real pack for one bank holds: the bank's own LC application form, the SWIFT LC draft (Annexure I), the FEMA declaration, the OGL declaration, the declaration for marine insurance, the marine insurance open cover policy copy, a self-certified copy of the sales contract, the LC undertaking, the covering letter and stamp paper (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-A07",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Expected automation",
+    "scope_line": "User reviews each generated draft.",
+    "kind": "Requirement",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall let the user review each generated LC draft and each document in it, as it will go to the bank, before submitting it.",
+    "business_rules": [
+      {
+        "rule": "User reviews each generated draft.",
+        "source": "S5-A07"
+      },
+      {
+        "rule": "The user confirms every extracted record before it is used downstream.",
+        "source": "PM R3"
+      },
+      {
+        "rule": "User performs final validation.",
+        "source": "S5-M08"
+      },
+      {
+        "rule": "QA for accuracy of extracted data is done by the client.",
+        "source": "P-M26"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The draft differs from the contract's LC clauses.",
+        "handling": "Open question Q11"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a contract with three drafts, when the user opens LC review, then each draft can be opened on its own with its bank, tranche quantity and documents.",
+      "Given a generated pack, when the user reviews it, then each document can be opened in the form in which it will go to the bank (Word or PDF).",
+      "Given the user returns to a draft later, when they open it, then the review shows the latest values, including earlier edits."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "User performs final validation (S5-M08)",
+      "Default for Q11: Not built. The system does not check the LC draft against the contract's LC terms; the preparer and the approver check them."
+    ],
+    "open_questions": [
+      {
+        "id": "Q11",
+        "question": "Should the build check the LC draft against the contract's LC terms (expiry, partial shipment, confirmation, documents)?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-F01",
+      "S5-F02",
+      "S5-F03",
+      "S5-F04",
+      "S5-F05",
+      "S5-F06",
+      "S5-F07",
+      "S5-F08",
+      "S5-F09",
+      "S5-F10",
+      "S5-F11",
+      "S5-F12",
+      "S5-F13",
+      "S5-F14",
+      "S5-F15",
+      "S5-F16",
+      "S5-F17",
+      "S5-F18",
+      "S5-F19",
+      "S5-F20",
+      "S5-F21",
+      "S5-F22"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The sample draft differed from the contract on partial shipment and expiry, which leads to seller objections and LC amendments (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-A08",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Expected automation",
+    "scope_line": "User edits only exceptional fields.",
+    "kind": "Requirement",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall let the user edit exceptional fields on a draft, apply each edit to every document of that draft, and record each edit in the audit trail.",
+    "business_rules": [
+      {
+        "rule": "User edits only exceptional fields.",
+        "source": "S5-A08"
+      },
+      {
+        "rule": "The user edits only exceptional fields and submits the LC for approval.",
+        "source": "PM R14"
+      },
+      {
+        "rule": "Every action is recorded in the audit trail.",
+        "source": "PM R17"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The user edits a value that came from the contract, the Treasury allocation or the financing quote.",
+        "handling": "Open question Q-S5-A08-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the user edits a field on a draft, when the change is saved, then every document of that draft shows the new value and the audit trail records the old value, the new value, the user and the time.",
+      "Given the user edits a field on the draft for bank A, when the change is saved, then the drafts for the other banks do not change."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Default for Q-S5-A08-1: The quantity, price, LC amount, currency, issuing bank, funding code and confirmation cost cannot be edited on the draft; to change them, the earlier step is reopened. Every other field may be edited on the draft, and every edit keeps the old and the new value in the audit trail.",
+      "Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-A08-1",
+        "question": "Which LC draft fields may the user edit, and which must stay as taken from their source (contract, Treasury allocation, financing quote, masters)?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q14",
+        "question": "Who does what between the Trade team and the Finance team in Step 5?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-F01",
+      "S5-F02",
+      "S5-F03",
+      "S5-F04",
+      "S5-F05",
+      "S5-F06",
+      "S5-F07",
+      "S5-F08",
+      "S5-F09",
+      "S5-F10",
+      "S5-F11",
+      "S5-F12",
+      "S5-F13",
+      "S5-F14",
+      "S5-F15",
+      "S5-F16",
+      "S5-F17",
+      "S5-F18",
+      "S5-F19",
+      "S5-F20",
+      "S5-F21",
+      "S5-F22"
+    ],
+    "conflicts": "",
+    "client_doc_notes": ""
+  },
+  {
+    "id": "S5-A09",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Expected automation",
+    "scope_line": "User submits LC for approval workflow.",
+    "kind": "Requirement",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall let the user submit a reviewed LC draft into the approval workflow, where the approval authority approves it or returns it for changes.",
+    "business_rules": [
+      {
+        "rule": "User submits LC for approval workflow.",
+        "source": "S5-A09"
+      },
+      {
+        "rule": "The approval authority is accountable for Step 5; Treasury is consulted on funding codes and costs; the issuing bank is informed by receiving the pack.",
+        "source": "PM section 4"
+      },
+      {
+        "rule": "The approval authority approves or returns the LC draft; a returned draft goes back to LC preparation.",
+        "source": "PM section 5"
+      },
+      {
+        "rule": "FEMA declaration, OGL status and insurance value are required on every LC.",
+        "source": "PM R13"
+      },
+      {
+        "rule": "After approval, the LC pack is sent to the bank by email from the shared mailbox through Microsoft Graph.",
+        "source": "D17"
+      },
+      {
+        "rule": "Every action is recorded in the audit trail.",
+        "source": "PM R17"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The approval authority returns the draft for changes.",
+        "handling": "The draft goes back to LC preparation, is changed and is submitted again (PM section 5)."
+      },
+      {
+        "case": "A required item (FEMA declaration, OGL status or insurance value) is missing.",
+        "handling": "The draft is not submitted until it is filled (PM R13, S5-F17, S5-F18, S5-F19)."
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a reviewed draft with all required items, when the user submits it, then the approval authority can open it and approve it or return it.",
+      "Given the approval authority returns a draft, when the preparer opens it, then they can change it and submit it again, and both the return and the new submission are in the audit trail.",
+      "Given a draft without the OGL status, when the user submits it, then the system does not submit it and shows the missing item."
+    ],
+    "exclusions": [
+      "Digital signature (S5-X01)",
+      "Bank API submission (S5-X02)"
+    ],
+    "assumptions": [
+      "User performs final validation (S5-M08)",
+      "Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it.",
+      "Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Sent to bank and Issued.",
+      "Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything.",
+      "Default for Q12: The user types the LC number and the issue date after the bank issues the LC. The system does not read them from bank emails."
+    ],
+    "open_questions": [
+      {
+        "id": "Q10",
+        "question": "Who is the approval authority for the LC pack, and is it one level or more?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q13",
+        "question": "Which statuses does \"LC Status\" have after submission (submitted, approved, sent, issued, amended)?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q14",
+        "question": "Who does what between the Trade team and the Finance team in Step 5?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q12",
+        "question": "How does the LC number reach the system after the bank issues the LC (typed by the user, or read from a bank email)?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-F17",
+      "S5-F18",
+      "S5-F19"
+    ],
+    "conflicts": "The scope excludes automated bank dispatch (S5-X04) and the proposal says LC submission to the bank is manual and outbound email is excluded (P-M28, P-X20), but decision D17 (Final) puts the LC pack email to the bank in scope, sent through Microsoft Graph from the shared mailbox. D17 wins for the build.",
+    "client_doc_notes": ""
+  },
+  {
+    "id": "S5-X01",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Exclusion",
+    "scope_line": "Digital signature",
+    "kind": "Exclusion",
+    "in_build": "No",
+    "priority": "P2",
+    "requirement": "The system shall not apply digital signatures to LC documents. Documents that need a signature are signed outside the system.",
+    "business_rules": [
+      {
+        "rule": "Digital signature is excluded from Step 5.",
+        "source": "S5-X01"
+      },
+      {
+        "rule": "Digital signature handling is excluded.",
+        "source": "P-X22"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given a generated LC pack, when the user reviews or downloads it, then the system offers no digital signature option."
+    ],
+    "exclusions": [
+      "Digital signature (S5-X01, P-X22)"
+    ],
+    "assumptions": [
+      "Default for Q-S5-D09-1: Yes. The system produces unsigned documents for wet signature. Digital signature stays excluded (S5-X01)."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-D09-1",
+        "question": "For documents that need a signature or self-certification (for example the self-certified copy of the sales contract), does the system produce an unsigned copy for a wet signature?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [],
+    "conflicts": "",
+    "client_doc_notes": "The real pack has documents that are signed or self-certified (the self-certified contract copy, the LC undertaking, the covering letter) (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-X02",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Exclusion",
+    "scope_line": "Bank API submission",
+    "kind": "Exclusion",
+    "in_build": "No",
+    "priority": "",
+    "requirement": "The system shall not submit LC applications to any bank through a bank API.",
+    "business_rules": [
+      {
+        "rule": "Bank API submission is excluded from Step 5.",
+        "source": "S5-X02"
+      },
+      {
+        "rule": "Bank API integration is excluded.",
+        "source": "P-X19"
+      },
+      {
+        "rule": "Bank API stays out of the build.",
+        "source": "D21"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given an approved LC pack, then the system offers no submission to the bank through a bank API; the pack goes by email or by download (D17, S5-X04)."
+    ],
+    "exclusions": [
+      "Bank API submission (S5-X02, P-X19, D21)"
+    ],
+    "assumptions": [],
+    "open_questions": [],
+    "covered_by": [],
+    "conflicts": "",
+    "client_doc_notes": ""
+  },
+  {
+    "id": "S5-X03",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Exclusion",
+    "scope_line": "SWIFT generation",
+    "kind": "Exclusion",
+    "in_build": "No",
+    "priority": "",
+    "requirement": "The system shall not create or send SWIFT messages. It fills the bank's SWIFT-format LC draft (Annexure I) only as a Word or PDF document in the pack.",
+    "business_rules": [
+      {
+        "rule": "SWIFT generation is excluded from Step 5.",
+        "source": "S5-X03"
+      },
+      {
+        "rule": "Automatic SWIFT messaging is excluded.",
+        "source": "P-X04"
+      },
+      {
+        "rule": "SWIFT stays out of the build.",
+        "source": "D21"
+      },
+      {
+        "rule": "The real pack includes the SWIFT LC draft (Annexure I) as a document.",
+        "source": "PM section 6 Step 5"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given an approved LC pack, then the system offers no creation or sending of a SWIFT message.",
+      "Given the issuing bank's set includes the SWIFT LC draft (Annexure I), when the pack is generated, then the draft is produced as a Word or PDF document only."
+    ],
+    "exclusions": [
+      "SWIFT generation (S5-X03, P-X04, D21)"
+    ],
+    "assumptions": [
+      "Default for Q-S5-X03-1: Yes. The SWIFT-format LC draft (Annexure I) is filled as a Word and PDF document in the pack. Creating or sending a SWIFT message stays excluded."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-X03-1",
+        "question": "Please confirm that the SWIFT-format LC draft (Annexure I) is filled as a Word or PDF document in the pack, and that only creating or sending a SWIFT message is excluded.",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [],
+    "conflicts": "The scope excludes SWIFT generation (S5-X03, P-X04), while the real bank pack includes a SWIFT-format LC draft (Annexure I) that the build fills as a document (PM section 6 Step 5). Read together, the build fills Annexure I as a Word or PDF document and does not create or send a SWIFT message; Emami to confirm (Q-S5-X03-1).",
+    "client_doc_notes": "The sample SWIFT LC draft (Annexure I) is a document in the bank's pack, with fields 40A to 72 (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-X04",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Exclusion",
+    "scope_line": "Automated bank dispatch (LC files exported for manual submission)",
+    "kind": "Exclusion",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall send the approved LC pack to the issuing bank by email from the shared trade mailbox through Microsoft Graph (D17), and shall also let the user download the files for manual submission.",
+    "business_rules": [
+      {
+        "rule": "Outbound email, including the LC pack email to the bank, is sent through Microsoft Graph Mail.Send from the shared mailbox.",
+        "source": "D17"
+      },
+      {
+        "rule": "Only the approved pack goes to the issuing bank.",
+        "source": "PM section 6 Step 5"
+      },
+      {
+        "rule": "The Bank Master holds the banks' contact emails.",
+        "source": "P-M14"
+      },
+      {
+        "rule": "LC files are exported for manual submission.",
+        "source": "S5-X04"
+      },
+      {
+        "rule": "Every action is recorded in the audit trail.",
+        "source": "PM R17"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The approval authority has not approved the pack.",
+        "handling": "The pack is not sent; it goes to the bank only after approval (PM section 5)."
+      }
+    ],
+    "acceptance_criteria": [
+      "Given an approved LC pack, when it is sent, then the email goes from the shared trade mailbox to the issuing bank's contact address in the Bank Master with the pack attached, and the sending is in the audit trail.",
+      "Given an LC pack that is not approved, then the system does not send it to the bank.",
+      "Given an approved LC pack, when the user chooses to download it, then all files of the pack can be downloaded for manual submission."
+    ],
+    "exclusions": [
+      "Bank API submission (S5-X02)"
+    ],
+    "assumptions": [
+      "Default for Q-S5-X04-1: The pack is emailed only when a user with change rights on the LC area presses send after seeing the email draft, never automatically on approval.",
+      "Default for Q12: The user types the LC number and the issue date after the bank issues the LC. The system does not read them from bank emails."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-X04-1",
+        "question": "Is the approved LC pack emailed to the bank automatically on approval, or when a user selects send, and who may send it?",
+        "who": "Emami Trade",
+        "blocking": true
+      },
+      {
+        "id": "Q12",
+        "question": "How does the LC number reach the system after the bank issues the LC (typed by the user, or read from a bank email)?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A09"
+    ],
+    "conflicts": "The scope excludes automated bank dispatch (S5-X04) and the proposal says LC submission to the bank is manual and outbound email is excluded (P-M28, P-X20), but decision D17 (Final) puts the LC pack email to the bank in scope, sent through Microsoft Graph from the shared mailbox. D17 wins for the build. The download for manual submission named in the scope stays as well.",
+    "client_doc_notes": ""
+  },
+  {
+    "id": "S5-M01",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Assumption",
+    "scope_line": "POC assumptions",
+    "kind": "Assumption",
+    "in_build": "Not a build item",
+    "priority": "",
+    "requirement": "This line is the heading of the POC volume assumptions that follow (S5-M02 to S5-M05). It carries no requirement of its own; whether these POC numbers hold for the production build is an open question.",
+    "business_rules": [
+      {
+        "rule": "The screens are built as production code for the live application, not as a prototype.",
+        "source": "D22"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given the BRD playback with Emami, when the POC volume assumptions are reviewed, then Emami confirms whether they hold for the production build."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "POC assumptions (S5-M01)",
+      "Default for Q-S5-M01-1: The counts are design volumes, not limits: the masters accept more without a code change. Whether extra volume is a change request is for the owner to decide."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-M01-1",
+        "question": "Do the POC volume assumptions (10 suppliers, 4 banks, up to 12 templates per bank) still hold for the production build, and what happens if Emami has more?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [],
+    "conflicts": "The scope and proposal call these POC assumptions (S5-M01, P-M01), but decisions D21 and D22 (Final) make this a live production build on the 9 June full scope. The decisions win for the build; the numbers stay as stated until Emami answers Q-S5-M01-1.",
+    "client_doc_notes": ""
+  },
+  {
+    "id": "S5-M02",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Assumption",
+    "scope_line": "Number of suppliers - 10",
+    "kind": "Assumption",
+    "in_build": "Yes",
+    "priority": "",
+    "requirement": "The build relies on about 10 suppliers in the Supplier Master. No source says what happens if Emami has more; this is an open question.",
+    "business_rules": [
+      {
+        "rule": "Number of suppliers - 10.",
+        "source": "S5-M02"
+      },
+      {
+        "rule": "Number of suppliers - 10.",
+        "source": "P-M02"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "Emami has more than 10 suppliers.",
+        "handling": "Open question Q-S5-M01-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the Supplier Master at go-live, when the team counts the suppliers with standard clauses, then the count is within the assumed 10, or the difference is raised with Emami."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Number of suppliers - 10 (S5-M02, P-M02)",
+      "Default for Q-S5-M01-1: The counts are design volumes, not limits: the masters accept more without a code change. Whether extra volume is a change request is for the owner to decide."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-M01-1",
+        "question": "Do the POC volume assumptions (10 suppliers, 4 banks, up to 12 templates per bank) still hold for the production build, and what happens if Emami has more?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A04"
+    ],
+    "conflicts": "",
+    "client_doc_notes": ""
+  },
+  {
+    "id": "S5-M03",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Assumption",
+    "scope_line": "Number of banks - 4",
+    "kind": "Assumption",
+    "in_build": "Yes",
+    "priority": "",
+    "requirement": "The build relies on 4 banks in the Bank Master, each with its own document set. No source says what happens if Emami uses more; this is an open question.",
+    "business_rules": [
+      {
+        "rule": "Number of banks - 4.",
+        "source": "S5-M03"
+      },
+      {
+        "rule": "Number of banks - 4.",
+        "source": "P-M03"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "Emami uses more than 4 banks.",
+        "handling": "Open question Q-S5-M01-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given the Bank Master at go-live, when the team counts the banks with LC document sets, then the count is within the assumed 4, or the difference is raised with Emami."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Number of banks - 4 (S5-M03, P-M03)",
+      "Default for Q-S5-M01-1: The counts are design volumes, not limits: the masters accept more without a code change. Whether extra volume is a change request is for the owner to decide."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-M01-1",
+        "question": "Do the POC volume assumptions (10 suppliers, 4 banks, up to 12 templates per bank) still hold for the production build, and what happens if Emami has more?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A06"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "Banks in the sample trade: an Indian public sector bank (issuing), a Zurich bank (advising and confirming), an Indian bank's London branch (reimbursing) (PM section 3)."
+  },
+  {
+    "id": "S5-M04",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Assumption",
+    "scope_line": "Number of templates per bank - upto 12",
+    "kind": "Assumption",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The system shall support a document set of up to 12 templates for each bank. No source says what happens if a bank needs more; this is an open question.",
+    "business_rules": [
+      {
+        "rule": "Number of templates per bank - up to 12.",
+        "source": "S5-M04"
+      },
+      {
+        "rule": "Number of templates per bank - up to 12.",
+        "source": "P-M04"
+      },
+      {
+        "rule": "10 to 12 documents per bank, varying by issuing bank.",
+        "source": "S5-D09"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "A bank needs more than 12 templates.",
+        "handling": "Open question Q-S5-M01-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a bank with 12 templates in the Bank Master, when a draft is generated for that bank, then all 12 documents are produced.",
+      "Given the Bank Master at go-live, when the team counts each bank's templates, then no bank has more than 12, or the difference is raised with Emami."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Number of templates per bank - upto 12 (S5-M04, P-M04)",
+      "Default for Q-S5-M01-1: The counts are design volumes, not limits: the masters accept more without a code change. Whether extra volume is a change request is for the owner to decide."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-M01-1",
+        "question": "Do the POC volume assumptions (10 suppliers, 4 banks, up to 12 templates per bank) still hold for the production build, and what happens if Emami has more?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A06"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The real pack for one bank holds: the bank's own LC application form, the SWIFT LC draft (Annexure I), the FEMA declaration, the OGL declaration, the declaration for marine insurance, the marine insurance open cover policy copy, a self-certified copy of the sales contract, the LC undertaking, the covering letter and stamp paper (PM section 6 Step 5)."
+  },
+  {
+    "id": "S5-M05",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Assumption",
+    "scope_line": "Format for publishing Bank documents - Word/PDFSupplier-specific standard clauses are maintained as a configurable master",
+    "kind": "Assumption",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "This scope line joins two assumptions. The system shall publish bank documents in Word or PDF format, and shall keep supplier-specific standard clauses in a configurable Supplier Master that the admin maintains.",
+    "business_rules": [
+      {
+        "rule": "Format for publishing bank documents is Word or PDF.",
+        "source": "S5-M05"
+      },
+      {
+        "rule": "Format for publishing bank documents is Word or PDF.",
+        "source": "P-M05"
+      },
+      {
+        "rule": "Bank Word forms are filled with docxtpl; PDF copies are made with Gotenberg; Django admin is used for master data.",
+        "source": "D19"
+      },
+      {
+        "rule": "Supplier contract details (standard clauses and terms) are entered by hand by the admin in the Supplier Master.",
+        "source": "D13"
+      }
+    ],
+    "exceptions": [],
+    "acceptance_criteria": [
+      "Given a generated pack, when the user downloads a document, then it is available in Word or PDF form.",
+      "Given the admin changes a supplier's clauses in the Supplier Master, when a new draft is created for that supplier, then the new clauses are used without any code change."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Format for publishing Bank documents - Word/PDF (S5-M05, P-M05)",
+      "Supplier Master with standard clauses and terms per supplier relationship (P-M15)",
+      "Default for Q-S5-M05-1: Both. Each document is filled on the bank's Word form and also produced as a PDF (D19). The user may download either."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-M05-1",
+        "question": "For each bank document, is the published format Word, PDF, or both?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A04",
+      "S5-A06"
+    ],
+    "conflicts": "The proposal says the Supplier Master is pre-configured by the client and excludes a master data maintenance UI (P-M15, P-X12), but decision D13 (Final) says the admin enters supplier clauses by hand in the Supplier Master, and D19 and D20 (Final) put Django admin and fresh admin screens in the build. The decisions win for the build.",
+    "client_doc_notes": ""
+  },
+  {
+    "id": "S5-M06",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Assumption",
+    "scope_line": "Treasury allocation is finalized and approved before LC creation",
+    "kind": "Assumption",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The build relies on Treasury finalizing and approving the allocation before LC creation, and enforces it: 'Create LC' is not offered until the allocation is approved. What happens if the allocation changes after drafts exist is an open question.",
+    "business_rules": [
+      {
+        "rule": "Treasury allocation is finalized and approved before LC creation.",
+        "source": "S5-M06"
+      },
+      {
+        "rule": "Treasury approves the final allocation before any LC is created.",
+        "source": "PM R9"
+      },
+      {
+        "rule": "Treasury team will manually approve bank-wise allocation in the UI before LC creation.",
+        "source": "P-M16"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The allocation changes after LC drafts exist.",
+        "handling": "Open question Q-S5-A03-1"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given a contract whose allocation is not approved, when the user opens LC preparation, then 'Create LC' is not offered.",
+      "Given LC drafts exist, when the team checks the audit trail, then Treasury's approval of the allocation is recorded before the LC creation."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Treasury allocation is finalized and approved before LC creation (S5-M06, P-M16)",
+      "Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled."
+    ],
+    "open_questions": [
+      {
+        "id": "Q-S5-A03-1",
+        "question": "If Treasury changes an approved allocation after LC drafts exist (for example a bank declines or quotes only part of its share), what happens to the drafts already made?",
+        "who": "Emami Treasury",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A01",
+      "S5-A03"
+    ],
+    "conflicts": "",
+    "client_doc_notes": ""
+  },
+  {
+    "id": "S5-M07",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Assumption",
+    "scope_line": "Contract data is available",
+    "kind": "Assumption",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The build relies on a confirmed contract record from Step 2 (by email or by hand upload). Without it, 'Create LC' is not offered.",
+    "business_rules": [
+      {
+        "rule": "Contract data is available.",
+        "source": "S5-M07"
+      },
+      {
+        "rule": "A contract can be uploaded by hand when it does not come by email or there is no TC.",
+        "source": "PM R2"
+      },
+      {
+        "rule": "The user confirms every extracted record before it is used downstream.",
+        "source": "PM R3"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The contract arrives after the vessel nomination.",
+        "handling": "LC creation waits until the contract record is confirmed (S5-A01)."
+      },
+      {
+        "case": "A revised contract arrives.",
+        "handling": "Open question Q5"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given an approved allocation but no confirmed contract, when the user opens LC preparation, then 'Create LC' is not offered.",
+      "Given LC drafts exist, when the team checks the audit trail, then the contract confirmation is recorded before the LC creation."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "Contract data is available (S5-M07)",
+      "Default for Q5: A revised contract is held as a possible revision and never replaces the current one on its own; when a user accepts it, Step 2 and every later step for that trade are reopened."
+    ],
+    "open_questions": [
+      {
+        "id": "Q5",
+        "question": "When a revised contract arrives, does it replace the earlier one, and what happens to approvals already given?",
+        "who": "Emami Trade",
+        "blocking": true
+      }
+    ],
+    "covered_by": [
+      "S5-A01",
+      "S5-A04"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "In the sample trade the signed contract reached Emami four days after the TC and after the vessel nomination (PM section 5)."
+  },
+  {
+    "id": "S5-M08",
+    "step": 5,
+    "step_name": "LC Application Preparation (Highest Automation ROI)",
+    "scope_column": "Assumption",
+    "scope_line": "User performs final validation",
+    "kind": "Assumption",
+    "in_build": "Yes",
+    "priority": "P0",
+    "requirement": "The build relies on the user doing the final validation of every LC draft before submitting it; the system does not replace that check. Whether the system should also check the draft against the contract's LC terms is an open question.",
+    "business_rules": [
+      {
+        "rule": "User performs final validation.",
+        "source": "S5-M08"
+      },
+      {
+        "rule": "The user confirms every extracted record before it is used downstream.",
+        "source": "PM R3"
+      },
+      {
+        "rule": "QA for accuracy of extracted data is done by the client.",
+        "source": "P-M26"
+      }
+    ],
+    "exceptions": [
+      {
+        "case": "The draft differs from the contract's LC clauses.",
+        "handling": "Open question Q11"
+      }
+    ],
+    "acceptance_criteria": [
+      "Given an LC draft is submitted, when the team checks the audit trail, then it shows which user submitted the draft and when.",
+      "Given a draft that has not been submitted by a user, then it does not reach the approval authority."
+    ],
+    "exclusions": [],
+    "assumptions": [
+      "User performs final validation (S5-M08)",
+      "Default for Q11: Not built. The system does not check the LC draft against the contract's LC terms; the preparer and the approver check them."
+    ],
+    "open_questions": [
+      {
+        "id": "Q11",
+        "question": "Should the build check the LC draft against the contract's LC terms (expiry, partial shipment, confirmation, documents)?",
+        "who": "Emami Trade",
+        "blocking": false
+      }
+    ],
+    "covered_by": [
+      "S5-A07",
+      "S5-A09"
+    ],
+    "conflicts": "",
+    "client_doc_notes": "The sample LC draft differed from the contract on partial shipment and expiry, which a final check should catch (PM section 6 Step 5)."
+  }
+]
