@@ -48,13 +48,13 @@ export function Confidence({ value, thresholds }: { value: number; thresholds: T
 export function Callout({ tone = 'info', title, children, action, icon }: { tone?: Tone; title?: ReactNode; children?: ReactNode; action?: ReactNode; icon?: IconName }) {
   const ic: IconName = icon ?? (tone === 'ok' ? 'check' : tone === 'info' || tone === 'neutral' ? 'info' : 'alert');
   return (
-    <div className={cn('flex items-start gap-3 rounded-lg border px-4 py-3', TONE[tone])} role={tone === 'bad' ? 'alert' : undefined}>
+    <div className={cn('flex flex-wrap items-start gap-x-3 gap-y-2 rounded-lg border px-4 py-3', TONE[tone])} role={tone === 'bad' ? 'alert' : undefined}>
       <Icon name={ic} className="mt-0.5 size-4.5" />
       <div className="min-w-0 flex-1 text-base text-ink-800">
         {title && <div className={cn('font-semibold', { ok: 'text-ok', warn: 'text-warn', bad: 'text-bad', info: 'text-info', neutral: 'text-ink-950' }[tone])}>{title}</div>}
         {children}
       </div>
-      {action && <div className="shrink-0 self-center">{action}</div>}
+      {action && <div className="self-center max-md:basis-full max-md:pl-7">{action}</div>}
     </div>
   );
 }

@@ -20,16 +20,20 @@
     "echarts": "^6.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-router": "^7.18.8"
+    "react-router": "^7.18.8",
+    "tailwind-merge": "^3.7.3"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-react": "^5.1.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3",
-    "vite": "^8.4.4"
+    "vite": "^7.3.0"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@^4.50.0"
   }
 }

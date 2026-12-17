@@ -15,7 +15,7 @@ and the row says so. The data shapes are in `frontend/src/api/types.ts` and the 
 How it was checked (17 Dec 2026, mock mode):
 
 - `tsc` shows 0 errors and `vite build` passes.
-- 51 routes were opened at 1440 x 900 and 390 x 844. They showed no console or page errors, no sideways scroll, no non-ASCII text and no placeholder words.
+- 47 routes were opened at 1440 x 900 and 390 x 844. They showed no console or page errors, no sideways scroll, no non-ASCII text and no placeholder words.
 - Click-through flow scripts passed for steps 1 to 5, the mailbox, MIS and reports, bank templates, role switching, and the audit log.
 
 ## Across all screens
@@ -45,7 +45,7 @@ How it was checked (17 Dec 2026, mock mode):
 | S1-W08, S1-A05 | Step 1, header | fixed | "Confirmed by {name} at {time}"; the trade moves to the contract stage. |
 | S1-W09 | Step 2 | added | Waiting-for-contract state with "Upload contract". |
 | S1-D01 | Step 1 | fixed | The read method is shown: PDF, email body or OCR for a scanned file. |
-| S1-D02 | Demo data T-208 | fixed | BRD sample values (CDSBO, Argentine origin, August 2025 shipment worked out from the month). |
+| S1-D02 | Demo data T-208 | fixed | Made-up values shaped like the BRD sample (CDSBO, origin written in short form, shipment worked out from a month). No client document content is in the code. |
 | S1-F01 to S1-F08 | Step 1 | fixed | TC number (contract reference), commodity with its master, quantity, price, shipment from and to (marked "Worked out, not read" when taken from a month), payment, origin and destination port. Any field can show "Not found in the TC". |
 | S1-A03, P-X23 | Step 1 | fixed | Scanned files are read with OCR. An unreadable TC lets the user type the terms, marked "Entered by hand". |
 | S1-M01 | Step 1 | added | Unreadable TC state and not-English state. |
@@ -64,7 +64,7 @@ How it was checked (17 Dec 2026, mock mode):
 | S2-W08 | Step 2 | covered | Every signed-in role with view access can read it. |
 | S2-W09 | none | no UI | The confirmed terms are handed to step 5 on the server. |
 | S2-D01 | Step 2 | fixed | Scanned contracts are read with OCR, and the read method is shown. |
-| S2-D02 | Demo data T-208 | fixed | Contract 520/20431600 sample; payment "Irrevocable, confirmed LC at sight". |
+| S2-D02 | Demo data T-208 | fixed | Made-up contract shaped like the BRD sample; payment "Irrevocable, confirmed LC at sight". |
 | S2-F01 to S2-F05 | Step 2 | added | Terms grouped as Trade, Quantity, Logistics, Finance and Legal. |
 | S2-A04 | Step 2 | fixed | Each difference from the TC shows its nature and size. The user accepts or rejects it, with a reason either way (Q4). Approval needs a decision on every difference. Shipment period is one combined row. |
 | S2-M01 | Step 2 | added | "Not found in the contract" per term. |
@@ -83,7 +83,7 @@ How it was checked (17 Dec 2026, mock mode):
 | S3-W06, S3-F03 | Step 3 | fixed | Insurance covers P and I, and hull and machinery. Each is flagged when missing or when it expires before the ETA, or before today when there is no ETA (Q8). |
 | S3-W08, S3-A06, S3-A07, S3-F07, S3-F08 | Step 3 timeline | fixed | Vessel events in time order with ETA, ETD, discharge quantity per event and "Discharged so far". The user accepts a port change, and closes the voyage by hand. |
 | S3-W09, P-M18 | Mailbox | fixed | A vessel email is linked by vessel name. When two trades share the vessel, it shows "Not linked. Choose a trade" with the candidate trades. |
-| S3-D02 | Demo data T-208 | fixed | MT Dalmacija, IMO 9528134, Bureau Veritas, 53,109 cubic metres, P and I expiry 20 Feb 2026. |
+| S3-D02 | Demo data T-208 | fixed | A made-up vessel shaped like the BRD sample Q88: IMO number, capacity in cubic metres only, class society and P and I expiry. |
 | S3-F01, S3-F02 | Step 3 | fixed | Vessel name and IMO number. When the email IMO differs from the Q88, both are shown and the check uses the Q88. |
 | S3-F05 | Step 3, admin | fixed | Class is checked against the approved class society list. While the list is empty, the class is checked by hand. |
 | S3-F06 | Step 3 | fixed | Discharge port from the nomination, flagged when it differs from the contract. |

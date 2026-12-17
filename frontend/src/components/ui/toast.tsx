@@ -28,7 +28,7 @@ function List() {
     const k = (t.type ?? 'success') as Kind;
     return (
       <Toast.Root key={t.id} toast={t}
-        className="absolute bottom-0 right-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-lg border border-line bg-surface shadow-(--shadow-pop) transition-[transform,opacity] duration-300 ease-(--ease-out-expo) [transform:translateY(calc(var(--toast-index)*-0.6rem))_scale(calc(1-var(--toast-index)*0.04))] data-expanded:[transform:translateY(calc(var(--toast-offset-y)*-1-var(--toast-index)*0.6rem))] data-starting-style:translate-y-4 data-starting-style:opacity-0 data-ending-style:opacity-0 data-limited:opacity-0">
+        className="absolute right-0 top-0 z-[calc(1000-var(--toast-index))] w-full origin-top rounded-lg border border-line bg-surface shadow-(--shadow-pop) transition-[transform,opacity] duration-300 ease-(--ease-out-expo) [transform:translateY(calc(var(--toast-index)*0.6rem))_scale(calc(1-var(--toast-index)*0.04))] data-expanded:[transform:translateY(calc(var(--toast-offset-y)+var(--toast-index)*0.6rem))] data-starting-style:-translate-y-4 data-starting-style:opacity-0 data-ending-style:opacity-0 data-limited:opacity-0">
         <Toast.Content className="flex items-start gap-3 px-4 py-3">
           <Icon name={ICON[k]} className={cn('mt-0.5 size-4.5', COLOR[k])} />
           <div className="min-w-0 flex-1">
@@ -55,7 +55,7 @@ export function Toaster({ children }: { children: React.ReactNode }) {
 function ToastHost() {
   return (
     <Toast.Portal>
-      <Toast.Viewport className="fixed bottom-20 right-4 z-[60] w-[calc(100vw-2rem)] sm:bottom-6 sm:right-6 sm:w-96"><List /></Toast.Viewport>
+      <Toast.Viewport className="fixed right-4 top-[4.5rem] z-[60] w-[calc(100vw-2rem)] sm:right-6 sm:w-96"><List /></Toast.Viewport>
     </Toast.Portal>
   );
 }

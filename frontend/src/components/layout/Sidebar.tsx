@@ -30,10 +30,10 @@ function useWorkspaceNav(): { title: string; items: Item[] }[] {
 }
 
 const ADMIN: { title: string; items: Item[] }[] = [
-  { title: 'System', items: [{ to: '/admin', label: 'Overview', icon: 'activity', end: true }, { to: '/admin/mailbox', label: 'Mailbox and extraction', icon: 'mail' }, { to: '/admin/audit', label: 'Audit log', icon: 'history' }] },
+  { title: 'System', items: [{ to: '/admin', label: 'Overview', icon: 'activity', end: true }, { to: '/admin/mailbox', label: 'Mailbox and reading', icon: 'mail' }, { to: '/admin/audit', label: 'Audit log', icon: 'history' }] },
   { title: 'Masters', items: [{ to: '/admin/suppliers', label: 'Suppliers', icon: 'box' }, { to: '/admin/banks', label: 'Banks and forms', icon: 'bank' }, { to: '/admin/vessels', label: 'Vessels', icon: 'ship' }, { to: '/admin/commodities', label: 'Commodities', icon: 'doc' }, { to: '/admin/ports', label: 'Ports', icon: 'anchor' }] },
-  { title: 'Rules and templates', items: [{ to: '/admin/rules', label: 'Compliance rules', icon: 'shield' }, { to: '/admin/templates', label: 'Email templates', icon: 'template' }] },
-  { title: 'Access', items: [{ to: '/admin/users', label: 'Users and roles', icon: 'users' }] },
+  { title: 'Rules and templates', items: [{ to: '/admin/rules', label: 'Vessel rules', icon: 'shield' }, { to: '/admin/templates', label: 'Email templates', icon: 'template' }] },
+  { title: 'Access', items: [{ to: '/admin/users', label: 'Users and access', icon: 'users' }] },
 ];
 
 function NavItem({ it, onNavigate }: { it: Item; onNavigate?: () => void }) {
@@ -43,12 +43,12 @@ function NavItem({ it, onNavigate }: { it: Item; onNavigate?: () => void }) {
     <NavLink to={it.to} end={it.end} onClick={onNavigate}
       className={({ isActive }) => {
         const on = it.step != null ? stepActive : isActive && !(it.to === '/trades' && loc.search.includes('step='));
-        return cn('group flex h-9 items-center gap-3 rounded-md px-3 text-base text-nav-text transition-colors hover:bg-nav-hover hover:text-white', on && 'bg-nav-active font-medium text-white');
+        return cn('group flex min-h-9 items-center gap-3 rounded-md px-3 py-1.5 text-base leading-snug text-nav-text transition-colors hover:bg-nav-hover hover:text-white', on && 'bg-nav-active font-medium text-white');
       }}>
       {it.step != null
         ? <span className="grid size-5 place-items-center rounded-full border border-nav-muted text-xs font-semibold text-nav-text group-hover:border-white">{it.step}</span>
         : <Icon name={it.icon!} className="size-4.5 text-nav-muted group-hover:text-white" />}
-      <span className="min-w-0 flex-1 truncate">{it.label}</span>
+      <span className="min-w-0 flex-1">{it.label}</span>
       {!!it.count && <span className="num min-w-6 rounded-full bg-white/12 px-1.5 text-center text-xs font-semibold text-white" aria-label={`${it.count} open`}>{it.count}</span>}
     </NavLink>
   );

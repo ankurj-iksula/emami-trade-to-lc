@@ -20,7 +20,7 @@ function useIndex(): Hit[] {
       const v = m.vessels.find((x) => x.imo === t.vessel);
       return { id: 't' + t.id, kind: 'Trade', label: `${t.id} ${sup(t.supplier)?.short ?? ''}`, sub: `${t.tc}${t.contractNo ? ', ' + t.contractNo : ''}${v ? ', ' + v.name : ''}`, to: `/trades/${t.id}`, hay: [t.id, t.tc, t.contractNo, sup(t.supplier)?.name, v?.name, v?.imo].join(' ') };
     });
-    lcs.forEach((l) => out.push({ id: 'l' + l.no, kind: 'LC', label: `LC ${l.no}`, sub: `${sup(l.supplier)?.short}, USD ${l.amount.toLocaleString('en-US')}, ${l.status}`, to: `/lcs?q=${encodeURIComponent(l.no)}`, hay: [l.no, sup(l.supplier)?.name].join(' ') }));
+    lcs.forEach((l) => out.push({ id: 'l' + l.id, kind: 'LC', label: l.no ? `LC ${l.no}` : `LC draft, ${l.trade}`, sub: `${sup(l.supplier)?.short}, USD ${l.amount.toLocaleString('en-US')}, ${l.status}`, to: `/lcs?q=${encodeURIComponent(l.no ?? l.trade)}`, hay: [l.no, l.trade, sup(l.supplier)?.name].join(' ') }));
     m.vessels.forEach((v) => out.push({ id: 'v' + v.imo, kind: 'Vessel', label: v.name, sub: `IMO ${v.imo}, ${v.flag}`, to: `/admin/vessels?q=${v.imo}`, hay: `${v.name} ${v.imo}` }));
     m.suppliers.forEach((s) => out.push({ id: 's' + s.id, kind: 'Supplier', label: s.name, sub: `${s.country}, ${s.trades} trades`, to: `/trades?supplier=${s.id}`, hay: s.name }));
     return out;

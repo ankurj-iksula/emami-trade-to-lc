@@ -1,0 +1,60 @@
+// Purpose: the documents of one LC draft: exactly the issuing bank's template set (S5-D09), plus the
+// insurance policy copy and the stamp paper item. Each shows its state (ready, missing, arranged by
+// hand) and opens as PDF or downloads as Word or PDF (S5-W16). The covering letter lists its
+// enclosures (S5-D06). A draft not yet submitted can be generated again with the bank's current
+// templates after the admin loads a new one (Q-S5-A05-1).
+import { docNote, TEMPLATE_KIND } from '@/api/rules/lc';
+import type { Pack, PackDoc } from '@/api/types';
+import { Button } from '@/components/ui/Button';
+import { Card, CardHeader } from '@/components/ui/Card';
+import { Badge, Empty } from '@/components/ui/display';
+import { OpenFile } from '@/components/ui/files';
+import { Icon } from '@/components/ui/Icon';
+import { plural, when } from '@/lib/format';
+import { useLookups, useWork } from '../context';
+
+const STATE = { ready: { tone: 'ok', label: 'Ready' }, missing: { tone: 'warn', label: 'Missing' }, byHand: { tone: 'neutral', label: 'Arranged by hand' } } as const;
+
+function DocRow({ doc, bankShort }: { doc: PackDoc; bankShort: string }) {
+  const s = STATE[doc.state];
+  return (
+    <li className="border-b border-line px-5 py-3 last:border-b-0">
+      <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
+        <Icon name="file" className="mt-0.5 text-ink-500" />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2"><span className="text-base font-medium">{doc.name}</span><Badge tone={s.tone}>{s.label}</Badge></div>
+          <div className="text-sm text-ink-600">{doc.templateId ? `${TEMPLATE_KIND[doc.kind]}. ` : ''}{docNote(doc, bankShort)}</div>
+          {doc.enclosures && (
+            <div className="mt-2 text-sm">
+              <div className="font-medium text-ink-800">Enclosures listed in the letter ({doc.enclosures.length})</div>
+              <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-ink-600">{doc.enclosures.map((e) => <li key={e}>{e}</li>)}</ol>
+            </div>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-1.5 max-md:basis-full max-md:pl-7">
+          <OpenFile id={doc.pdfFileId} label="Open PDF" size="sm" variant="ghost" />
+          <OpenFile id={doc.wordFileId} label="Download Word" size="sm" />
+          {doc.templateId && <OpenFile id={doc.pdfFileId} label="Download PDF" size="sm" />}
+        </div>
+      </div>
+    </li>
+  );
+}
+
+export function DocumentsTab({ pack, editable }: { pack: Pack; editable: boolean }) {
+  const { act, busy } = useWork();
+  const b = useLookups().bank(pack.bank);
+  const templates = pack.docs.filter((d) => d.templateId).length;
+  const ready = pack.docs.filter((d) => d.state === 'ready').length;
+  return (
+    <Card>
+      <CardHeader level={3} title={`${b?.short ?? 'Bank'} document set`}
+        meta={`${ready} of ${plural(pack.docs.length, 'document')} ready. ${plural(templates, 'template')} filled, last on ${when(pack.generatedAt)}.`}
+        actions={editable ? <Button size="sm" icon="refresh" busy={busy} onClick={() => act({ type: 'generatePack', bank: pack.bank }, 'Documents generated again', { description: "The bank's current templates are used." })}>Generate again with current templates</Button> : undefined} />
+      {pack.docs.length === 0
+        ? <Empty icon="file" title="No documents yet">The documents are generated from the bank's templates when the LC draft is made.</Empty>
+        : <ul>{pack.docs.map((d) => <DocRow key={d.templateId ?? d.name} doc={d} bankShort={b?.short ?? 'The bank'} />)}</ul>}
+      <p className="border-t border-line px-5 py-3 text-sm text-ink-500">Documents are produced unsigned, for signature by hand. Word and PDF copies carry the same values.</p>
+    </Card>
+  );
+}

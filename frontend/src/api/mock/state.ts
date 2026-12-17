@@ -1,23 +1,28 @@
-// Purpose: the mock adapter's in-memory database and the read models built from it.
+// Purpose: the mock adapter's shared in-memory database, the signed-in demo user and the read
+// models built from it. Step data lives in the area modules:
+//   area123.ts  steps 1 to 3 and the mailbox   (store, detail123, h123)
+//   area4.ts    step 4 financing               (store, detail4, h4)
+//   area5.ts    step 5 LC drafts               (store, detail5, h5)
+//   mis.ts      MIS views and report schedules
 // Scope: demo only. Lives for the browser session; a reload resets it.
-import { NEXT_ACTION, swiftFields, vesselChecks } from '../domain';
-import type { AuditEntry, Pack, StepNo, SwiftField, Trade, TradeDetail } from '../types';
+import type { TradeAction } from '../contract';
+import { NEXT_ACTION } from '../domain';
+import type { Access, Area, AuditEntry, Me, StepNo, Trade, TradeDetail } from '../types';
+import { detail123 } from './area123';
+import { detail4 } from './area4';
+import { detail5, lcNeedsMe } from './area5';
 import * as M from './seedMasters';
 import * as S from './seedTrades';
 import * as X from './seedMails';
+import * as L from './seedLcs';
 
 const clone = <T,>(v: T): T => structuredClone(v);
 
 export const db = {
-  me: clone(M.me), mailbox: clone(M.mailbox), suppliers: clone(M.suppliers), banks: clone(M.banks),
+  meId: M.meId, mailbox: clone(M.mailbox), lists: clone(M.lists), suppliers: clone(M.suppliers), banks: clone(M.banks),
   commodities: clone(M.commodities), ports: clone(M.ports), vessels: clone(M.vessels), rules: clone(M.rules),
   users: clone(M.users), roleMatrix: clone(M.roleMatrix), templates: clone(M.templates), audit: clone(M.audit),
-  reports: clone(M.reports), trades: clone(S.trades), tcFields: clone(S.tcFields), compare: clone(S.compare),
-  manualLines: clone(S.manualLines), vesselEmails: clone(S.vesselEmails), financing: clone(S.financing),
-  mails: clone(X.mails), lcs: clone(X.lcs),
-  packs: { 'T-208': ['ubi', 'ib', 'cbi'].map((bank) => ({ bank, state: 'draft', edits: {} })) } as Record<string, Pack[]>,
-  accepted: {} as Record<string, Record<string, boolean>>,
-  q88Pending: { 'T-208': ['Vetting approval', 'ExxonMobil, valid until 30 Sep 2026'], 'T-223': ['Vetting approval', 'Shell, valid until 12 Jan 2027'] } as Record<string, [string, string] | undefined>,
+  reports: clone(M.reports), trades: clone(S.trades), mails: clone(X.mails), lcs: clone(L.lcs),
 };
 
 export const find = {
@@ -26,78 +31,54 @@ export const find = {
   bank: (id: string) => db.banks.find((b) => b.id === id)!,
   port: (id: string) => db.ports.find((p) => p.id === id)!,
   commodity: (id: string) => db.commodities.find((c) => c.id === id)!,
-  vessel: (imo?: string) => db.vessels.find((v) => v.imo === imo),
+  vessel: (imo?: string | null) => db.vessels.find((v) => v.imo === imo),
+  user: (id: string) => db.users.find((u) => u.id === id),
 };
+
+/** The signed-in demo user, with access worked out from the role matrix (Q14). */
+export function me(): Me {
+  const u = find.user(db.meId) ?? db.users[0];
+  const col = db.roleMatrix.roles.indexOf(u.role);
+  const access = Object.fromEntries(db.roleMatrix.areas.map((a) => [a.key, (col >= 0 ? a.access[col] : 'none') as Access])) as Record<Area, Access>;
+  const initials = u.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+  return { id: u.id, name: u.name, role: u.role, title: u.title, initials, isAdmin: access.admin === 'edit', access };
+}
+/** The access area that owns each step. */
+export const STEP_AREA: Record<StepNo, Area> = { 1: 'trade', 2: 'trade', 3: 'vessel', 4: 'financing', 5: 'lc' };
+export const canEdit = (area: Area) => me().access[area] === 'edit';
 
 export function nowStamp() {
   const d = new Date();
   return `17 Dec 2026 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-export function log(what: string, ref: string) {
-  db.audit.unshift({ t: nowStamp(), who: db.me.name, what, ref } satisfies AuditEntry);
+/** Writes one audit line as the signed-in user. A field edit passes field, from and to. */
+export function log(what: string, ref: string, edit?: Pick<AuditEntry, 'field' | 'from' | 'to'>, who = me().name) {
+  db.audit.unshift({ t: nowStamp(), who, what, ref, ...edit } satisfies AuditEntry);
 }
 
-/** The list-level read model: adds the next action and whether it waits on the user. */
-export function toTrade(t: (typeof db.trades)[number]): Trade {
+type StoredTrade = (typeof db.trades)[number];
+/** The list-level read model: adds the next action and whether it waits on this user's role. */
+export function toTrade(t: StoredTrade): Trade {
   const st = t.status[t.current];
   const next = st === 'waiting' ? 'Waiting for the counter-signed trade confirmation' : t.status[5] === 'done' ? 'All LCs issued' : NEXT_ACTION[t.current];
-  return { ...clone(t), next, needsMe: st === 'active' };
-}
-
-function genFields(t: (typeof db.trades)[number]) {
-  const s = find.supplier(t.supplier);
-  const f = (group: string, key: string, value: string, confidence: number) => ({ group, key, value, original: value, confidence, edited: false, checked: confidence >= 90 });
-  return [f('Reference', 'Contract no', t.tc, 96), f('Reference', 'Trade date', t.received, 98), f('Parties', 'Seller', s.name, 97), f('Parties', 'Buyer', 'Emami Agrotech Ltd', 99),
-    f('Parties', 'Broker', t.broker, 93), f('Commercial', 'Commodity', find.commodity(t.commodity).name, 95), f('Commercial', 'Quantity', `${t.qty.toLocaleString('en-US')} MT (+/- ${t.tol}% seller option)`, 97),
-    f('Commercial', 'Origin', t.origin, 92), f('Commercial', 'Basis', t.basis, 95), f('Commercial', 'Price', `USD ${t.price.toLocaleString('en-US')}.00 per MT`, 97),
-    f('Commercial', 'Payment', t.payment, 94), f('Commercial', 'Shipment', t.shipment, 95)];
-}
-
-export function ensureStepData(id: string) {
-  const t = find.trade(id)!;
-  db.tcFields[id] ??= genFields(t);
-  db.compare[id] ??= [
-    { field: 'Seller', tc: find.supplier(t.supplier).name, contract: find.supplier(t.supplier).name, kind: 'match' },
-    { field: 'Quantity', tc: `${t.qty.toLocaleString('en-US')} MT`, contract: `${t.qty.toLocaleString('en-US')} metric tonnes`, kind: 'match' },
-    { field: 'Payment', tc: t.payment, contract: t.payment, kind: 'match' },
-  ];
-  db.accepted[id] ??= t.status[3] === 'done' ? { age: true, draft: true } : {};
-  return t;
-}
-
-export function swiftFor(id: string, bankId: string): SwiftField[] {
-  const t = find.trade(id)!;
-  const fin = db.financing[id];
-  const pack = db.packs[id]?.find((p) => p.bank === bankId);
-  const base = swiftFields({ t: toTrade(t), bank: find.bank(bankId), fin, supplier: find.supplier(t.supplier), port: find.port(t.port),
-    commodity: find.commodity(t.commodity), confirmBank: fin.confirm ? find.bank(fin.confirm.bank) : undefined });
-  return base.map((f, i) => (pack?.edits[i] != null ? { ...f, value: pack.edits[i], edited: true } : f));
+  return { ...clone(t), next, needsMe: st === 'active' && canEdit(STEP_AREA[t.current]) && (t.current !== 5 || lcNeedsMe(t.id)) };
 }
 
 export function toDetail(id: string): TradeDetail {
-  const t = ensureStepData(id);
-  const v = find.vessel(t.vessel);
-  const why = (field: string) => S.varNotes[`${id} ${field}`] ?? S.varNotes[field];
-  return {
-    ...toTrade(t),
-    tcFields: clone(db.tcFields[id]),
-    compare: db.compare[id].map((r) => ({ ...r, why: r.kind === 'var' ? why(r.field) : undefined })),
-    manualLines: clone(db.manualLines[id] ?? []),
-    checks: v ? vesselChecks(toTrade(t), v, find.port(t.port), db.rules) : [],
-    accepted: clone(db.accepted[id]),
-    vesselEmails: clone(db.vesselEmails[id] ?? []),
-    newQ88Item: db.q88Pending[id],
-    financing: clone(db.financing[id]),
-    packs: clone(db.packs[id] ?? []),
-    log: db.audit.filter((a) => a.ref === id),
-  };
+  const t = find.trade(id)!;
+  return { ...toTrade(t), ...detail123(id), ...detail4(id), ...detail5(id), log: db.audit.filter((a) => a.ref === id) };
 }
 
+/** Marks a step done and opens the next one. */
 export function advance(id: string, step: StepNo, msg: string) {
   const t = find.trade(id)!;
   t.status[step] = 'done';
-  t.doneNotes[step] = `${msg}, 17 Dec 2026`;
+  t.doneNotes[step] = `${msg}, ${nowStamp().slice(0, 11)}`;
   if (step < 5) { t.status[(step + 1) as StepNo] = 'active'; t.current = (step + 1) as StepNo; }
   log(msg, id);
 }
+
+/** One handler per TradeAction type. Area modules export the handlers for their own actions. */
+export type Handler<K extends TradeAction['type']> = (id: string, a: Extract<TradeAction, { type: K }>) => void;
+export type Handlers = { [K in TradeAction['type']]: Handler<K> };
