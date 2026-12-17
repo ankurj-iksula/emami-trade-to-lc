@@ -108,6 +108,7 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
+    "EXCEPTION_HANDLER": "apps.core.api.handle_error",
 }
 
 # Background jobs kept in the same database (no Redis, decided with the stack).
@@ -125,3 +126,41 @@ SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 # Scripts in the page cannot read the session cookie.
 SESSION_COOKIE_HTTPONLY = True
+
+# Background jobs run inline when Q_SYNC is on (tests and quick local checks).
+Q_CLUSTER["sync"] = env_flag("Q_SYNC", False)
+
+# Outside services. Each empty value switches to its local stand-in (see apps/core/providers.py).
+# Shared mailbox through Microsoft Graph.
+GRAPH = {
+    "tenant_id": env_text("GRAPH_TENANT_ID"),
+    "client_id": env_text("GRAPH_CLIENT_ID"),
+    "client_secret": env_text("GRAPH_CLIENT_SECRET"),
+    "mailbox": env_text("GRAPH_MAILBOX"),
+}
+# Local mail folder used when Graph is not configured: drop .eml files in maildrop/inbox.
+MAIL_DROP_DIR = BACKEND_DIR / "maildrop"
+# Azure OpenAI deployments for classification and extraction.
+AZURE_OPENAI = {
+    "endpoint": env_text("AZURE_OPENAI_ENDPOINT"),
+    "api_key": env_text("AZURE_OPENAI_API_KEY"),
+    "api_version": env_text("AZURE_OPENAI_API_VERSION", "2024-10-21"),
+    "classify_deployment": env_text("AZURE_OPENAI_CLASSIFY_DEPLOYMENT"),
+    "extract_deployment": env_text("AZURE_OPENAI_EXTRACT_DEPLOYMENT"),
+}
+# Azure AI Document Intelligence for scanned pages and Word files.
+DOCUMENT_INTELLIGENCE = {
+    "endpoint": env_text("DOCINTEL_ENDPOINT"),
+    "api_key": env_text("DOCINTEL_API_KEY"),
+}
+# Azure Blob Storage for every stored file.
+BLOB_STORAGE = {
+    "connection_string": env_text("AZURE_STORAGE_CONNECTION_STRING"),
+    "container": env_text("AZURE_STORAGE_CONTAINER", "trade-lc"),
+}
+# Gotenberg service that turns Word files into PDF.
+GOTENBERG_URL = env_text("GOTENBERG_URL")
+# Seconds to wait for any outside service before giving up (scale rule: every call has a timeout).
+OUTSIDE_CALL_TIMEOUT_SECONDS = 60
+# Largest upload accepted from a user, in bytes (20 MB).
+MAX_UPLOAD_BYTES = 20 * 1024 * 1024

@@ -1,0 +1,97 @@
+"""Module: core / shared API pieces.
+Maps typed errors to HTTP answers, checks uploads, and gives every API view the same access helpers.
+Scope: infra
+"""
+
+import logging
+
+from django.conf import settings
+from django.http import Http404
+from rest_framework.response import Response
+from rest_framework.views import exception_handler
+
+from apps.core.errors import AppError, NotFound, ValidationFailed
+from apps.extraction.readers import kind_of_file
+
+# Structured API log.
+log = logging.getLogger("trade_lc.api")
+
+
+def handle_error(error, context):
+    """Purpose:  Turn typed errors into one JSON shape: {"code", "message"}.
+    Inputs:   error - the raised exception; context - DRF view context.
+    Output:   the HTTP response, or None to let Django show a server error.
+    Errors:   none.
+    Security: OWASP A10 - safe message only; internal detail goes to the log, never the browser.
+    Scope:    infra
+    """
+    # Typed errors from the services.
+    if isinstance(error, AppError):
+        # One log line with the code only.
+        log.info("request_refused", extra={"event": "request_refused", "code": error.code})
+        # Stable shape for the screens.
+        return Response({"code": error.code, "message": error.message}, status=error.http_status)
+    # Django's own 404 takes the same shape.
+    if isinstance(error, Http404):
+        # Same message as NotFound.
+        return Response({"code": "NOT_FOUND", "message": "The record was not found."}, status=404)
+    # DRF errors (validation, sign-in) keep DRF's handling.
+    return exception_handler(error, context)
+
+
+def get_or_404(queryset, pk):
+    """Purpose:  Load one record or raise the typed NotFound.
+    Inputs:   queryset - records the user may see; pk - record id.
+    Output:   the record.
+    Errors:   NotFound when it does not exist in the queryset.
+    Security: OWASP A01 - the same answer for missing and hidden records.
+    Scope:    infra
+    """
+    # One query.
+    record = queryset.filter(pk=pk).first()
+    # Missing or hidden.
+    if record is None:
+        # Typed error.
+        raise NotFound(code="NOT_FOUND", message="The record was not found.")
+    # Found.
+    return record
+
+
+def read_upload(request) -> dict:
+    """Purpose:  Check and read the file a user uploaded.
+    Inputs:   request - request with a "file" part.
+    Output:   {"name", "content_type", "content"}.
+    Errors:   ValidationFailed when the file is missing, too large or of an unsupported type.
+    Security: OWASP A04 unrestricted upload - type and size are checked before anything is stored.
+    Scope:    SOW step 2 (manual upload)
+    """
+    # The uploaded file.
+    upload = request.FILES.get("file")
+    # A file is required.
+    if upload is None:
+        # Refuse.
+        raise ValidationFailed(code="UPLOAD_MISSING", message="Choose a file to upload.")
+    # Declared type, empty when the browser sent none.
+    content_type = upload.content_type or ""
+    # Size and type rules.
+    check_upload(upload.name, content_type, upload.size)
+    # File parts.
+    return {"name": upload.name, "content_type": content_type, "content": upload.read()}
+
+
+def check_upload(name: str, content_type: str, size_bytes: int) -> None:
+    """Purpose:  Refuse an upload that is too large or not a readable document type.
+    Inputs:   name - file name; content_type - declared type; size_bytes - file size.
+    Output:   none.
+    Errors:   ValidationFailed.
+    Security: OWASP A04 unrestricted upload.
+    Scope:    SOW step 2 (manual upload)
+    """
+    # Size limit.
+    if size_bytes > settings.MAX_UPLOAD_BYTES:
+        # Refuse.
+        raise ValidationFailed(code="UPLOAD_TOO_LARGE", message="The file must be 20 MB or smaller.")
+    # Readable types only.
+    if kind_of_file(name, content_type) == "other":
+        # Refuse.
+        raise ValidationFailed(code="UPLOAD_TYPE", message="Upload a PDF, Word or image file.")

@@ -3,6 +3,11 @@ The only function that writes audit rows. Every module calls record_action after
 Scope: SOW steps 1-6
 """
 
+from functools import reduce
+from operator import or_
+
+from django.db.models import Q, QuerySet
+
 from apps.core.models import AuditEntry
 
 # Longest note kept; longer notes are cut, never rejected.
@@ -28,3 +33,33 @@ def record_action(actor, action: str, record, note: str = "") -> AuditEntry:
         record_id=str(record.pk),
         note=note[:NOTE_MAX_CHARS],
     )
+
+
+def record_key(record) -> Q:
+    """Purpose:  Build the audit filter for one record.
+    Inputs:   record - a saved model instance.
+    Output:   a filter on record type and id.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW steps 1-6
+    """
+    # Same naming as record_action.
+    return Q(record_type=f"{record._meta.app_label}.{record.__class__.__name__}", record_id=str(record.pk))
+
+
+def history_for(records) -> QuerySet:
+    """Purpose:  Give the audit rows of several records together, newest first.
+    Inputs:   records - model instances; None entries are skipped.
+    Output:   queryset of audit rows with their actors.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW steps 1-6 (audit trail shown on each record)
+    """
+    # Filters for the records that exist.
+    keys = [record_key(record) for record in records if record is not None]
+    # No records, no rows.
+    if not keys:
+        # Empty result.
+        return AuditEntry.objects.none()
+    # Any of the records.
+    return AuditEntry.objects.filter(reduce(or_, keys)).select_related("actor")

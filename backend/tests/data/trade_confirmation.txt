@@ -1,0 +1,14 @@
+Confirmation of Trade
+Contract No: TST-TC-001
+Date: 14 August 2025
+Seller: Alpha Oils Trading SA
+Buyer: Emami Agrotech Ltd
+Broker: Test Broking Pte Ltd
+Commodity: Crude Degummed Soybean Oil
+Quantity: 5,000 MT
+Tolerance: 2% seller's option
+Origin: Argentina
+Basis: CNF Kandla
+Price: USD 1,174.00 PMT
+Payment Terms: 100% LC at sight
+Shipment: 01 Aug - 31 Aug 2025
