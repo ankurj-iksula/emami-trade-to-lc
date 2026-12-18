@@ -21,8 +21,10 @@ from apps.extraction.models import ExtractedField, Extraction
 from apps.financing.models import BankQuote, FinancingRequest
 from apps.financing.quotes import on_bank_quote
 from apps.lc.generate import on_paper, read_template
+from apps.lc.models import LCApplication
+from apps.lc.sources import live_values
 from apps.mailbox.models import Attachment, DocumentKind
-from apps.masters.models import BankTemplate
+from apps.masters.models import BankTemplate, Commodity
 from apps.masters.writers import save_master
 from apps.trades.models import Trade
 from apps.trades.reconcile import compare_field
@@ -350,6 +352,22 @@ def test_dates_in_the_bank_form_read_like_the_screen(lc_world):
     text = Document(io.BytesIO(served.content)).paragraphs[0].text
     # Both dates in words.
     assert text == f"Shipment 31 Jan 2026, dated {timezone.localdate():%d %b %Y}"
+
+
+def test_bank_form_gets_the_hs_code_of_the_chosen_commodity(lc_world):
+    """The HS code comes from the commodity master; with no commodity chosen the form stays empty."""
+    # Trade and its sources.
+    trade = lc_world["trade"]
+    # An LC draft of each bank.
+    assert act_lc(lc_world["users"][0], trade, {"type": "createLc"}).status_code == 200
+    # Nobody chose a commodity.
+    assert live_values(LCApplication.objects.filter(trade=trade).first())["hsCode"] == ""
+    # Chosen in Step 1.
+    trade.commodity_master = Commodity.objects.create(description="Test oil", hs_code="15071000")
+    # Saved.
+    trade.save()
+    # Read for the form.
+    assert live_values(LCApplication.objects.filter(trade=trade).first())["hsCode"] == "15071000"
 
 
 @pytest.mark.parametrize("value", ["SC-2026-01-31", "2026-99-99", "", ["2026-01-31"]])

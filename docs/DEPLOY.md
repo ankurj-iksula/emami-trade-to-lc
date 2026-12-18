@@ -236,7 +236,7 @@ You can type them in under Admin, or fill the Excel file `Emami_Questions_and_Ma
      web python manage.py load_masters /masters/Emami_Questions_and_Masters.xlsx --files /masters --check
    ```
 
-4. Run the same command without `--check` to load it. If one cell is wrong, nothing is saved.
+4. Run the same command without `--check` to load it. If one cell is wrong, nothing is saved. Add `--skip M7` to leave out the Users sheet until the roles in it are confirmed.
 5. You can correct the Excel file and load it again. Existing records are changed, not doubled. An empty cell in the settings sheet keeps the value the app has now.
 6. With `DEMO_SIGN_IN=true`, give each loaded user a password as in step 11.
 7. The loader never makes a full administrator. Use `createsuperuser` for that.

@@ -334,8 +334,8 @@ class Port(models.Model):
     kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.DISCHARGE)
     # Maximum draft in metres.
     max_draft_m = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
-    # Whether the port is ISPS compliant.
-    is_isps = models.BooleanField(default=True)
+    # Whether the port is ISPS compliant; empty when nobody has said.
+    is_isps = models.BooleanField(null=True, blank=True)
 
     class Meta:
         """Purpose:  Table options for ports.

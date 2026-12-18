@@ -35,12 +35,14 @@ class Command(BaseCommand):
         parser.add_argument("workbook", help="the filled Excel file")
         # Word forms of the banks.
         parser.add_argument("--files", help="folder with the bank Word forms named in sheet M3")
+        # Sheets to leave out, for example the users until their roles are confirmed.
+        parser.add_argument("--skip", nargs="+", default=[], help="sheets to leave out, for example M7")
         # Check only.
         parser.add_argument("--check", action="store_true", help="only list the problems, save nothing")
 
     def handle(self, *args, **options) -> None:
         """Purpose:  Check or load the workbook and print the result.
-        Inputs:   args - unused; options - workbook, files, check.
+        Inputs:   args - unused; options - workbook, files, skip, check.
         Output:   none; prints the rows per sheet.
         Errors:   CommandError for an unreadable file, or with the list of problems.
         Security: run by the server administrator only; no password is read or set.
@@ -48,8 +50,10 @@ class Command(BaseCommand):
         """
         # Folder of the Word forms.
         files = Path(options["files"]) if options["files"] else None
+        # The sheets to use.
+        book = without(book_at(options["workbook"]), options["skip"])
         # Load, or only check.
-        counts, problems = load_workbook_sheets(book_at(options["workbook"]), files, not options["check"])
+        counts, problems = load_workbook_sheets(book, files, not options["check"])
         # Problems: nothing was saved.
         if problems:
             # Every problem on its own line.
@@ -60,6 +64,28 @@ class Command(BaseCommand):
             self.stdout.write(f"{title}: {count}")
         # What happened.
         self.stdout.write("Checked, nothing saved." if options["check"] else "Loaded.")
+
+
+def without(book, skipped: list[str]):
+    """Purpose:  Leave sheets out of a load; the Excel file itself is not changed.
+    Inputs:   book - the open workbook; skipped - starts of sheet titles, for example ["M7"].
+    Output:   the workbook without those sheets.
+    Errors:   CommandError when no sheet has that start, so a typing mistake never loads a sheet.
+    Security: OWASP A01 - the users sheet can be left out until its roles are confirmed.
+    Scope:    D27
+    """
+    # Each sheet to leave out.
+    for start in skipped:
+        # Sheets with this start.
+        found = [sheet for sheet in book if sheet.title.startswith(start)]
+        # A typing mistake.
+        if not found:
+            # Stop before anything is loaded.
+            raise CommandError(f'No sheet starts with "{start}".')
+        # Out of the copy in memory.
+        book.remove(found[0])
+    # What is left.
+    return book
 
 
 def book_at(path: str):

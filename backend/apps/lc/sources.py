@@ -242,6 +242,7 @@ GETTERS = {
     "fema": lambda c: "Yes" if c.app.fema_confirmed else "",
     "ogl": lambda c: c.app.ogl_status,
     "insuranceValue": lambda c: money(c.app.insurance_value),
+    "hsCode": lambda c: getattr(c.trade.commodity_master, "hs_code", ""),
 }
 
 

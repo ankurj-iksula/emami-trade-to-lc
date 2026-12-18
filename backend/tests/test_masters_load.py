@@ -272,3 +272,25 @@ def test_user_without_a_role_reads_no_settings(client):
     client.force_login(User.objects.create_user("nobody"))
     # Closed.
     assert {client.get(f"/api/{page}").status_code for page in ("masters", "settings/company")} == {403}
+
+
+def test_users_sheet_can_be_left_out(tmp_path):
+    """The users wait until their roles are confirmed; a wrong sheet name loads nothing."""
+    # A typing mistake.
+    with pytest.raises(CommandError, match='No sheet starts with "M77"'):
+        # Refused.
+        call_command("load_masters", workbook(tmp_path), files=str(tmp_path), skip=["M77"])
+    # Nothing loaded.
+    assert not Bank.objects.exists()
+    # Without the users.
+    call_command("load_masters", workbook(tmp_path), files=str(tmp_path), skip=["M7"])
+    # The bank only.
+    assert Bank.objects.exists() and not User.objects.exists()
+
+
+def test_empty_isps_cell_is_not_a_yes(tmp_path):
+    """A port nobody has checked for ISPS is stored as not known."""
+    # No answer in the sheet.
+    call_command("load_masters", workbook(tmp_path, M5={3: None}), files=str(tmp_path))
+    # Not known.
+    assert Port.objects.get().is_isps is None

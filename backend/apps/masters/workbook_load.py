@@ -259,7 +259,7 @@ SHEETS = (
     )),
     ("M5", load_port, (
         ("Port name", "name", wb.plain), ("Load or discharge", "type", wb.plain),
-        ("Maximum draft", "draft", wb.amount), ("ISPS", "isps", wb.flag),
+        ("Maximum draft", "draft", wb.amount), ("ISPS", "isps", wb.flag_or_empty),
     )),
     ("M6", load_vessel, (
         ("Vessel name", "name", wb.plain), ("IMO", "imo", wb.plain), ("Flag", "flag", wb.plain),

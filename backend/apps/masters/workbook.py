@@ -62,6 +62,18 @@ def flag(value) -> bool:
     return answer == "yes"
 
 
+def flag_or_empty(value) -> bool | None:
+    """Purpose:  A Yes or No cell where empty means "not known".
+    Inputs:   value - cell value.
+    Output:   True, False, or None for an empty cell.
+    Errors:   ValidationFailed for any other text.
+    Security: a fact nobody stated is never filled in as a yes.
+    Scope:    D27, D29
+    """
+    # Empty stays empty.
+    return flag(value) if plain(value) else None
+
+
 def amount(value):
     """Purpose:  A number cell.
     Inputs:   value - cell value; text such as "1,200" also counts.
