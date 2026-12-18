@@ -247,6 +247,13 @@ You can type them in under Admin, or fill the Excel file `Emami_Questions_and_Ma
 2. Open `https://trade.example.com/api/health`. It must show `{"status": "ok"}`.
 3. Run `curl -i https://trade.example.com/api/me`. Without signing in it must answer `401`.
 4. Sign in with a workshop user and open a trade.
+5. Check that the PDF converter runs. The answer must contain `"status":"up"`:
+
+   ```
+   docker compose -f docker-compose.prod.yml exec web python -c "import urllib.request as u; print(u.urlopen('http://gotenberg:3000/health', timeout=10).read().decode())"
+   ```
+
+6. Before the workshop, generate one LC pack on a test trade. Each bank form must have a Word file and a PDF file. If there is only Word, check `GOTENBERG_URL` in `.env.production`.
 
 ### 13. See the logs
 
