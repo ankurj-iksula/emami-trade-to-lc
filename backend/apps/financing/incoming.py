@@ -4,6 +4,7 @@ Scope: decisions D34, D35, D41, D43; BRD S4-A04, S4-D02
 """
 
 import re
+from itertools import chain
 
 from django.db import transaction
 from django.utils import timezone
@@ -19,6 +20,7 @@ from apps.financing.models import FundingQuote, QuoteRequest
 from apps.financing.quote_match import compare, line_for
 from apps.financing.quote_text import LINE_NAME, Block, from_reading, read_blocks
 from apps.financing.terms import terms_of
+from apps.mailbox.models import DocumentKind
 from apps.plan import hooks
 from apps.plan.lines import is_cad, is_locked, live_lines
 from apps.plan.locks import lock_plan
@@ -26,6 +28,8 @@ from apps.plan.models import LCLine
 from apps.plan.sources import is_ours
 from apps.trades.models import Trade
 
+# What makes a number a rate.
+CLEAR_RATE = re.compile(r"%|\b(?:percent|bps?|SOFR|EURIBOR|SONIA|LIBOR)\b", re.IGNORECASE)
 # The subject of a reply.
 REPLY = re.compile(r"\s*(?:re|aw)\s*:", re.IGNORECASE)
 # Rates that the sender only answered.
@@ -62,6 +66,37 @@ def labelled_blocks(email) -> list[Block]:
     """
     # Its text.
     return read_blocks(email.body_text, email.sender) if email else []
+
+
+def has_clear_rate(blocks: list[Block]) -> bool:
+    """Purpose:  Say whether labelled text really has a rate, and not only a number.
+    Inputs:   blocks - read from the text.
+    Output:   True with a percentage, basis points or a base rate.
+    Errors:   none.
+    Security: none.
+    Scope:    decisions D34, D41
+    """
+    # Every part of every LC.
+    parts = chain.from_iterable(block.parts.values() for block in blocks)
+    # One is enough.
+    return any(CLEAR_RATE.search(part["rate"]) for part in parts)
+
+
+def recognise(email) -> str | None:
+    """Purpose:  Recognise a quote without the AI: the answer of a bank to a request of the system, or a
+              colleague's email with labelled rates.
+    Inputs:   email - the stored email.
+    Output:   the kind, or None.
+    Errors:   none.
+    Security: the kind gives no rights; the sender is checked when the quote is stored.
+    Scope:    decisions D35, D41, D43
+    """
+    # A bank answers.
+    is_answer = asks.answered_ask(email) is not None
+    # Finance writes.
+    is_final = is_ours(email.sender) and has_clear_rate(labelled_blocks(email))
+    # Else the AI decides.
+    return DocumentKind.BANK_QUOTE if is_answer or is_final else None
 
 
 def name_by_subject(blocks: list[Block], subject: str) -> None:

@@ -61,6 +61,8 @@ def register_step() -> None:
     outbound.on_outcome(OutboundEmail.Purpose.QUOTE_ASK, request.note_thread)
     # Quotes that arrive.
     routing.register(DocumentKind.BANK_QUOTE, incoming.on_bank_quote)
+    # Known without the AI.
+    routing.RECOGNISERS.append(incoming.recognise)
     # And are taken off again.
     routing.register_detacher(DocumentKind.BANK_QUOTE, incoming.detach)
     # Trade screen.

@@ -5,11 +5,13 @@ Scope: decisions D35, D41, D43; DEV_CHANGES section 0
 # ruff: noqa: F811 - pytest fixtures are named as arguments
 
 import pytest
+from django.utils import timezone
 
+from apps.extraction.jobs import process_email
 from apps.extraction.routing import route
 from apps.financing import incoming, request
 from apps.financing.models import BankAsk, FundingQuote
-from apps.mailbox.models import OutboundEmail
+from apps.mailbox.models import DocumentKind, InboundEmail, OutboundEmail
 from apps.masters.models import AppSetting
 from tests.line_helpers import add_line, quote_email
 from tests.mis_helpers import column_of, table_of
@@ -205,3 +207,39 @@ def test_plan_export_has_the_lines_on_screen(plan, lines):
     wrong = plan["finance"].post("/api/exports/plan", {"filters": {"group": "other"}}, format="json")
     # Plain refusal.
     assert wrong.status_code == 422
+
+
+def received(sender: str, subject: str, text: str) -> InboundEmail:
+    """An email as the mailbox stores it, after the job has read it."""
+    # Stored.
+    email = InboundEmail.objects.create(
+        graph_message_id=subject, sender=sender, subject=subject, body_text=text, received_at=timezone.now()
+    )
+    # The job.
+    process_email(email.pk)
+    # Read again.
+    email.refresh_from_db()
+    # With its kind.
+    return email
+
+
+def test_quotes_are_recognised_without_the_ai(plan, lines):
+    """The answer of a bank and the final email of finance are quotes by rule, also without the AI (D41)."""
+    # Asked.
+    ask(plan, lines[:1])
+    # The request.
+    number, bank = BankAsk.objects.get().pk, plan["banks"][0].rfq_email
+    # No word the key word reader knows.
+    reply = received(bank, f"Re: Quote please [ASK-{number}]", "Confirmation: 0.50% p.a.")
+    # Stored with the request.
+    assert (reply.kind, BankAsk.objects.get().reply) == (DocumentKind.BANK_QUOTE, {"conf": "0.50% p.a."})
+    # The final email.
+    text = f"LC line: LC-{lines[0].pk}\nConfirmation: Bank Beta, 0.45% p.a."
+    # From a user with the right.
+    assert received(plan["boss"].email, "Final", text).kind == DocumentKind.BANK_QUOTE
+    # It is the go-ahead.
+    assert FundingQuote.objects.get().go_ahead_by_email
+    # An outsider's email with the same text is left to the AI.
+    assert received("desk@outside.example", "Offer", text).kind == DocumentKind.OTHER
+    # And so is a colleague's email without rates.
+    assert received(plan["boss"].email, "Lunch", "Confirmation: see you at 1 pm").kind == DocumentKind.OTHER

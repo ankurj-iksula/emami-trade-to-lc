@@ -11,12 +11,15 @@ from django_q.tasks import async_task
 from apps.core.errors import AppError
 from apps.core.providers import ai_client, document_reader, file_store, mail_client
 from apps.extraction.routing import recognise, route
+from apps.extraction.schemas import fields_for
 from apps.extraction.service import ExtractionService, SourceText
 from apps.mailbox.intake import MailIntake
 from apps.mailbox.models import DocumentKind, InboundEmail
 
 # Structured job log.
 log = logging.getLogger("trade_lc.jobs")
+# No text for the AI: the step module reads the file itself.
+OWN_READER = SourceText("", "own_reader", 0)
 
 
 def queue_email(email_id: int) -> None:
@@ -83,6 +86,20 @@ def process_email(email_id: int) -> str:
     return email.status
 
 
+def source_of(service: ExtractionService, email: InboundEmail, known: str | None) -> SourceText:
+    """Purpose:  The text the AI reads of an email.
+    Inputs:   service; email; known - the kind a rule found, or None.
+    Output:   body plus file text; nothing for a known kind without fields, which has its own reader.
+    Errors:   none.
+    Security: none.
+    Scope:    decisions D31, D41
+    """
+    # An LC plan is not sent to the AI.
+    has_own_reader = known is not None and not fields_for(known)
+    # Text.
+    return OWN_READER if has_own_reader else service.email_text(email)
+
+
 def run_pipeline(email: InboundEmail) -> None:
     """Purpose:  Read, classify, extract and route one email.
     Inputs:   email - the stored email.
@@ -95,8 +112,8 @@ def run_pipeline(email: InboundEmail) -> None:
     service = extraction_service()
     # Kinds that a rule knows, for example the LC plan by its Excel file.
     known = recognise(email)
-    # Body plus file text; a file with its own reader is not sent to the AI.
-    source = SourceText("", "own_reader", 0) if known else service.email_text(email)
+    # What the AI reads.
+    source = source_of(service, email, known)
     # Kind of email.
     kind = service.keep_kind(email, known) if known else service.classify(email, source)
     # Non-trade emails stop here.

@@ -8,7 +8,7 @@ export interface TabDef { value: string; label: ReactNode; count?: number }
 export function Tabs({ value, onChange, tabs, children, label }: { value: string; onChange: (v: string) => void; tabs: TabDef[]; children: ReactNode; label: string }) {
   return (
     <T.Root value={value} onValueChange={(v) => onChange(String(v))}>
-      <T.List aria-label={label} className="relative mb-4 flex gap-1 overflow-x-auto border-b border-line">
+      <T.List aria-label={label} className="relative mb-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-line">
         {tabs.map((t) => (
           <T.Tab key={t.value} value={t.value}
             className="relative -mb-px inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap px-3 text-base font-medium text-ink-600 outline-none transition-colors hover:text-ink-950 data-active:text-ink-950 focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-brand-500">
