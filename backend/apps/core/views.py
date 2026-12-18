@@ -187,6 +187,21 @@ def require_admin_view(user) -> None:
         raise AccessDenied(code="ADMIN_VIEW_DENIED", message="You do not have access to view this.")
 
 
+def require_setup_view(user) -> None:
+    """Purpose:  Stop the request unless the user may read master data and settings.
+    Inputs:   user - the request user.
+    Output:   none.
+    Errors:   AccessDenied.
+    Security: OWASP A01 - any role, or an administrator; the first administrator of a new server has no
+              role yet and must be able to fill the masters.
+    Scope:    proposal admin screens; D27
+    """
+    # A role or the admin right.
+    if not (roles_of(user) or is_admin(user)):
+        # Same message as the area checks.
+        raise AccessDenied(code="SETUP_VIEW_DENIED", message="You do not have access to view this.")
+
+
 def require_audit_view(user) -> None:
     """Purpose:  Refuse users who may not read the audit trail.
     Inputs:   user - the signed-in user.

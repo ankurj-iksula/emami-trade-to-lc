@@ -5,7 +5,7 @@ Scope: infra
 
 from django.urls import path, re_path
 
-from apps.masters import api, banktemplates, lists_api, settings_api
+from apps.masters import api, banktemplates, company_api, lists_api, settings_api
 
 # Routes of this app.
 urlpatterns = [
@@ -26,4 +26,5 @@ urlpatterns = [
     path("templates", settings_api.template_list, name="templates"),
     path("templates/<str:tid>", settings_api.template_save, name="template"),
     path("settings/lists", lists_api.lists, name="settings-lists"),
+    path("settings/company", company_api.company, name="settings-company"),
 ]

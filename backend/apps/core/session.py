@@ -1,5 +1,5 @@
 """Module: core / sign-in for the API.
-Microsoft Entra ID sign-in when it is set up; a password page only on a developer machine or a demo
+Microsoft Entra ID sign-in when it is set up; a password page only on a developer machine or a workshop
 server (D25), with a limit on failed tries; and the 401 answer the screens expect.
 Scope: infra; D25; frontend API_CONTRACT rules 1 to 3
 """
@@ -116,7 +116,7 @@ def sign_in(request: HttpRequest) -> HttpResponse:
     Security: OWASP A07 - password sign-in only with DEBUG or DEMO_SIGN_IN (D25).
     Scope:    D25
     """
-    # Microsoft first, unless a demo user asks for the password page.
+    # Microsoft first, unless a user asks for the password page.
     if settings.ENTRA_SIGN_IN and not (settings.PASSWORD_SIGN_IN and request.GET.get("local")):
         # Back to the same screen afterwards.
         return redirect(f"{reverse('oidc_authentication_init')}?next={quote(next_of(request))}")

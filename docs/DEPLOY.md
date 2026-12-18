@@ -210,41 +210,36 @@ We put Caddy in front of the nginx screens container. The other common way is ng
 
 5. Give each person their own password.
 
-Option B: load the demo data once.
+### 11b. Load the masters
 
-The demo loader (`seed_demo`) creates the demo users, masters and the sample trade emails.
-It needs the seed file and the sample documents, which are kept outside git.
-It refuses to run with `DJANGO_DEBUG=false`, so it is run once in a separate, short-lived container with debug on. The live site keeps debug off.
+The app starts empty. It uses only the suppliers, banks, commodities, ports, vessels, users and settings you give it.
 
-1. On your computer, copy the seed file and the sample folder to the server:
+You can type them in under Admin, or fill the Excel file `Emami_Questions_and_Masters.xlsx` and load it in one go:
 
-   ```
-   scp -i path/to/your-key.pem -r demo_seed ubuntu@SERVER_IP:~/demo_seed
-   ```
-
-2. The folder on the server must hold `sample_trade.json` and a folder `samples` with the sample documents. Use your real file names in the command below if they differ.
-3. On the server, let the app user read the files:
+1. Put the filled Excel file and the blank Word forms of the banks in one folder named `masters`. Copy it to the server:
 
    ```
-   chmod -R a+rX ~/demo_seed
+   scp -i path/to/your-key.pem -r masters ubuntu@SERVER_IP:~/masters
    ```
 
-4. Run the loader once. Choose a strong demo password; every demo user gets it:
+2. Let the app user read the files:
+
+   ```
+   chmod -R a+rX ~/masters
+   ```
+
+3. Check the file first. This saves nothing and lists every problem by sheet and row:
 
    ```
    cd ~/trade-lc
-   docker compose -f docker-compose.prod.yml run --rm \
-     -v ~/demo_seed:/seed:ro \
-     -e DJANGO_DEBUG=true \
-     -e DEMO_PASSWORD='choose-a-strong-password' \
-     -e DEMO_SEED_FILE=/seed/sample_trade.json \
-     -e SAMPLES_DIR=/seed/samples \
-     web python manage.py seed_demo
+   docker compose -f docker-compose.prod.yml run --rm -v ~/masters:/masters:ro \
+     web python manage.py load_masters /masters/Emami_Questions_and_Masters.xlsx --files /masters --check
    ```
 
-5. It prints how many users and emails it loaded.
-6. The demo users share one password, so they need `DEMO_SIGN_IN=true`. After the workshop, switch them off in Admin, then Users.
-7. Delete the files from the server when you no longer need them: `rm -rf ~/demo_seed`.
+4. Run the same command without `--check` to load it. If one cell is wrong, nothing is saved.
+5. You can correct the Excel file and load it again. Existing records are changed, not doubled. An empty cell in the settings sheet keeps the value the app has now.
+6. With `DEMO_SIGN_IN=true`, give each loaded user a password as in step 11.
+7. The loader never makes a full administrator. Use `createsuperuser` for that.
 
 ### 12. Check the site
 

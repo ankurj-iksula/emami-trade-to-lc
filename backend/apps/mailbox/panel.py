@@ -99,13 +99,13 @@ def mailbox_settings() -> dict:
     Security: no secret is sent; only the mailbox address.
     Scope:    P-M14 (single mailbox); D16 (Microsoft Graph)
     """
-    # Graph when configured, else the local drop folder.
+    # Graph when configured; without it the address is empty and the screen says no mailbox is connected.
     graph = is_filled(settings.GRAPH)
     # Emails in the last seven days.
     week = InboundEmail.objects.filter(received_at__gte=datetime.now(UTC) - timedelta(days=7)).count()
     # Panel shape.
     return {
-        "address": settings.GRAPH["mailbox"] if graph else "Demo mailbox",
+        "address": settings.GRAPH["mailbox"] if graph else "",
         "lastSync": setting(SYNC_KEY),
         "connected": graph or settings.MAIL_DROP_DIR.exists(),
         "emailsThisWeek": week,

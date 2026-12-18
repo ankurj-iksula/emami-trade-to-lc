@@ -230,7 +230,7 @@ OIDC_TIMEOUT = 30
 LOGIN_REDIRECT_URL_FAILURE = "/api/auth/failed"
 # Password sign-in for a workshop server where Entra ID is not set up yet; DEBUG stays off there.
 DEMO_SIGN_IN = env_flag("DEMO_SIGN_IN", False)
-# Password sign-in only on a developer machine or a demo server (D25).
+# Password sign-in only on a developer machine or a workshop server (D25).
 PASSWORD_SIGN_IN = DEBUG or DEMO_SIGN_IN
 # Entra ID first, then passwords where allowed; with neither, nobody can sign in (fail safe).
 AUTHENTICATION_BACKENDS = ["apps.core.entra.EntraBackend"] * ENTRA_SIGN_IN + [

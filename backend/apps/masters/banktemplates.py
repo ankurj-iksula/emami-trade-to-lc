@@ -39,8 +39,18 @@ def word_file(request: Request) -> dict:
     Security: OWASP A04 - shared upload checks, then .docx name and zip signature, 5 MB limit.
     Scope:    SOW step 5
     """
-    # Shared checks (present, size, readable type).
-    upload = read_upload(request)
+    # Shared checks (present, size, readable type), then the Word checks.
+    return checked_word(read_upload(request))
+
+
+def checked_word(upload: dict) -> dict:
+    """Purpose:  Check that a file is a Word file of the allowed size.
+    Inputs:   upload - {"name", "content_type", "content"}.
+    Output:   the same file.
+    Errors:   ValidationFailed for another type or a file over 5 MB.
+    Security: OWASP A04 - .docx name and zip signature, size limit.
+    Scope:    SOW step 5
+    """
     # Word files only, by name and by content.
     if not upload["name"].lower().endswith(".docx") or not upload["content"].startswith(DOCX_MAGIC):
         # Plain message.
@@ -120,8 +130,23 @@ def add_template(request: Request, pk: int) -> Response:
     kind, name = template_fields(request.data)
     # Template being replaced, if any.
     old = bank_template(bank, request.data["replaces"]) if request.data.get("replaces") else None
-    # File.
-    upload = word_file(request)
+    # Stored with its checked file.
+    keep_template(bank, (kind, name, old), word_file(request), request.user)
+    # Bank.
+    return bank_answer(bank)
+
+
+def keep_template(bank: Bank, entry: tuple, upload: dict, user) -> BankTemplate:
+    """Purpose:  Store a checked Word template in a bank's set; a replaced one is switched off and kept.
+    Inputs:   bank - the bank; entry - (kind, name, template being replaced or None); upload - checked
+              file; user - who saves, or None for the server command.
+    Output:   the new template.
+    Errors:   UpstreamFailed when storage fails.
+    Security: OWASP A04 stored by hash path; A09 audited.
+    Scope:    contract uploadBankTemplate
+    """
+    # Kind, name and the replaced template.
+    kind, name, old = entry
     # Store, switch off the old one, add the new one and audit together.
     with transaction.atomic():
         # Position: the replaced one's, else after the last.
@@ -135,13 +160,10 @@ def add_template(request: Request, pk: int) -> Response:
         )  # fmt: skip
         # Audit row.
         record_action(
-            request.user,
-            "BANK_TEMPLATE_ADDED",
-            row,
-            f"{bank}: {name}" + (" (replaces an older file)" if old else ""),
+            user, "BANK_TEMPLATE_ADDED", row, f"{bank}: {name}" + (" (replaces an older file)" if old else "")
         )
-    # Bank.
-    return bank_answer(bank)
+    # New template.
+    return row
 
 
 @api_view(["DELETE"])

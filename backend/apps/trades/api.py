@@ -61,7 +61,7 @@ def trade_list(request: Request) -> Response:
     trades = (
         trades_for(request.user)
         .select_related("confirmation__extraction", "supplier")
-        .order_by("-created_at")[:500]
+        .order_by("-created_at", "-pk")[:500]
     )
     # Screen shape.
     return Response([trade_card(trade, request.user) for trade in trades])

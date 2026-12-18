@@ -80,7 +80,7 @@ def lc_list(request: Request) -> Response:
     rows = (
         LCApplication.objects.filter(status__in=LISTED)
         .select_related("trade")
-        .order_by("-created_at")[:MAX_ROWS]
+        .order_by("-created_at", "-pk")[:MAX_ROWS]
     )
     # Screen shape.
     return Response([lc_row(app, show) for app in rows])

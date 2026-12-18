@@ -193,7 +193,7 @@ def test_lists_use_step_settings(admin, api):
     answer = admin[0].put("/api/settings/lists", body, format="json")
     # Shape and storage.
     assert (
-        answer.json() == body
+        answer.json() == body | {"referenceRates": ["LIBOR", "SOFR", "Term-SOFR"]}
         and AppSetting.objects.get(key="approved_class_societies").value == "Test Class A, Test Class B"
     )
     # Entries with commas are refused.

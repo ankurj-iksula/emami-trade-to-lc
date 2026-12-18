@@ -14,12 +14,11 @@ from rest_framework.response import Response
 from apps.core.audit import record_action
 from apps.core.errors import AccessDenied, ValidationFailed
 from apps.core.roles import Area, can_change, can_view
-from apps.core.views import require_admin
+from apps.core.views import require_admin, require_setup_view
 from apps.mailbox import panel
 from apps.mailbox.mails import all_mails
 from apps.mailbox.models import InboundEmail
 from apps.mailbox.patch import patch_mail
-from apps.trades.api import require_any_role
 from apps.trades.steps import STEP_AREA
 
 # Inbound email ids as the screen writes them.
@@ -194,8 +193,8 @@ def mailbox_settings(request: Request) -> Response:
     Security: OWASP A01 - every role reads it (review screens use the thresholds); no secret is sent.
     Scope:    API_CONTRACT GET /settings/mailbox
     """
-    # Any role.
-    require_any_role(request.user)
+    # Any role or an administrator.
+    require_setup_view(request.user)
     # Panel.
     return Response(panel.mailbox_settings())
 

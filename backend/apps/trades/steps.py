@@ -271,7 +271,7 @@ def undo_approve(trade: Trade, body: dict, user) -> str:
     # Step from the body.
     step = step_of(body)
     # The trade's last audited command.
-    last = trade_history(trade.pk).filter(action__startswith="CMD_").order_by("-created_at").first()
+    last = trade_history(trade.pk).filter(action__startswith="CMD_").order_by("-created_at", "-pk").first()
     # Only the latest action, and only an approval of this step, can be undone.
     if step != current_step(trade) - 1 or last is None or last.action != "CMD_approveStep":
         # Plain sentence.

@@ -1,8 +1,8 @@
 """Module: masters / admin lists API.
-The admin lists that start empty: approved class societies (Q8) and OGL statuses (Q-S5-F18-1). An
+The admin lists: approved class societies (Q8), OGL statuses (Q-S5-F18-1) and reference rates (D27). An
 empty list means the related value is checked or typed by hand. Stored in the
-settings the step modules read: "approved_class_societies" (Step 3 checklist) and "lc_ogl_statuses"
-(Step 5 draft), as entries separated by commas.
+settings the step modules read: "approved_class_societies" (Step 3 checklist), "reference_rates"
+(Step 4 quotes) and "lc_ogl_statuses" (Step 5 draft), as entries separated by commas.
 Scope: contract lists() / saveLists() -> GET/PUT /api/settings/lists
 """
 
@@ -15,18 +15,22 @@ from rest_framework.response import Response
 
 from apps.core.audit import record_action
 from apps.core.errors import ValidationFailed
-from apps.core.views import require_admin
+from apps.core.views import require_admin, require_setup_view
 from apps.masters.models import AppSetting
 from apps.masters.parsers import short_texts
 from apps.masters.settings_api import settings_of
-from apps.trades.api import require_any_role
 
 # Admin list keys by screen name.
-LISTS = {"classSocieties": "approved_class_societies", "oglStatuses": "lc_ogl_statuses"}
+LISTS = {
+    "classSocieties": "approved_class_societies",
+    "oglStatuses": "lc_ogl_statuses",
+    "referenceRates": "reference_rates",
+}
 # What each list setting does, for a row made on first save.
 DESCRIPTIONS = {
     "approved_class_societies": "Approved class societies, separated by commas. Empty: checked by hand.",
     "lc_ogl_statuses": "OGL statuses offered on the LC draft, separated by commas. Empty: typed by hand.",
+    "reference_rates": "Reference rates for a bank quote, separated by commas. Empty: typed by hand.",
 }
 # Separators of stored entries (the step modules split on these).
 SEPARATORS = re.compile(r"[,;\n]")
@@ -37,7 +41,7 @@ LIST_MAX, ENTRY_MAX = 100, 120
 def lists_view() -> dict:
     """Purpose:  The admin lists in the Lists shape.
     Inputs:   none.
-    Output:   {"classSocieties": [...], "oglStatuses": [...]}; empty when the setting is missing.
+    Output:   {"classSocieties": [...], "oglStatuses": [...], "referenceRates": [...]}; empty when not set.
     Errors:   none.
     Security: none.
     Scope:    contract lists()
@@ -81,15 +85,15 @@ def list_text(value) -> str:
 
 @api_view(["GET", "PUT"])
 def lists(request: Request) -> Response:
-    """Purpose:  Read or save the admin lists (class societies, OGL statuses).
+    """Purpose:  Read or save the admin lists (class societies, OGL statuses, reference rates).
     Inputs:   request - GET, or PUT with a Lists body.
     Output:   the Lists dict.
     Errors:   AccessDenied, ValidationFailed.
     Security: OWASP A01 any role reads, admin saves; A09 audited.
     Scope:    contract lists() / saveLists() -> GET/PUT /api/settings/lists
     """
-    # Any role reads.
-    require_any_role(request.user)
+    # Any role or an administrator reads.
+    require_setup_view(request.user)
     # Saving.
     if request.method == "PUT":
         # Admin only.
@@ -101,8 +105,8 @@ def lists(request: Request) -> Response:
 
 
 def save_lists(body, user) -> None:
-    """Purpose:  Save both admin lists and audit the change.
-    Inputs:   body - {"classSocieties", "oglStatuses"}; user - who saves.
+    """Purpose:  Save the admin lists that were sent and audit the change.
+    Inputs:   body - {"classSocieties", "oglStatuses", "referenceRates"}; user - who saves.
     Output:   none.
     Errors:   ValidationFailed.
     Security: OWASP A03 checked lists; A09 one audit row per list.

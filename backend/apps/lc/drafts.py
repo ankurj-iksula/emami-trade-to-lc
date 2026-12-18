@@ -33,7 +33,7 @@ def approved_request(trade) -> FinancingRequest:
     # Latest approved one.
     request = (
         trade.financing_requests.filter(status=FinancingRequest.Status.APPROVED)
-        .order_by("-created_at")
+        .order_by("-created_at", "-pk")
         .first()
     )
     # None approved.

@@ -6,6 +6,7 @@ Scope: proposal admin screens (users and roles); API_CONTRACT GET/PUT /users, GE
 
 import re
 
+from django.conf import settings
 from django.contrib.auth.models import Group, User
 from django.db import transaction
 from rest_framework.decorators import api_view
@@ -17,8 +18,8 @@ from apps.core.errors import AccessDenied, InvalidTransition, NotFound, Validati
 from apps.core.roles import Role
 from apps.core.views import AREA_NAMES, require_admin, role_matrix
 
-# Only Emami addresses sign in (Microsoft 365).
-EMAIL_RULE = re.compile(r"^[^@\s]+@emamiagrotech\.com$")
+# Form of a work address; its domain is checked against the company domain.
+EMAIL_RULE = re.compile(r"^[^@\s]+@[^@\s]+$")
 # Longest display name kept.
 NAME_MAX = 150
 # Role text meaning "no role".
@@ -84,16 +85,18 @@ def clean_user(body) -> dict:
     Output:   {"email", "name", "roles", "active"}.
     Errors:   ValidationFailed for a wrong address, an unknown role or a missing active flag.
     Security: OWASP A03 - fixed role names only; address domain enforced on the server.
-    Scope:    API_CONTRACT PUT /users (email must end in @emamiagrotech.com)
+    Scope:    API_CONTRACT PUT /users (email must end in the company domain)
     """
     # Object body with text values.
     data = body if isinstance(body, dict) else {}
     # Address in lower case.
     email = str(data.get("email", "")).strip().lower()
-    # Emami addresses only.
-    if not EMAIL_RULE.match(email):
+    # Company addresses only (COMPANY_MAIL_DOMAIN, a server setting).
+    domain = "@" + settings.COMPANY_MAIL_DOMAIN.lower()
+    # Right form and domain.
+    if not (EMAIL_RULE.match(email) and email.endswith(domain)):
         # Plain message.
-        raise ValidationFailed(code="USER_EMAIL", message="Use an @emamiagrotech.com address.")
+        raise ValidationFailed(code="USER_EMAIL", message=f"Use an {domain} address.")
     # Active must be a true or false value.
     if not isinstance(data.get("active"), bool):
         # Plain message.

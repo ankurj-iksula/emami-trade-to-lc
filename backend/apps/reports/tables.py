@@ -224,7 +224,9 @@ def r9_audit(filters: dict, _user) -> tuple:
     Scope:    BRD S6-F17
     """
     # Rows with actors, newest first.
-    rows = scoped(AuditEntry.objects.select_related("actor").order_by("-created_at"), "trade_ref", filters)
+    rows = scoped(
+        AuditEntry.objects.select_related("actor").order_by("-created_at", "-pk"), "trade_ref", filters
+    )
     # Table.
     columns = ["Time", "User", "Action", "What", "Record", "Trade ID"]
     # Rows.

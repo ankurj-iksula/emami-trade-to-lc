@@ -39,6 +39,7 @@ def supplier_view(row: Supplier) -> dict:
         "id": str(row.pk),
         "name": row.name,
         "short": row.short_name or row.name.split()[0],
+        "address": row.address,
         "country": row.country,
         "banks": [str(bank.pk) for bank in row.preferred_banks.all()],
         "lcType": row.preferred_lc_type or None,

@@ -41,6 +41,7 @@ SPECS = {
     "suppliers": (
         ("name", "name", p.text("Name", 200, required=True)),
         ("short", "short_name", p.text("Short name", 30)),
+        ("address", "address", p.text("Address", 400)),
         ("country", "country", p.text("Country", 80)),
         ("lcType", "preferred_lc_type", p.text("LC type", 120)),
         ("status", "is_active", p.choice("Status", {"Active": True, "Draft": False})),

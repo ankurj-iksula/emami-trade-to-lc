@@ -104,7 +104,7 @@ def trade_by_tc(texts: list[str]) -> Trade | None:
     Scope:    default Q-S3-F09-1 (second key: the TC number, as for Q3)
     """
     # Newest trades with a TC number.
-    candidates = Trade.objects.exclude(tc_reference="").order_by("-created_at")[:TC_SEARCH_LIMIT]
+    candidates = Trade.objects.exclude(tc_reference="").order_by("-created_at", "-pk")[:TC_SEARCH_LIMIT]
     # Every trade whose number appears; one is needed.
     return only_one([trade for trade in candidates if mentions(trade, texts)])
 

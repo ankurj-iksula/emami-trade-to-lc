@@ -59,7 +59,9 @@ def nomination_of(trade: Trade) -> VesselNomination | None:
     Scope:    BRD S4-A01 (request linked to the approved vessel)
     """
     # Nominations that were not turned down, newest first.
-    open_ones = trade.nominations.exclude(status=VesselNomination.Status.REJECTED).order_by("-created_at")
+    open_ones = trade.nominations.exclude(status=VesselNomination.Status.REJECTED).order_by(
+        "-created_at", "-pk"
+    )
     # Approved first; Step 3 may mark it approved after this hook runs.
     return open_ones.filter(status=VesselNomination.Status.APPROVED).first() or open_ones.first()
 

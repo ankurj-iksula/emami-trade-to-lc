@@ -63,7 +63,7 @@ def find_trade_for(extraction: Extraction) -> Trade | None:
         getattr(email, "body_text", ""),
     ]
     # Newest trades with a TC number.
-    candidates = Trade.objects.exclude(tc_reference="").order_by("-created_at")[:500]
+    candidates = Trade.objects.exclude(tc_reference="").order_by("-created_at", "-pk")[:500]
     # First whose TC number appears.
     return next((trade for trade in candidates if mentions(trade, texts)), None)
 

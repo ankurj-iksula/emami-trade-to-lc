@@ -14,10 +14,9 @@ from rest_framework.response import Response
 
 from apps.core.audit import record_action
 from apps.core.errors import NotFound, ValidationFailed
-from apps.core.views import require_admin
+from apps.core.views import require_admin, require_setup_view
 from apps.masters.models import AppSetting
 from apps.masters.parsers import is_text
-from apps.trades.api import require_any_role
 
 # Rule id: setting key, name, criterion with {limit}, largest limit. Only limits the scope names
 # (Q7: vessel age); the SIRE and drydock settings feed no check, so they are not shown.
@@ -77,8 +76,8 @@ def rule_list(request: Request) -> Response:
     Security: OWASP A01 - every role reads them (the Step 3 check shows them).
     Scope:    contract rules() -> GET /api/rules
     """
-    # Any role.
-    require_any_role(request.user)
+    # Any role or an administrator.
+    require_setup_view(request.user)
     # Rows that exist.
     rows = settings_of(entry[0] for entry in RULES.values())
     # Screen shape, in rule order.
@@ -136,6 +135,18 @@ def rule_save(request: Request, rule_id: str) -> Response:
     """
     # Admin only.
     require_admin(request.user)
+    # Screen shape of the saved limit.
+    return Response(rule_view(rule_id, set_limit(rule_id, request.data, request.user)))
+
+
+def set_limit(rule_id: str, body, user) -> AppSetting:
+    """Purpose:  Check and store one vessel limit.
+    Inputs:   rule_id - rule id; body - {on, limit}; user - who saves, or None for the server command.
+    Output:   the saved setting row.
+    Errors:   NotFound, ValidationFailed.
+    Security: OWASP A03 checked limit; A09 audited.
+    Scope:    contract saveRule
+    """
     # Known rule with an existing setting.
     row = settings_of([RULES[rule_id][0]]).get(RULES[rule_id][0]) if rule_id in RULES else None
     # Unknown.
@@ -143,17 +154,15 @@ def rule_save(request: Request, rule_id: str) -> Response:
         # Typed error.
         raise NotFound(code="NOT_FOUND", message="The record was not found.")
     # New value.
-    row.value = limit_text(request.data, RULES[rule_id][3])
+    row.value = limit_text(body, RULES[rule_id][3])
     # Save and audit together.
     with transaction.atomic():
         # Row.
         row.save(update_fields=["value"])
         # Audit row.
-        record_action(
-            request.user, "RULE_SAVED", row, f"{RULES[rule_id][1]} limit: {row.value or 'checked by hand'}"
-        )
-    # Screen shape.
-    return Response(rule_view(rule_id, row))
+        record_action(user, "RULE_SAVED", row, f"{RULES[rule_id][1]} limit: {row.value or 'checked by hand'}")
+    # Saved row.
+    return row
 
 
 def template_rows() -> dict[str, tuple[AppSetting, AppSetting]]:
@@ -195,8 +204,8 @@ def template_list(request: Request) -> Response:
     Security: OWASP A01 - every role reads them (RFQ and pack screens fill emails from them).
     Scope:    contract templates() -> GET /api/templates
     """
-    # Any role.
-    require_any_role(request.user)
+    # Any role or an administrator.
+    require_setup_view(request.user)
     # Screen shape.
     return Response([template_view(tid, pair) for tid, pair in sorted(template_rows().items())])
 
@@ -237,12 +246,24 @@ def template_save(request: Request, tid: str) -> Response:
     """
     # Admin only.
     require_admin(request.user)
+    # Screen shape of the saved template.
+    return Response(template_view(tid, set_template(tid, request.data, request.user)))
+
+
+def set_template(tid: str, body, user) -> tuple[AppSetting, AppSetting]:
+    """Purpose:  Check and store one email template's subject and body.
+    Inputs:   tid - template id; body - {"subject", "body"}; user - who saves, or None for the command.
+    Output:   the saved (subject row, body row).
+    Errors:   NotFound, ValidationFailed.
+    Security: OWASP A03 placeholders limited to the ones the template offers; A09 audited.
+    Scope:    contract saveTemplate
+    """
     # The template's rows, or 404.
     pair = template_rows().get(tid) or missing()
     # Fields named in the setting description and in the stored texts.
     allowed = set(PLACEHOLDER.findall(pair[0].description + pair[0].value + pair[1].value))
     # Checked texts.
-    data = request.data if isinstance(request.data, dict) else {}
+    data = body if isinstance(body, dict) else {}
     # Subject, then body.
     pair[0].value, pair[1].value = (
         template_text(data.get("subject"), allowed, 300),
@@ -253,9 +274,9 @@ def template_save(request: Request, tid: str) -> Response:
         # Both rows.
         list(map(lambda row: row.save(update_fields=["value"]), pair))
         # Audit row.
-        record_action(request.user, "TEMPLATE_SAVED", pair[0], f"Changed email template: {tid}")
-    # Screen shape.
-    return Response(template_view(tid, pair))
+        record_action(user, "TEMPLATE_SAVED", pair[0], f"Changed email template: {tid}")
+    # Saved rows.
+    return pair
 
 
 def missing():

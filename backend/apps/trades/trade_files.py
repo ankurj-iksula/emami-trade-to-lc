@@ -31,7 +31,7 @@ def reading_of(email: InboundEmail) -> Extraction | None:
     Scope:    BRD S1-D01
     """
     # Newest first.
-    return Extraction.objects.filter(email=email).order_by("-created_at").first()
+    return Extraction.objects.filter(email=email).order_by("-created_at", "-pk").first()
 
 
 def extraction_state(reading: Extraction | None) -> str:
@@ -123,7 +123,7 @@ def intake_card(trade: Trade) -> dict:
     # First email of the trade (the TC, or the contract for a contract-only trade).
     first = trade.inbound_emails.order_by("received_at").first()
     # Newest contract.
-    contract = SalesContract.objects.filter(trade=trade).order_by("-created_at").first()
+    contract = SalesContract.objects.filter(trade=trade).order_by("-created_at", "-pk").first()
     # Plain values.
     return {
         "brokerEmail": first.sender if first else "",

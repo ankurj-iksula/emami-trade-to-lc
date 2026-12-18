@@ -135,7 +135,7 @@ def contract_record(trade: Trade) -> SalesContract | None:
     Scope:    default Q5
     """
     # Newest first.
-    return SalesContract.objects.filter(trade=trade).order_by("-created_at").first()
+    return SalesContract.objects.filter(trade=trade).order_by("-created_at", "-pk").first()
 
 
 def decide_revision(trade: Trade, body: dict, user) -> str:

@@ -223,10 +223,12 @@ def all_mails(limit: int = 300) -> list[dict]:
     inbound = InboundEmail.objects.prefetch_related("attachments").order_by("-received_at")[:limit]
     # Newest hand uploads.
     uploads = (
-        Attachment.objects.filter(email=None).select_related("uploaded_by").order_by("-created_at")[:limit]
+        Attachment.objects.filter(email=None)
+        .select_related("uploaded_by")
+        .order_by("-created_at", "-pk")[:limit]
     )
     # Newest sent.
-    outbound = [outbound_mail(e) for e in OutboundEmail.objects.order_by("-created_at")[:limit]]
+    outbound = [outbound_mail(e) for e in OutboundEmail.objects.order_by("-created_at", "-pk")[:limit]]
     # All boxes, newest first (ISO times sort by time).
     rows = inbound_mails(inbound) + upload_mails(uploads) + outbound
     # Sorted.

@@ -8,10 +8,9 @@ from rest_framework.decorators import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
 
-from apps.core.views import require_admin
+from apps.core.views import require_admin, require_setup_view
 from apps.masters.shapes import VIEWS, all_masters
 from apps.masters.writers import save_master
-from apps.trades.api import require_any_role
 
 
 @api_view(["GET"])
@@ -23,8 +22,8 @@ def masters(request: Request) -> Response:
     Security: OWASP A01 - every role reads master names (trade, LC and MIS screens show them).
     Scope:    contract masters() -> GET /api/masters
     """
-    # Any role.
-    require_any_role(request.user)
+    # Any role or an administrator.
+    require_setup_view(request.user)
     # Screen shape.
     return Response(all_masters())
 

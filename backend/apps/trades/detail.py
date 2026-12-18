@@ -185,7 +185,7 @@ def log_of(trade: Trade) -> list[dict]:
     Scope:    BRD S4-A08 (audit trail); every step's history panel
     """
     # Newest first, with actors.
-    rows = trade_history(trade.pk).order_by("-created_at")[:200]
+    rows = trade_history(trade.pk).order_by("-created_at", "-pk")[:200]
     # Screen shape; the system acts with no user.
     return [
         {
