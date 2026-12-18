@@ -1,7 +1,8 @@
 """Module: reports / report catalogue and export views.
-The agreed reports R1 to R10 and the screen views that can be exported to Excel, each with its table
-builder, the right needed to read it and whether it can hold funding codes or confirmation costs.
-Scope: BRD S6-A06, S6-A07; defaults Q-S6-A06-1, Q-S6-A07-2
+The agreed reports R1 to R12 (the proposal allows up to 12) and the screen views that can be exported
+to Excel, each with its table builder, its filter check, the right needed to read it and whether it
+can hold funding codes or confirmation costs.
+Scope: BRD S6-A06, S6-A07, P-M22; defaults Q-S6-A06-1, Q-S6-A07-2, Q-P-M22-1
 """
 
 from collections.abc import Callable
@@ -10,16 +11,15 @@ from dataclasses import dataclass
 from apps.core.errors import NotFound
 from apps.core.roles import Area, require_view
 from apps.core.views import require_audit_view
-from apps.financing.models import BankAllocation
-from apps.reports import mistables, tables, view_exports
+from apps.reports import compare, mistables, screens, tables, view_exports
 from apps.reports.mis import sees_costs
-from apps.reports.tables import scoped
-from apps.reports.values import related
+from apps.reports.misfilters import clean_filters
+from apps.trades.api import require_any_role
 
 
 @dataclass(frozen=True)
 class Entry:
-    """A report or export view: its builder, its right check and whether it can hold costs."""
+    """A report or export view: its builder, its two checks and whether it can hold costs."""
 
     # Shown name.
     name: str
@@ -31,6 +31,8 @@ class Entry:
     check: Callable
     # True when the file can hold funding codes or confirmation costs.
     costs: bool = False
+    # clean(raw filters) -> checked filters; raises ValidationFailed for a filter it does not have.
+    clean: Callable = clean_filters
 
 
 def mis_viewer(user) -> None:
@@ -67,60 +69,6 @@ def lc_viewer(user) -> None:
     """
     # LC view right.
     require_view(user, Area.LC)
-
-
-def allocation(filters: dict, user) -> tuple:
-    """Purpose:  Step 4 allocation as a table: banks, quantities and the quoted terms.
-    Inputs:   filters - checked filters (usually one trade); user - who asks.
-    Output:   (title, columns, rows).
-    Errors:   none.
-    Security: Q-S6-A06-1 - only for financing viewers (checked by the catalogue).
-    Scope:    BRD S4-D01
-    """
-    # Active bank lines with their quotes.
-    lines = (
-        BankAllocation.objects.filter(active=True).select_related("bank", "request", "quote").order_by("pk")
-    )
-    # Table.
-    columns = [
-        "Trade ID",
-        "Bank",
-        "Allocated (MT)",
-        "Funding code",
-        "Confirmation cost (% per year)",
-        "Tenor (days)",
-        "Margin (%)",
-        "Quote status",
-    ]
-    # Rows (no quote yet: empty terms).
-    data = [
-        [x.request.trade_id, str(x.bank), x.allocated_mt, *quote_terms(related(x, "quote"))]
-        for x in scoped(lines, "request__trade_id", filters)
-    ]
-    # Report.
-    return "Allocation", columns, data
-
-
-def quote_terms(quote) -> list:
-    """Purpose:  The quoted terms of one bank line, or empty cells.
-    Inputs:   quote - BankQuote or None.
-    Output:   [funding code, cost, tenor, margin, status].
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S4-D01
-    """
-    # No quote yet.
-    if quote is None:
-        # Empty cells.
-        return ["", None, None, None, "No quote yet"]
-    # Terms.
-    return [
-        quote.funding_code,
-        quote.confirmation_cost_pct,
-        quote.tenor_days,
-        quote.margin_pct,
-        quote.get_status_display(),
-    ]
 
 
 # The agreed reports (names and contents as listed on the Reports screen).
@@ -182,6 +130,7 @@ REPORTS = {
         "Every user action with time, user, trade and what was done.",
         tables.r9_audit,
         require_audit_view,
+        True,
     ),
     "R10": Entry(
         "Edited fields",
@@ -189,18 +138,32 @@ REPORTS = {
         tables.r10_edited,
         mis_viewer,
     ),
+    "R11": Entry(
+        "Consolidated view",
+        "One row per bank tranche of every confirmed trade, with all dates from TC received to LC issued.",
+        mistables.mis_rows,
+        mis_viewer,
+        True,
+    ),
+    "R12": Entry(
+        "Supplier and bank comparison",
+        "Every supplier side by side, and every bank side by side, on LC count, value and cost.",
+        compare.r12_compare,
+        mis_viewer,
+        True,
+    ),
 }
 # Screen views that can be exported to Excel.
 VIEWS = {
-    "trades": Entry("Trades", "", mistables.trade_list, mis_viewer),
-    "allocation": Entry("Allocation", "", allocation, finance_viewer, True),
+    "trades": Entry("Trades", "", screens.trade_list, require_any_role, clean=screens.clean_trades),
+    "allocation": Entry("Allocation", "", view_exports.allocation, finance_viewer, True),
     "pack": Entry("LC pack", "", view_exports.pack_fields, lc_viewer),
-    "lcs": Entry("LC register", "", mistables.r5_lcs, lc_viewer),
-    "audit": Entry("Audit trail", "", tables.r9_audit, require_audit_view),
+    "lcs": Entry("LC register", "", screens.lc_register, lc_viewer, clean=screens.clean_lcs),
+    "audit": Entry("Audit trail", "", screens.audit_log, require_audit_view, True, screens.clean_audit),
     "mis": Entry("MIS", "", mistables.mis_rows, mis_viewer, True),
     "mis-suppliers": Entry("Supplier performance", "", mistables.r6_suppliers, mis_viewer, True),
     "mis-banks": Entry("Bank-wise LC distribution", "", mistables.r7_banks, mis_viewer, True),
-    "mis-compare": Entry("Compare", "", view_exports.compare_table, mis_viewer, True),
+    "mis-compare": Entry("Compare", "", compare.compare_table, mis_viewer, True, compare.clean_compare),
     "mis-measures": Entry("MIS measures", "", view_exports.measures_table, mis_viewer),
 }
 

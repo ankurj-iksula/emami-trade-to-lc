@@ -184,12 +184,16 @@ def test_export_rights(world, api, make_user, media):
     assert treasury.post("/api/exports/nothing", {"filters": {}}, format="json").status_code == 404
 
 
-def test_schedule_saves_runs_and_switches_off(world, api, media):
-    """A schedule is saved, its run is saved for download, null switches it off; bad bodies are 422."""
+def test_schedule_saves_runs_and_switches_off(world, api, make_user, media):
+    """An administrator saves a schedule, its run is saved for download, null switches it off."""
+    # Finance may change the masters, which makes it the administrator.
+    admin = client_for(make_user(Role.FINANCE))
     # Daily at midnight, so it is due now.
     body = {"schedule": {"every": "day", "at": "00:00", "filters": {}}}
+    # A Trade user may not save it.
+    assert api[0].put("/api/reports/R5/schedule", body, format="json").status_code == 403
     # Save.
-    answer = api[0].put("/api/reports/R5/schedule", body, format="json")
+    answer = admin.put("/api/reports/R5/schedule", body, format="json")
     # Shape.
     assert answer.status_code == 200 and answer.json()["schedule"]["every"] == "day"
     # Run due schedules.
@@ -202,21 +206,19 @@ def test_schedule_saves_runs_and_switches_off(world, api, media):
     assert api[0].get(runs[0]["url"]).status_code == 200
     # Bad frequency.
     assert (
-        api[0]
-        .put("/api/reports/R5/schedule", {"schedule": {"every": "hour", "at": "00:00"}}, format="json")
-        .status_code
+        admin.put(
+            "/api/reports/R5/schedule", {"schedule": {"every": "hour", "at": "00:00"}}, format="json"
+        ).status_code
         == 422
     )
     # Switched off.
-    assert (
-        api[0].put("/api/reports/R5/schedule", {"schedule": None}, format="json").json()["schedule"] is None
-    )
+    assert admin.put("/api/reports/R5/schedule", {"schedule": None}, format="json").json()["schedule"] is None
 
 
-def test_scheduled_file_with_costs_needs_financing_view(world, api, media):
+def test_scheduled_file_with_costs_needs_financing_view(world, api, make_user, media):
     """A scheduled file holding costs is refused to a user without the financing view right."""
-    # Schedule R7 (bank costs).
-    api[0].put(
+    # Schedule R7 (bank costs), as an administrator.
+    client_for(make_user(Role.FINANCE)).put(
         "/api/reports/R7/schedule",
         {"schedule": {"every": "week", "at": "00:00", "filters": {}}},
         format="json",

@@ -1,20 +1,22 @@
 """Module: reports / tables worked out from the consolidated MIS view.
 Table builders for R5 LC register, R6 supplier performance, R7 bank-wise LC distribution, R8 cycle
-time and the MIS screen exports. Each builder takes the checked filters and the user and gives
-(title, columns, rows). Costs follow the financing view right (Q-S6-A06-1).
-Scope: BRD S6-A02 to S6-A06, S6-D02, S6-D03, S6-W05
+time and R11, the consolidated view, which is also the export of the MIS screen. Each builder takes the
+checked filters and the user and gives (title, columns, rows). Costs follow the financing view right
+(Q-S6-A06-1).
+Scope: BRD S6-A02 to S6-A06, S6-D02, S6-D03, S6-W05; defaults Q-S6-D01-1, Q-S6-F17-1, Q-S6-M02-1
 """
 
 from apps.lc.models import LCApplication
 from apps.masters.models import Bank
-from apps.reports.facts import supplier_of
 from apps.reports.mis import all_rows, public_row, sees_costs
 from apps.reports.stats import bank_stats, gap, supplier_stats
-from apps.reports.tables import scoped
-from apps.trades.models import Trade
+from apps.reports.tables import own_rows, scoped
+from apps.reports.tranches import LC_STATUS
 
 # Seconds in an hour and in a day.
 HOUR, DAY = 3600, 86400
+# Title of every average confirmation cost (Q-S6-A03-2).
+AVERAGE_COST = "Average confirmation cost (simple average)"
 # Column titles of R5.
 R5_COLUMNS = [
     "Trade ID",
@@ -30,15 +32,27 @@ R5_COLUMNS = [
 # Column titles of R6.
 R6_COLUMNS = [
     "Supplier",
+    "In supplier master",
     "LC count",
     "Total LC value (USD)",
-    "Average confirmation cost (% per year)",
+    AVERAGE_COST,
     "Discharged (MT)",
     "On time",
     "Delayed",
 ]
+# Statistic keys of R6, in column order.
+R6_KEYS = (
+    "supplier",
+    "supplierInMaster",
+    "lcCount",
+    "totalUsd",
+    "avgConfPct",
+    "dischargedMt",
+    "onTime",
+    "delayed",
+)
 # Column titles of R7.
-R7_COLUMNS = ["Bank", "LC count", "LC value (USD)", "Average confirmation cost (% per year)"]
+R7_COLUMNS = ["Bank", "LC count", "LC value (USD)", AVERAGE_COST]
 # Column titles of R8.
 R8_COLUMNS = [
     "Trade ID",
@@ -57,7 +71,9 @@ MIS_COLUMNS = (
     ("TC number", "tcNo"),
     ("Contract number", "contractNo"),
     ("Supplier", "supplier"),
-    ("Commodity", "commodity"),
+    ("In supplier master", "supplierInMaster"),
+    ("Commodity in the master", "commodityMaster"),
+    ("Commodity as written", "commodity"),
     ("Quantity (MT)", "qtyMt"),
     ("Price (USD per MT)", "priceUsd"),
     ("From TC", "fromTc"),
@@ -71,20 +87,16 @@ MIS_COLUMNS = (
     ("LC amount (USD)", "lcAmountUsd"),
     ("LC status", "lcStatus"),
     ("Stage", "stage"),
-    ("LC submitted", "dates.lcSubmitted"),
-    ("LC sent", "dates.lcSent"),
+    ("TC received", "dates.tcReceived"),
+    ("TC confirmed", "dates.tcConfirmed"),
+    ("Contract confirmed", "dates.contractConfirmed"),
+    ("Vessel approved", "dates.vesselApproved"),
+    ("Allocation approved", "dates.allocationApproved"),
+    ("LC draft submitted", "dates.lcSubmitted"),
+    ("LC draft approved", "dates.lcPackApproved"),
+    ("LC sent to bank", "dates.lcSent"),
+    ("LC issued", "dates.lcIssued"),
 )
-# Column titles of the trade list export.
-TRADE_COLUMNS = [
-    "Trade ID",
-    "TC number",
-    "Contract number",
-    "Supplier",
-    "Commodity",
-    "Quantity (MT)",
-    "Price (USD per MT)",
-    "Stage",
-]
 
 
 def bank_names() -> dict[str, str]:
@@ -122,15 +134,17 @@ def r5_row(lc: LCApplication) -> list:
 
 
 def r5_lcs(filters: dict, _user) -> tuple:
-    """Purpose:  R5: every LC draft by bank, with amount, tenor and status.
+    """Purpose:  R5: every LC by bank, with amount, tenor and status. Drafts on hold or cancelled are out.
     Inputs:   filters - checked filters; _user - unused.
     Output:   (title, columns, rows).
     Errors:   none.
     Security: none (no funding code or confirmation cost in this report).
     Scope:    BRD S5-A01, S6-F13 to S6-F15
     """
-    # LC drafts with their banks, newest first.
-    lcs = scoped(LCApplication.objects.select_related("bank").order_by("-pk"), "trade_id", filters)
+    # LCs with a screen status, with their banks, newest first.
+    lcs = LCApplication.objects.filter(status__in=LC_STATUS).select_related("bank").order_by("-pk")
+    # The bank and status filters hold for the LC itself, not only for its trade.
+    lcs = scoped(own_rows(lcs, filters, "bank_id", "status"), "trade_id", filters)
     # Report.
     return "LC register", R5_COLUMNS, [r5_row(lc) for lc in lcs]
 
@@ -145,8 +159,8 @@ def r6_suppliers(filters: dict, user) -> tuple:
     """
     # Statistics.
     stats = supplier_stats(all_rows(filters), sees_costs(user))
-    # Report, one row per supplier.
-    return "Supplier performance", R6_COLUMNS, [list(stat.values()) for stat in stats]
+    # Report, one row per supplier, the flag as Yes or No.
+    return "Supplier performance", R6_COLUMNS, [[yes_no(stat[key]) for key in R6_KEYS] for stat in stats]
 
 
 def r7_banks(filters: dict, user) -> tuple:
@@ -167,9 +181,21 @@ def r7_banks(filters: dict, user) -> tuple:
     return "Bank-wise LC distribution", R7_COLUMNS, data
 
 
-def r8_row(row: dict) -> list:
+def yes_no(value):
+    """Purpose:  A flag as Yes or No, any other value unchanged.
+    Inputs:   value - a cell value.
+    Output:   "Yes", "No" or the value.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S6-A06
+    """
+    # Flags only.
+    return ("Yes" if value else "No") if isinstance(value, bool) else value
+
+
+def r8_row(row: dict, names: dict[str, str]) -> list:
     """Purpose:  One R8 row: the stamps and the two gaps of one tranche.
-    Inputs:   row - consolidated row.
+    Inputs:   row - consolidated row; names - bank names by id.
     Output:   the cells, in R8_COLUMNS order.
     Errors:   none.
     Security: none.
@@ -181,7 +207,7 @@ def r8_row(row: dict) -> list:
     return [
         row["tradeId"],
         row["tcNo"],
-        row["bank"],
+        names.get(row["bank"]),
         d["tcReceived"],
         d["tcConfirmed"],
         rounded(gap(d["tcReceived"], d["tcConfirmed"], HOUR)),
@@ -199,8 +225,10 @@ def r8_cycle(filters: dict, _user) -> tuple:
     Security: none.
     Scope:    BRD S6-W05; default Q-S6-W05-1 (no targets)
     """
+    # Bank names.
+    names = bank_names()
     # Report.
-    return "Cycle time", R8_COLUMNS, [r8_row(row) for row in all_rows(filters)]
+    return "Cycle time", R8_COLUMNS, [r8_row(row, names) for row in all_rows(filters)]
 
 
 def rounded(value: float | None) -> float | None:
@@ -248,39 +276,4 @@ def cell(row: dict, key: str, names: dict[str, str]):
         # Name, else the id.
         return names.get(value, value)
     # Flags as words.
-    return ("Yes" if value else "No") if isinstance(value, bool) else value
-
-
-def trade_row(t: Trade) -> list:
-    """Purpose:  One trade list row.
-    Inputs:   t - the trade with its supplier.
-    Output:   the cells, in TRADE_COLUMNS order.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S6-A06
-    """
-    # Cells.
-    return [
-        t.pk,
-        t.tc_reference,
-        t.contract_reference,
-        supplier_of(t),
-        t.commodity,
-        t.quantity_mt,
-        t.price_per_mt,
-        t.get_stage_display(),
-    ]
-
-
-def trade_list(filters: dict, _user) -> tuple:
-    """Purpose:  The trade list as a table (export "trades"), one row per trade, newest first.
-    Inputs:   filters - checked filters; _user - unused (every role sees every trade).
-    Output:   (title, columns, rows).
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S6-A06 (Excel export of any view)
-    """
-    # Trades with suppliers.
-    trades = scoped(Trade.objects.select_related("supplier").order_by("-pk"), "pk", filters)
-    # Report.
-    return "Trades", TRADE_COLUMNS, [trade_row(t) for t in trades]
+    return yes_no(value)

@@ -1,31 +1,37 @@
 """Module: reports / register reports read from the step tables.
 Table builders for the reports that list step records: R1 trade confirmations, R2 contract
 reconciliation, R3 vessel checks, R4 financing quotes, R9 audit trail and R10 edited fields. Each
-builder takes the checked filters and the user and gives (title, columns, rows).
-Scope: BRD S6-A07 (agreed reports; list per Q-S6-A07-2 and the frontend report list R1 to R10)
+builder takes the checked filters and the user and gives (title, columns, rows). Every report holds
+only trades a user confirmed, also with no filter (Q-S6-M01-1).
+Scope: BRD S6-A07 (agreed reports; list per Q-S6-A07-2 and the frontend report list)
 """
 
 from collections import Counter
 
 from django.db.models import Count, Q
 
+from apps.core.auditlog import changed_value
 from apps.core.models import AuditEntry
 from apps.core.names import display_name
-from apps.extraction.models import ExtractedField
 from apps.financing.models import BankQuote
-from apps.reports.facts import supplier_of
-from apps.reports.mis import all_rows
-from apps.trades.models import ReconciliationLine, SalesContract, TradeConfirmation
+from apps.reports.edited import field_counts
+from apps.reports.facts import supplier_of, user_confirmed
+from apps.reports.mis import all_rows, sees_costs
+from apps.reports.tranches import LC_STATUS
+from apps.trades.models import ReconciliationLine, Trade, TradeConfirmation
 from apps.vessels.checklist import checks_of
 from apps.vessels.models import VesselNomination
 
 # Most rows of one register.
 ROW_LIMIT = 5000
+# Stored LC status by its name on screen.
+STORED_STATUS = {name: status for status, name in LC_STATUS.items()}
 # Column titles of R1.
 R1_COLUMNS = [
     "Trade ID",
     "TC number",
     "Supplier",
+    "In supplier master",
     "Received",
     "Read from",
     "Fields not found",
@@ -48,40 +54,47 @@ R4_COLUMNS = [
 ]
 
 
-def trade_scope(filters: dict) -> list[str] | None:
-    """Purpose:  The trade ids the filters allow, or None when no filter is set.
+def trade_scope(filters: dict) -> list[str]:
+    """Purpose:  The trades a report may hold: confirmed by a user, and matching the filters.
     Inputs:   filters - checked MIS filters.
-    Output:   trade ids, or None for every trade.
+    Output:   trade ids as text.
     Errors:   none.
     Security: none.
-    Scope:    BRD S6-A01 (the same filters for every report)
+    Scope:    BRD S6-A01 (the same filters for every report); default Q-S6-M01-1
     """
-    # No filter: every trade.
+    # No filter: every confirmed trade.
     if not filters:
-        # All.
-        return None
-    # One trade: that trade, confirmed or not.
-    if set(filters) == {"trade"}:
-        # Just it.
-        return [filters["trade"]]
-    # Trades of the matching consolidated rows.
+        # Ids only.
+        return [str(pk) for pk in user_confirmed().order_by("pk").values_list("pk", flat=True)]
+    # Trades of the matching consolidated rows, which hold confirmed trades only.
     return sorted({row["tradeId"] for row in all_rows(filters)})
 
 
 def scoped(queryset, field: str, filters: dict):
-    """Purpose:  Limit a queryset to the trades the filters allow.
+    """Purpose:  Limit a queryset to the confirmed trades the filters allow.
     Inputs:   queryset - records; field - path to the trade id; filters - checked filters.
     Output:   the limited queryset, capped.
     Errors:   none.
     Security: field is a fixed path chosen in code.
-    Scope:    BRD S6-A01
+    Scope:    BRD S6-A01; default Q-S6-M01-1
     """
-    # Allowed trades.
-    ids = trade_scope(filters)
-    # Limited when filters are set.
-    queryset = queryset if ids is None else queryset.filter(**{f"{field}__in": ids})
-    # Capped.
-    return queryset[:ROW_LIMIT]
+    # Allowed trades, capped.
+    return queryset.filter(**{f"{field}__in": trade_scope(filters)})[:ROW_LIMIT]
+
+
+def own_rows(queryset, filters: dict, bank: str, status: str):
+    """Purpose:  Apply the bank and LC status filters to the records themselves.
+    Inputs:   queryset - LCs or quotes; filters - checked MIS filters; bank, status - paths to the
+              record's own bank id and LC status.
+    Output:   the limited queryset.
+    Errors:   none.
+    Security: both paths are fixed in code.
+    Scope:    BRD S6-A01; default Q-S6-A01-1
+    """
+    # Path to the value it must have, for the filters that are set.
+    wanted = {bank: filters.get("bank"), status: STORED_STATUS.get(filters.get("status"))}
+    # Those only.
+    return queryset.filter(**{path: value for path, value in wanted.items() if value is not None})
 
 
 def r1_confirmations(filters: dict, _user) -> tuple:
@@ -103,6 +116,18 @@ def r1_confirmations(filters: dict, _user) -> tuple:
     return "Trade confirmations", R1_COLUMNS, data
 
 
+def in_master(trade: Trade) -> str:
+    """Purpose:  Say whether the trade's seller is a Supplier Master record.
+    Inputs:   trade - the trade.
+    Output:   "Yes" or "No".
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S6-M02-1
+    """
+    # Linked or not.
+    return "Yes" if trade.supplier_id else "No"
+
+
 def r1_row(c: TradeConfirmation) -> list:
     """Purpose:  One R1 row.
     Inputs:   c - the confirmation with its counts.
@@ -116,6 +141,7 @@ def r1_row(c: TradeConfirmation) -> list:
         c.trade_id,
         c.trade.tc_reference,
         supplier_of(c.trade),
+        in_master(c.trade),
         c.created_at,
         getattr(c.extraction, "reader", ""),
         c.missing,
@@ -186,6 +212,8 @@ def r4_quotes(filters: dict, _user) -> tuple:
     """
     # Quotes with their bank lines.
     quotes = BankQuote.objects.select_related("allocation__bank", "allocation__request").order_by("-pk")
+    # The bank and LC status filters hold for the quote's own bank line.
+    quotes = own_rows(quotes, filters, "allocation__bank_id", "allocation__lc_application__status")
     # Rows.
     data = [r4_row(q) for q in scoped(quotes, "allocation__request__trade_id", filters)]
     # Report.
@@ -216,37 +244,57 @@ def r4_row(q: BankQuote) -> list:
     ]
 
 
-def r9_audit(filters: dict, _user) -> tuple:
+def audit_scope(filters: dict) -> list[str]:
+    """Purpose:  The trade references report R9 may hold.
+    Inputs:   filters - checked filters.
+    Output:   ids of the confirmed trades that match; with no filter also "", the rows on no trade.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S6-F17; default Q-S6-M01-1
+    """
+    # A filter asks for trades; without one, actions such as a master change are in the report too.
+    return trade_scope(filters) + ([] if filters else [""])
+
+
+def r9_audit(filters: dict, user) -> tuple:
     """Purpose:  R9: every user action with time, user, trade and note (newest first).
-    Inputs:   filters - checked filters (trade ids limit it); _user - unused (the catalogue checks the right).
+    Inputs:   filters - checked filters (trade ids limit it); user - who asks (None for a schedule).
     Output:   (title, columns, rows).
     Errors:   none.
-    Security: OWASP A09 - read only; Audit role and administrators only (checked by the catalogue).
+    Security: OWASP A09 - read only; Audit role and administrators only (checked by the catalogue);
+              quote values only for financing viewers (Q-S6-A06-1).
     Scope:    BRD S6-F17
     """
-    # Rows with actors, newest first.
-    rows = scoped(
-        AuditEntry.objects.select_related("actor").order_by("-created_at", "-pk"), "trade_ref", filters
-    )
+    # Rows with actors, newest first, capped.
+    rows = AuditEntry.objects.select_related("actor").filter(trade_ref__in=audit_scope(filters))
+    # Cost right.
+    costs = sees_costs(user)
     # Table.
     columns = ["Time", "User", "Action", "What", "Field", "From", "To", "Record", "Trade ID"]
-    # Rows.
-    data = [
-        [
-            r.created_at,
-            display_name(r.actor, "System"),
-            r.action,
-            r.note,
-            r.field,
-            r.old_value,
-            r.new_value,
-            f"{r.record_type} {r.record_id}",
-            r.trade_ref,
-        ]
-        for r in rows
-    ]
     # Report.
-    return "Audit trail", columns, data
+    return "Audit trail", columns, [r9_row(r, costs) for r in rows.order_by("-created_at", "-pk")[:ROW_LIMIT]]
+
+
+def r9_row(r: AuditEntry, costs: bool) -> list:
+    """Purpose:  One R9 row.
+    Inputs:   r - the audit row with its actor; costs - may see quote values.
+    Output:   the cells, in column order.
+    Errors:   none.
+    Security: Q-S6-A06-1 - quote values read "Hidden" without the right.
+    Scope:    BRD S6-F17
+    """
+    # Field with its old and new value, or nothing.
+    changed = changed_value(r, costs)
+    # Cells.
+    return [
+        r.created_at,
+        display_name(r.actor, "System"),
+        r.action,
+        r.note,
+        *(changed.get(key) for key in ("field", "from", "to")),
+        f"{r.record_type} {r.record_id}",
+        r.trade_ref,
+    ]
 
 
 def r10_edited(filters: dict, _user) -> tuple:
@@ -254,28 +302,32 @@ def r10_edited(filters: dict, _user) -> tuple:
     Inputs:   filters - checked filters; _user - unused.
     Output:   (title, columns, rows).
     Errors:   none.
-    Security: none.
-    Scope:    BRD S6-W05 (share of fields edited)
+    Security: counts only; no quote value is shown.
+    Scope:    BRD S6-W05 (share of fields edited); default Q-S6-W05-1
     """
-    # Reading id to (document, supplier) for TCs and contracts in scope.
-    owners = {
-        record.extraction_id: (label, supplier_of(record.trade))
-        for model, label in ((TradeConfirmation, "Trade confirmation"), (SalesContract, "Sales contract"))
-        for record in scoped(model.objects.select_related("trade__supplier"), "trade_id", filters)
-    }
+    # Trades in scope.
+    ids = trade_scope(filters)
+    # Their suppliers.
+    trades = Trade.objects.filter(pk__in=ids).select_related("supplier")
+    # Supplier of each, and whether it is in the master.
+    owners = {t.pk: (supplier_of(t), in_master(t)) for t in trades}
     # Field counts per group, and edited counts.
     total, edited = Counter(), Counter()
-    # Each field once.
-    for reading, value in ExtractedField.objects.filter(extraction_id__in=owners).values_list(
-        "extraction_id", "edited_value"
-    ):
-        # Count it, and its edit.
-        total[owners[reading]], edited[owners[reading]] = (
-            total[owners[reading]] + 1,
-            edited[owners[reading]] + bool(value),
-        )
+    # Each document once.
+    for label, trade_id, read, changed in field_counts(ids):
+        # Its group.
+        key = (label, *owners[trade_id])
+        # Counted.
+        total[key], edited[key] = total[key] + read, edited[key] + changed
     # Table.
-    columns = ["Document", "Supplier", "Fields read", "Fields edited", "Share edited (%)"]
+    columns = [
+        "Document",
+        "Supplier",
+        "In supplier master",
+        "Fields read",
+        "Fields edited",
+        "Share edited (%)",
+    ]
     # One row per group.
     data = [
         [*key, count, edited[key], round(100 * edited[key] / count, 1)]

@@ -1,18 +1,17 @@
 """Module: reports / screen views exported one by one.
 Three exports the screens ask for that are not a report: one LC draft's MT 700 fields with their
-values and sources, the side-by-side compare of the suppliers or banks a user picked on the MIS
-screen, and the MIS measures card.
-Scope: SOW step 6 automation line 6 (Excel export of any view); BRD S5-A05, S6-F12
+values and sources, the bank allocation of a trade, and the MIS measures card.
+Scope: SOW step 6 automation line 6 (Excel export of any view); BRD S5-A05, S4-D01, S6-W05
 """
 
 from apps.core.errors import NotFound, ValidationFailed
+from apps.financing.models import BankAllocation
 from apps.lc.fields import field_view
 from apps.lc.models import LCApplication
 from apps.lc.packs import base_of
-from apps.masters.models import Bank, Supplier
 from apps.reports.mis import all_rows
-from apps.reports.mistables import r6_suppliers, r7_banks
-from apps.reports.stats import measures
+from apps.reports.stats import UNLINKED_SCOPE, measures
+from apps.reports.values import related
 from apps.trades.api import trades_for
 
 # Column titles of one LC draft's fields.
@@ -25,7 +24,7 @@ MEASURE_NAMES = {
     "vesselToLcApprovedDays": "Time from vessel approved to LC draft approved, average (days)",
     "editedSharePct": "Share of extracted fields that users edited (percent)",
     "variancesPerTrade": "Differences between TC and contract, per trade",
-    "unlinkedEmails": "Emails not linked to a trade",
+    "unlinkedEmails": f"Emails not linked to a trade ({UNLINKED_SCOPE})",
 }
 # Cell text of a measure with no data, as on the screen.
 NO_DATA = "No data yet"
@@ -78,36 +77,56 @@ def pack_fields(filters: dict, user) -> tuple:
     return f"LC pack {app.bank.name}", PACK_COLUMNS, rows
 
 
-def picked_names(kind: str, text) -> set[str]:
-    """Purpose:  The names of the suppliers or banks a user picked to compare.
-    Inputs:   kind - "suppliers" or "banks"; text - ids, comma-separated.
-    Output:   their master names.
-    Errors:   none; ids that are not numbers are left out.
-    Security: OWASP A03 - digits only.
-    Scope:    BRD S6-F12
+def allocation(filters: dict, _user) -> tuple:
+    """Purpose:  Step 4 allocation as a table: banks, quantities and the quoted terms.
+    Inputs:   filters - checked filters with the trade; _user - unused.
+    Output:   (title, columns, rows).
+    Errors:   ValidationFailed when no trade is given.
+    Security: Q-S6-A06-1 - only for financing viewers (checked by the catalogue).
+    Scope:    BRD S4-D01
     """
-    # Number ids only.
-    ids = [int(part) for part in str(text or "").split(",") if part.strip().isdigit()]
-    # Master of the kind.
-    model = Bank if kind == "banks" else Supplier
-    # Names.
-    return set(model.objects.filter(pk__in=ids).values_list("name", flat=True))
+    # Active bank lines of the trade on screen, with their quotes.
+    lines = BankAllocation.objects.filter(active=True, request__trade_id=number_of(filters, "trade"))
+    # Table.
+    columns = [
+        "Trade ID",
+        "Bank",
+        "Allocated (MT)",
+        "Funding code",
+        "Confirmation cost (% per year)",
+        "Tenor (days)",
+        "Margin (%)",
+        "Quote status",
+    ]
+    # Rows (no quote yet: empty terms).
+    data = [
+        [x.request.trade_id, str(x.bank), x.allocated_mt, *quote_terms(related(x, "quote"))]
+        for x in lines.select_related("bank", "request", "quote").order_by("pk")
+    ]
+    # Report.
+    return "Allocation", columns, data
 
 
-def compare_table(filters: dict, user) -> tuple:
-    """Purpose:  The picked suppliers or banks side by side, with the MIS filters applied.
-    Inputs:   filters - MIS filters plus "kind" and "pick"; user - who asks.
-    Output:   (title, columns, rows): the supplier or bank table, picked rows only.
+def quote_terms(quote) -> list:
+    """Purpose:  The quoted terms of one bank line, or empty cells.
+    Inputs:   quote - BankQuote or None.
+    Output:   [funding code, cost, tenor, margin, status].
     Errors:   none.
-    Security: costs follow the same rule as the MIS (financing viewers only).
-    Scope:    BRD S6-F12
+    Security: none.
+    Scope:    BRD S4-D01
     """
-    # Supplier or bank statistics.
-    title, columns, rows = (r7_banks if filters.get("kind") == "banks" else r6_suppliers)(filters, user)
-    # Picked names.
-    names = picked_names(str(filters.get("kind", "")), filters.get("pick"))
-    # Picked rows only.
-    return f"Compare: {title}", columns, [row for row in rows if row[0] in names]
+    # No quote yet.
+    if quote is None:
+        # Empty cells.
+        return ["", None, None, None, "No quote yet"]
+    # Terms.
+    return [
+        quote.funding_code,
+        quote.confirmation_cost_pct,
+        quote.tenor_days,
+        quote.margin_pct,
+        quote.get_status_display(),
+    ]
 
 
 def measures_table(filters: dict, _user) -> tuple:
