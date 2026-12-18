@@ -1,0 +1,6 @@
+{% extends "core/signin_base.html" %}
+{% block panel %}
+<h1>You are not signed in</h1>
+<p class="lead">{{ message }}</p>
+{% if again %}<a class="button" href="{% url 'login' %}">Try again</a>{% endif %}
+{% endblock %}

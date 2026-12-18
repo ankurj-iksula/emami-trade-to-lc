@@ -10,7 +10,7 @@ from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.auth.views import LoginView
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import redirect
+from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -125,7 +125,7 @@ def sign_in(request: HttpRequest) -> HttpResponse:
         # With the limit.
         return LimitedLoginView.as_view()(request)
     # Nothing set up: fail safe.
-    return HttpResponse(NOT_SET_UP, status=503, content_type="text/plain")
+    return render(request, "core/signin_message.html", {"message": NOT_SET_UP}, status=503)
 
 
 def sign_in_failed(request: HttpRequest) -> HttpResponse:
@@ -136,8 +136,10 @@ def sign_in_failed(request: HttpRequest) -> HttpResponse:
     Security: OWASP A07 - says nothing about which check failed.
     Scope:    D25
     """
-    # Plain text.
-    return HttpResponse(NOT_A_USER, status=403, content_type="text/plain")
+    # Same page as the sign-in, with a way back.
+    context = {"message": NOT_A_USER, "again": True}
+    # Refused.
+    return render(request, "core/signin_message.html", context, status=403)
 
 
 def superuser_only(request: HttpRequest) -> bool:

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sign in - Trade to LC</title>
+{# Colours and sizes follow frontend/src/styles/theme.css. #}
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);font:14px/22px "IBM Plex Sans","Segoe UI",system-ui,sans-serif;color:#121a26;background:#f4f5f7}
+aside{background:#16202e;color:#cfd7e2;padding:40px 48px;display:flex;flex-direction:column;justify-content:space-between;gap:40px}
+.brand{display:flex;align-items:center;gap:12px;color:#fff;font-weight:600}
+.brand small{display:block;font-size:12px;line-height:16px;font-weight:400;color:#93a0b4}
+.mark{display:grid;place-items:center;width:32px;height:32px;border-radius:6px;background:#1b4f8f;color:#fff}
+aside h2{margin:0;max-width:22ch;font-size:28px;line-height:36px;font-weight:600;color:#fff;text-wrap:balance}
+aside p{margin:12px 0 0;max-width:44ch}
+.foot{margin:0;font-size:12px;line-height:18px;color:#93a0b4}
+main{display:grid;place-items:center;padding:32px 24px}
+.panel{width:100%;max-width:360px}
+h1{margin:0;font-size:23px;line-height:30px;font-weight:600}
+.lead{margin:6px 0 24px;color:#465264}
+label{display:block;margin-top:16px;font-weight:500}
+input{display:block;width:100%;height:40px;margin-top:6px;padding:0 12px;border:1px solid #cbd2db;border-radius:6px;background:#fff;color:inherit;font:inherit}
+button,.button{display:block;width:100%;margin-top:24px;padding:9px 16px;border:0;border-radius:6px;background:#1b4f8f;color:#fff;font:inherit;font-weight:600;text-align:center;text-decoration:none;cursor:pointer}
+button:hover,.button:hover{background:#163f73}
+input:focus-visible,button:focus-visible,.button:focus-visible{outline:2px solid #2a5f9f;outline-offset:2px}
+.error{margin:0;padding:10px 12px;border:1px solid #f3c0ba;border-radius:6px;background:#fdeeec;color:#912018}
+@media (max-width:800px){body{grid-template-columns:1fr;grid-template-rows:auto 1fr}aside{padding:16px 24px}aside .about,aside .foot{display:none}main{place-items:start center}}
+</style>
+</head>
+<body>
+<aside>
+<div class="brand"><span class="mark" aria-hidden="true">E</span><span>Trade to LC<small>Emami Agrotech Ltd</small></span></div>
+<div class="about"><h2>From trade confirmation to letter of credit</h2><p>Trade, Treasury, Import/Export and Finance work on each import trade in one place.</p></div>
+<p class="foot">Every approval and change is written to the audit log.</p>
+</aside>
+<main><div class="panel">{% block panel %}{% endblock %}</div></main>
+</body>
+</html>

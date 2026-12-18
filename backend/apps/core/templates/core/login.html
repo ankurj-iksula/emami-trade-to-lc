@@ -1,12 +1,12 @@
-<!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><title>Sign in - Trade to LC</title>
-<style>body{font-family:system-ui,sans-serif;background:#f6f5f3;display:grid;place-items:center;height:100vh;margin:0}form{background:#fff;padding:32px;border-radius:12px;box-shadow:0 1px 4px #0002;width:320px}label{display:block;font-size:13px;margin-top:12px}input{width:100%;padding:8px;margin-top:4px;box-sizing:border-box}button{margin-top:20px;width:100%;padding:10px;background:#3c3835;color:#fff;border:0;border-radius:6px}p.e{color:#b00;font-size:13px}</style></head>
-<body><form method="post">{% csrf_token %}
-<h1 style="font-size:18px;margin:0">Trade to LC</h1>
-<p style="font-size:13px;color:#555">Sign in with the user name and password your administrator gave you.</p>
-{% if locked %}<p class="e">Too many failed tries for this user name. Wait 15 minutes, then try again.</p>{% elif form.errors %}<p class="e">The user name or password is not correct.</p>{% endif %}
-<label>User name<input name="username" autocomplete="username" required></label>
+{% extends "core/signin_base.html" %}
+{% block panel %}
+<form method="post">{% csrf_token %}
+<h1>Sign in</h1>
+<p class="lead">Use the user name and password your administrator gave you.</p>
+{% if locked %}<p class="error" role="alert">Too many failed tries for this user name. Wait 15 minutes, then try again.</p>{% elif form.errors %}<p class="error" role="alert">The user name or password is not correct.</p>{% endif %}
+<label>User name<input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></label>
 <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
 <input type="hidden" name="next" value="{{ next }}">
-<button type="submit">Sign in</button></form></body></html>
+<button type="submit">Sign in</button>
+</form>
+{% endblock %}
