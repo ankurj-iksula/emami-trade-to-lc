@@ -12,6 +12,7 @@ from decimal import Decimal, InvalidOperation
 
 from apps.core.audit import Change
 from apps.core.errors import NotFound, ValidationFailed
+from apps.lc import fema
 from apps.lc.models import LCDocument
 from apps.mailbox.files import attachment_trade
 from apps.mailbox.models import Attachment
@@ -51,6 +52,18 @@ def set_fema(app, value) -> None:
         raise bad("Confirm the FEMA declaration with yes or no.")
     # Store it.
     app.fema_confirmed = value
+
+
+def set_fema_values(app, value) -> None:
+    """Purpose:  Store the other choices or values the bank's FEMA form asks for.
+    Inputs:   app - the draft; value - {name: text}; a null text removes that value.
+    Output:   none; the caller saves the draft.
+    Errors:   ValidationFailed for names or texts that cannot be used.
+    Security: OWASP A03 - form and size checked.
+    Scope:    BRD S5-F17; default Q-S5-F17-1
+    """
+    # Typed values over the stored ones.
+    app.fema_values = fema.merged(app.fema_values, value)
 
 
 def clean(value) -> str:
@@ -117,7 +130,7 @@ def set_insurance(app, value) -> None:
     """Purpose:  Set the insurance value typed by the user.
     Inputs:   app - the draft; value - a number or None.
     Output:   none; the caller saves the draft.
-    Errors:   ValidationFailed for anything but a number from 0 up to the limit.
+    Errors:   ValidationFailed for anything but a number above zero, up to the limit.
     Security: OWASP A03 - type and range checked.
     Scope:    BRD S5-F19; default Q-S5-F19-1 (never calculated)
     """
@@ -143,9 +156,9 @@ def amount_of(value) -> Decimal:
         # Not a number.
         amount = None
     # Range check.
-    if amount is None or not Decimal(0) <= amount < MAX_VALUE:
+    if amount is None or not Decimal(0) < amount < MAX_VALUE:
         # Plain message.
-        raise bad("Enter the insurance value as an amount.")
+        raise bad("Enter the insurance value as an amount above zero.")
     # The amount.
     return amount
 
@@ -220,6 +233,7 @@ def set_expiry(app, value) -> None:
 # Field name, sentence when set and sentence when cleared, per key.
 WORDS = {
     "fema": ("FEMA declaration", "Confirmed the FEMA declaration", "Withdrew the FEMA declaration"),
+    "femaValues": ("FEMA form values", "Set the FEMA form values", "Cleared the FEMA form values"),
     "ogl": ("OGL status", "Set the OGL status", "Cleared the OGL status"),
     "insuranceValue": ("Insurance value", "Set the insurance value", "Cleared the insurance value"),
     "policyFileId": ("Policy copy", "Attached the policy copy", "Removed the policy copy"),
@@ -228,6 +242,7 @@ WORDS = {
 # Checker of each declaration key the screen sends.
 SETTERS = {
     "fema": set_fema,
+    "femaValues": set_fema_values,
     "ogl": set_ogl,
     "insuranceValue": set_insurance,
     "policyFileId": set_policy,
@@ -256,7 +271,7 @@ def setter_of(key):
 def declarations_view(app) -> dict:
     """Purpose:  The draft's declarations in the frontend Declarations shape.
     Inputs:   app - the draft.
-    Output:   {fema, ogl, insuranceValue, policyFileId, expiry}.
+    Output:   {fema, femaValues, ogl, insuranceValue, policyFileId, expiry}.
     Errors:   none.
     Security: none; the file is named by id, never by its storage path.
     Scope:    SOW step 5
@@ -264,6 +279,7 @@ def declarations_view(app) -> dict:
     # Screen shape.
     return {
         "fema": app.fema_confirmed,
+        "femaValues": dict(app.fema_values),
         "ogl": app.ogl_status or None,
         "insuranceValue": float(app.insurance_value) if app.insurance_value is not None else None,
         "policyFileId": app.policy_ref or None,
@@ -302,6 +318,7 @@ def shown_values(app) -> dict[str, str]:
     # One text per key.
     return {
         "fema": "Confirmed" if app.fema_confirmed else "",
+        "femaValues": fema.shown(app.fema_values),
         "ogl": app.ogl_status,
         "insuranceValue": "" if app.insurance_value is None else f"{app.insurance_value:,.2f}",
         "policyFileId": policy_name(app.policy_ref),

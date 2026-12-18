@@ -28,7 +28,7 @@ from apps.trades.models import Trade
 from apps.trades.reconcile import compare_field
 from apps.trades.shipment import split_period
 from apps.vessels.compliance import capacity_crit
-from tests.helpers import client_for
+from tests.helpers import client_for, contract_of
 from tests.test_step_4 import act, at_step_4, reply, world  # noqa: F401 - fixtures used by name
 from tests.test_step_5 import TEMPLATE_TEXT, docx_bytes, pack
 from tests.test_step_5 import act as act_lc
@@ -329,6 +329,8 @@ def test_capacity_need_has_a_thousands_separator():
 
 def test_dates_in_the_bank_form_read_like_the_screen(lc_world):
     """The generated Word file prints "31 Jan 2026", never "2026-01-31"."""
+    # The contract states the shipment date.
+    contract_of(lc_world["trade"], {"latestShipment": "31 January 2026"})
     # A form with the shipment date and the date of the letter.
     content = docx_bytes("Shipment {{ latestShipment }}, dated {{ today }}")
     # In the first bank's set.

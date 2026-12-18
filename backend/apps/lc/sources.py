@@ -12,9 +12,12 @@ from datetime import date
 from decimal import Decimal
 
 from apps.extraction import review
+from apps.lc.banks import swift_of
+from apps.lc.fields import CLAUSE_KEYS
 from apps.lc.words import amount_in_words
 from apps.masters.clauses import entries
 from apps.masters.models import setting
+from apps.trades.values import date_window
 
 
 @dataclass(frozen=True)
@@ -125,16 +128,16 @@ CONTRACT_KEYS = (
     "tolerance", "partialShipment", "transhipment", "loadPort", "dischargePort", "advisingBank",
     "commodity", "quality", "origin", "parity", "extensionClause",
 )  # fmt: skip
-# Trade columns copied from the same confirmed contract, used when the reading has no value.
+# Trade columns copied from the same confirmed contract, used when the reading has no value. Parity and
+# the extension clause have none: a term the contract does not state stays empty (Q-S5-F16-1).
 FALLBACKS = {
     "contractNo": lambda c: c.trade.contract_reference,
     "beneficiaryName": lambda c: c.trade.seller_name,
     "tolerance": lambda c: c.trade.tolerance,
-    "loadPort": lambda c: c.trade.load_port,
+    "loadPort": lambda c: c.contract.get("origin", "") if c.contract else c.trade.load_port,
     "dischargePort": lambda c: c.trade.discharge_port,
     "commodity": lambda c: c.trade.commodity,
     "origin": lambda c: c.trade.origin,
-    "parity": lambda c: c.trade.basis,
 }
 
 
@@ -148,6 +151,30 @@ def contract_value(ctx: Context, key: str) -> str:
     """
     # Reading first, then the trade column, else empty.
     return ctx.contract.get(key) or FALLBACKS.get(key, lambda _c: "")(ctx)
+
+
+def drafted(ctx: Context, key: str) -> str:
+    """Purpose:  A contract value as it stands on the draft.
+    Inputs:   ctx - the draft context; key - a field key.
+    Output:   the user's change, else the contract value.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S5-A08, S5-F08, S5-F16
+    """
+    # A change on the draft wins.
+    return ctx.app.overrides.get(key) or contract_value(ctx, key)
+
+
+def last_shipment_day(contract: dict) -> date | None:
+    """Purpose:  The last day of the contract's shipment period.
+    Inputs:   contract - the contract values.
+    Output:   the day, or None when the contract states none that can be read.
+    Errors:   none.
+    Security: none; never taken from the Trade Confirmation.
+    Scope:    BRD S5-F11; default Q-S5-F11-1
+    """
+    # The last day of a date or a period.
+    return date_window(contract.get("latestShipment", ""))[1]
 
 
 def goods(ctx: Context) -> str:
@@ -167,23 +194,23 @@ def goods(ctx: Context) -> str:
     # Parts in the order of past drafts.
     head = f"{quantity_text(app.quantity_mt)} MT {contract_value(ctx, 'commodity')}".strip()
     # Joined, without empty parts.
-    parts = (head, price, contract_value(ctx, "parity"), f"origin {origin}" if origin else "")
+    parts = (head, price, drafted(ctx, "parity"), f"origin {origin}" if origin else "")
     # One line.
     return ", ".join(part for part in parts if part)
 
 
-def bank_text(bank) -> str:
-    """Purpose:  The issuing bank with its SWIFT code from the Bank Master (42A).
-    Inputs:   bank - the Bank Master row.
-    Output:   "Name - Branch (SWIFT)" without empty parts.
+def bank_text(app) -> str:
+    """Purpose:  The issuing bank with its SWIFT code (42A).
+    Inputs:   app - the LC application.
+    Output:   "Name - Branch (SWIFT)" without empty parts; a code typed on the draft wins.
     Errors:   none.
     Security: none.
     Scope:    BRD S5-F07, S5-F08
     """
-    # Name and branch.
-    name = str(bank)
+    # Typed on the draft, else the Bank Master's.
+    code = app.overrides.get("bankSwift") or app.bank.swift_code
     # SWIFT code only when known.
-    return f"{name} ({bank.swift_code})" if bank.swift_code else name
+    return f"{app.bank} ({code})" if code else str(app.bank)
 
 
 # Other value getters by key; each key is also a Word template placeholder.
@@ -193,8 +220,8 @@ GETTERS = {
     "amount": lambda c: f"{c.app.currency} {money(c.app.amount)}",
     "amountWords": lambda c: amount_in_words(c.app.amount, c.app.currency),
     "tenor": lambda c: f"{c.app.tenor_days} days" if c.app.tenor_days else "",
-    "drawee": lambda c: bank_text(c.app.bank),
-    "latestShipment": lambda c: iso(c.app.latest_shipment_date) or c.contract.get("latestShipment", ""),
+    "drawee": lambda c: bank_text(c.app),
+    "latestShipment": lambda c: iso(last_shipment_day(c.contract)) or c.contract.get("latestShipment", ""),
     "goods": goods,
     "documents": lambda c: c.clauses["46A"],
     "conditions": lambda c: c.clauses["47A"],
@@ -210,6 +237,8 @@ GETTERS = {
     "bankName": lambda c: c.app.bank.name,
     "bankBranch": lambda c: c.app.bank.branch,
     "bankSwift": lambda c: c.app.bank.swift_code,
+    "advisingSwift": lambda c: swift_of(drafted(c, "advisingBank")),
+    "reimbursingSwift": lambda c: swift_of(drafted(c, "reimbursing")),
     "fema": lambda c: "Yes" if c.app.fema_confirmed else "",
     "ogl": lambda c: c.app.ogl_status,
     "insuranceValue": lambda c: money(c.app.insurance_value),
@@ -226,8 +255,8 @@ def live_values(app) -> dict[str, str]:
     """
     # Sources read once.
     ctx = Context(app, app.trade, contract_values(app.trade), clauses_of(app.trade.supplier))
-    # Contract values by their own keys.
-    values = {key: contract_value(ctx, key) for key in CONTRACT_KEYS}
+    # Contract values by their own keys, with the clause texts shown beside the draft's own.
+    values = {key: contract_value(ctx, key) for key in CONTRACT_KEYS + CLAUSE_KEYS}
     # Then every other getter, as text.
     values |= {key: str(getter(ctx) or "") for key, getter in GETTERS.items()}
     # Then the bank's own text for 48, 71B and 78.

@@ -1,8 +1,8 @@
 """Module: lc / LC register endpoint.
-GET /api/lcs: every LC with one of the five Q13 statuses, in the frontend Lc shape. Drafts on hold
-and cancelled drafts are left out (Lc.status has no value for them). Funding code and confirmation
-cost are shown only to users who may view the financing area.
-Scope: BRD S5-A09, S6-D04; defaults Q13, Q-S6-A06-1
+GET /api/lcs: every LC, in the frontend Lc shape, with one of the five Q13 statuses. A draft on hold and
+a cancelled draft are listed to read, as "Draft" with a flag. Funding code and confirmation cost are
+shown only to users who may view the financing area.
+Scope: BRD S5-A09, S5-W12, S6-D04; defaults Q13, Q-S5-W12-1, Q-S6-A06-1
 """
 
 from rest_framework.decorators import api_view
@@ -11,11 +11,9 @@ from rest_framework.response import Response
 
 from apps.core.roles import Area, can_view, require_view
 from apps.lc.models import LCApplication
-from apps.lc.packs import Status
+from apps.lc.packs import flags_of, shown_state
 from apps.lc.sections import number
 
-# Statuses the register lists (Q13).
-LISTED = (Status.DRAFT, Status.SUBMITTED, Status.APPROVED, Status.SENT, Status.ISSUED)
 # Most rows answered at once.
 MAX_ROWS = 1000
 
@@ -31,20 +29,24 @@ def lc_row(app: LCApplication, show_financing: bool) -> dict:
     # Trade of the LC.
     trade = app.trade
     # Screen shape; unknown values stay null.
-    return financing_part(app, show_financing) | {
-        "id": str(app.pk),
-        "no": app.lc_number or None,
-        "issued": app.issued_on.isoformat() if app.issued_on else None,
-        "bank": str(app.bank_id),
-        "supplier": str(trade.supplier_id or trade.seller_name),
-        "commodity": trade.commodity,
-        "qty": float(app.quantity_mt),
-        "amount": float(app.amount),
-        "tenorDays": app.tenor_days,
-        "status": app.get_status_display(),
-        "trade": str(trade.pk),
-        "vessel": app.vessel_name or None,
-    }
+    return (
+        financing_part(app, show_financing)
+        | flags_of(app)
+        | {
+            "id": str(app.pk),
+            "no": app.lc_number or None,
+            "issued": app.issued_on.isoformat() if app.issued_on else None,
+            "bank": str(app.bank_id),
+            "supplier": str(trade.supplier_id or trade.seller_name),
+            "commodity": trade.commodity,
+            "qty": float(app.quantity_mt),
+            "amount": float(app.amount),
+            "tenorDays": app.tenor_days,
+            "status": shown_state(app).label,
+            "trade": str(trade.pk),
+            "vessel": app.vessel_name or None,
+        }
+    )
 
 
 def financing_part(app: LCApplication, show_financing: bool) -> dict:
@@ -76,11 +78,7 @@ def lc_list(request: Request) -> Response:
     require_view(request.user, Area.LC)
     # Financing values are shown only to financing viewers.
     show = can_view(request.user, Area.FINANCING)
-    # LCs with a Q13 status.
-    rows = (
-        LCApplication.objects.filter(status__in=LISTED)
-        .select_related("trade")
-        .order_by("-created_at", "-pk")[:MAX_ROWS]
-    )
+    # Every LC, earlier drafts included (Q-S5-W12-1).
+    rows = LCApplication.objects.select_related("trade").order_by("-created_at", "-pk")[:MAX_ROWS]
     # Screen shape.
     return Response([lc_row(app, show) for app in rows])

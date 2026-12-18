@@ -7,16 +7,58 @@ Scope: BRD S5-A01, S5-A04, S5-A09, S5-F10, S5-F17..S5-F22; defaults Q-S5-A04-1, 
 
 from django.utils import timezone
 
-from apps.lc import fields
-from apps.lc.sources import clauses_of
+from apps.extraction import review
+from apps.lc import fema, fields
+from apps.lc.files import without_pdf
+from apps.lc.sources import clauses_of, contract_values
+from apps.trades.currency import currency_in
 
 # Declaration checks: (test on the draft, sentence when it fails).
 DECLARATION_CHECKS = (
     (lambda app: app.fema_confirmed, "Confirm the FEMA declaration."),
     (lambda app: bool(app.ogl_status), "Set the OGL status."),
-    (lambda app: app.insurance_value is not None, "Enter the insurance value."),
+    (lambda app: bool(app.insurance_value), "Enter the insurance value."),
     (lambda app: bool(app.policy_ref), "Attach the marine insurance policy copy."),
 )
+
+
+def price_text(trade) -> str:
+    """Purpose:  The price as the trade's documents write it.
+    Inputs:   trade - the trade.
+    Output:   the contract's price text, else the Trade Confirmation's; "" when neither was read.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S5-F10; default Q-S5-F10-1
+    """
+    # Contract first.
+    written = contract_values(trade).get("price", "")
+    # The confirmation's reading, if any.
+    reading = getattr(getattr(trade, "confirmation", None), "extraction", None)
+    # Its price when the contract states none.
+    return written or (review.values_of(reading).get("price", "") if reading else "")
+
+
+def currency_block(trade) -> str | None:
+    """Purpose:  Say whether the contract currency stops the LC.
+    Inputs:   trade - the trade.
+    Output:   the sentence, or None when the price is in US dollars.
+    Errors:   none.
+    Security: OWASP A04 - a missing or unknown currency is never taken as US dollars.
+    Scope:    BRD S5-F10; default Q-S5-F10-1
+    """
+    # The price as written.
+    written = price_text(trade)
+    # Its currency; a trade whose price was never read has the currency stored on the trade.
+    code = currency_in(written) if written else trade.currency
+    # Not stated, or not known.
+    if code is None:
+        # Plain sentence with the way out.
+        return (
+            f'The contract price "{written[:80]}" names no currency the system knows. LCs are opened in USD '
+            "only. Reopen Step 2 and write the price with its currency, for example USD 1,000.00 per MT."
+        )
+    # Any other currency.
+    return None if code == "USD" else f"The contract is priced in {code}. LCs are opened in USD only."
 
 
 def contract_blocks(trade) -> list[str]:
@@ -27,9 +69,11 @@ def contract_blocks(trade) -> list[str]:
     Security: none.
     Scope:    BRD S5-F04, S5-F10, S5-F22; defaults Q-S5-F10-1, Q-S5-F22-1
     """
+    # The currency rule.
+    currency = currency_block(trade)
     # Each rule with its sentence.
     rules = (
-        (trade.currency != "USD", f"The contract is priced in {trade.currency}. LCs are opened in USD only."),
+        (currency, currency),
         (not trade.price_per_mt, "The contract has no price per MT."),
         (
             not clauses_of(trade.supplier)["46A"],
@@ -84,8 +128,24 @@ def declaration_gaps(app) -> list[str]:
     Security: none.
     Scope:    BRD S5-F17, S5-F18, S5-F19, S5-D08; defaults Q-S5-F17-1..Q-S5-F19-1, Q-S5-D08-1
     """
-    # Failed checks only.
-    return [sentence for test, sentence in DECLARATION_CHECKS if not test(app)]
+    # Failed checks, then what the FEMA form asks for.
+    return [sentence for test, sentence in DECLARATION_CHECKS if not test(app)] + fema.gaps(app)
+
+
+def pdf_gaps(app) -> list[str]:
+    """Purpose:  Say which documents of a generated pack have no PDF.
+    Inputs:   app - the LC application.
+    Output:   one sentence, or an empty list.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S5-W16, S5-M05; default Q-S5-M05-1 (each document as Word and PDF)
+    """
+    # Documents with a Word file only.
+    names = ", ".join(without_pdf(app))
+    # What to do about it.
+    advice = "Generate the pack again; if it stays missing, ask the admin to check the PDF service."
+    # One sentence for all.
+    return [f"The PDF is missing for: {names}. {advice}"] if names else []
 
 
 def submit_problems(app, base: dict) -> list[str]:
@@ -102,5 +162,7 @@ def submit_problems(app, base: dict) -> list[str]:
     missing = fields.missing_of(app, base)
     # One sentence for all of them.
     problems += [f"Fill in: {', '.join(missing)}."] if missing else []
-    # Declarations, then the expired quote.
-    return problems + declaration_gaps(app) + [text for text in (quote_block(app),) if text]
+    # Missing PDFs and declarations.
+    problems += pdf_gaps(app) + declaration_gaps(app)
+    # Then the expired quote.
+    return problems + [text for text in (quote_block(app),) if text]

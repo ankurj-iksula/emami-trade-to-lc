@@ -8,11 +8,12 @@ Scope: BRD S5-A07, S5-A08, S5-A09, S5-W16; default Q13
 from django.utils import timezone
 
 from apps.core.names import display_name
+from apps.core.roles import Area, can_view
 from apps.lc import checks, fields
 from apps.lc.declarations import declarations_view
 from apps.lc.files import docs_view
 from apps.lc.models import LCApplication
-from apps.lc.packs import Status, base_of
+from apps.lc.packs import Status, base_of, flags_of, shown_state
 from apps.lc.words import amount_in_words
 
 
@@ -61,10 +62,10 @@ def tranche_part(app: LCApplication) -> dict:
     Scope:    BRD S5-A03, S5-F03, S5-F09, S5-F20, S5-F21
     """
     # Screen shape.
-    return {
+    return flags_of(app) | {
         "id": str(app.pk),
         "bank": str(app.bank_id),
-        "state": app.status,
+        "state": shown_state(app),
         "qty": float(app.quantity_mt),
         "amount": float(app.amount),
         "amountWords": amount_in_words(app.amount, app.currency),
@@ -94,6 +95,8 @@ def people_part(app: LCApplication) -> dict:
         "decidedAt": stamp(app.decided_at),
         "returnReason": app.return_reason or None,
         "holdReason": app.hold_reason or None,
+        "cancelReason": app.cancel_reason or None,
+        "sendFailure": app.send_failure or None,
         "sentAt": local_stamp(app.sent_at),
         "sentBy": display_name(app.sent_by),
     }
@@ -119,17 +122,20 @@ def content_part(app: LCApplication) -> dict:
     }
 
 
-def packs_section(trade, _user) -> dict:
+def packs_section(trade, user) -> dict:
     """Purpose:  Section packs of the trade screen.
-    Inputs:   trade - the trade; _user - unused.
-    Output:   {"packs": [Pack]}; an empty list when no draft was made.
+    Inputs:   trade - the trade; user - who looks at it.
+    Output:   {"packs": [Pack]}; an empty list when no draft was made. Funding code and confirmation cost
+              are null for users who may not view the financing area.
     Errors:   none.
-    Security: none beyond the caller's view check.
-    Scope:    SOW step 5
+    Security: OWASP A01 - default Q-S6-A06-1, on top of the caller's view check.
+    Scope:    SOW step 5; BRD S6-A06
     """
+    # Values only financing viewers see.
+    hidden = {} if can_view(user, Area.FINANCING) else {"fundingCode": None, "confPct": None}
     # Every draft of the trade, cancelled ones included.
     apps = LCApplication.objects.filter(trade=trade).select_related(
         "bank", "trade", "allocation", "generated_by", "submitted_by", "decided_by", "sent_by"
     )
     # Screen shape.
-    return {"packs": [tranche_part(app) | people_part(app) | content_part(app) for app in apps]}
+    return {"packs": [tranche_part(app) | hidden | people_part(app) | content_part(app) for app in apps]}

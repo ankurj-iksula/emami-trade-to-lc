@@ -27,6 +27,10 @@ class FieldDef:
     locked: bool = False
     # True when the pack cannot be submitted while the field is empty.
     required: bool = False
+    # Key of the field that makes this one required once it is filled, or "".
+    needs: str = ""
+    # Key of the contract clause shown beside the field, or "" (default Q-S5-A05-2).
+    clause: str = ""
 
     @property
     def title(self) -> str:
@@ -59,24 +63,50 @@ FIELDS = (
     ),
     FieldDef("tenor", "Drafts at", "42C", "fin", required=True),
     FieldDef("drawee", "Drawee (issuing bank)", "42A", "fin", locked=True),
+    FieldDef("bankSwift", "SWIFT code of the issuing bank", "42A", "mst", required=True),
     FieldDef("partialShipment", "Partial shipments", "43P", "sc", required=True),
     FieldDef("transhipment", "Transhipment", "43T", "sc", required=True),
     FieldDef("loadPort", "Port of loading", "44E", "sc", required=True),
     FieldDef("dischargePort", "Port of discharge", "44F", "sc", required=True),
     FieldDef("latestShipment", "Latest shipment date", "44C", "sc", required=True),
+    FieldDef("extensionClause", "Shipment extension clause", "", "sc", required=True),
+    FieldDef("parity", "Parity (price basis)", "", "sc", required=True),
     FieldDef("goods", "Description of goods", "45A", "calc", required=True),
-    FieldDef("documents", "Documents required", "46A", "mst", required=True),
-    FieldDef("conditions", "Additional conditions", "47A", "mst", required=True),
-    FieldDef("charges", "Charges", "71B", "tpl", required=True),
-    FieldDef("presentation", "Period for presentation", "48", "tpl", required=True),
+    FieldDef("documents", "Documents required", "46A", "mst", required=True, clause="clause.documents"),
+    FieldDef("conditions", "Additional conditions", "47A", "mst", required=True, clause="clause.conditions"),
+    FieldDef("charges", "Charges", "71B", "tpl", required=True, clause="clause.charges"),
+    FieldDef(
+        "presentation", "Period for presentation", "48", "tpl", required=True, clause="clause.presentation"
+    ),
     FieldDef("confirmation", "Confirmation instructions", "49", "fin"),
     FieldDef("reimbursing", "Reimbursing bank", "53D", "fin"),
+    FieldDef("reimbursingSwift", "SWIFT code of the reimbursing bank", "53D", "mst", needs="reimbursing"),
     FieldDef("advisingBank", "Advise through bank", "57D", "sc"),
-    FieldDef("instructions", "Instructions to the paying bank", "78", "tpl", required=True),
+    FieldDef(
+        "advisingSwift", "SWIFT code of the advising or confirming bank", "57D", "mst", needs="advisingBank"
+    ),
+    FieldDef(
+        "instructions",
+        "Instructions to the paying bank",
+        "78",
+        "tpl",
+        required=True,
+        clause="clause.instructions",
+    ),  # fmt: skip
     FieldDef("senderInfo", "Sender to receiver information", "72", "tpl"),
 )
 # Fields by key.
 BY_KEY = {spec.key: spec for spec in FIELDS}
+# Contract clause keys shown beside a field.
+CLAUSE_KEYS = tuple(spec.clause for spec in FIELDS if spec.clause)
+# Fields that hold a SWIFT code; a typed one is checked by the approver (default Q-S5-F08-1).
+SWIFT_CODES = frozenset({"bankSwift", "advisingSwift", "reimbursingSwift"})
+# Flag of a SWIFT code typed by hand.
+TYPED_CODE = "Check this: the SWIFT code was typed on the draft and is not from the Bank Master."
+# Flag of an empty field that the contract should state.
+NOT_STATED = "The contract does not state this. Fill it in before the pack is submitted."
+# Flag of any other empty field.
+TO_FILL = "Fill this in before the pack is submitted."
 # Fields set through setDeclaration, not editSwift (default Q-S5-F12-1).
 DECLARED = frozenset({"expiry"})
 # Where each source tag comes from, for messages.
@@ -122,6 +152,42 @@ def final_of(app, base: dict) -> dict:
     return {**base, **app.overrides}
 
 
+def is_filled(final: dict, key: str) -> bool:
+    """Purpose:  Say whether a field has a value.
+    Inputs:   final - the pack's values; key - the field key.
+    Output:   True when more than spaces is there.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S5-A09
+    """
+    # Text without outer spaces.
+    return bool(str(final.get(key, "")).strip())
+
+
+def is_needed(spec: FieldDef, final: dict) -> bool:
+    """Purpose:  Say whether a pack needs a field.
+    Inputs:   spec - the field; final - the pack's values.
+    Output:   True when the field is required, or required by another field that is filled.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S5-A09; default Q-S5-F08-1 (a named bank needs its SWIFT code)
+    """
+    # Always, or because of the other field.
+    return spec.required or bool(spec.needs and is_filled(final, spec.needs))
+
+
+def is_missing(spec: FieldDef, final: dict) -> bool:
+    """Purpose:  Say whether a pack still waits for a field.
+    Inputs:   spec - the field; final - the pack's values.
+    Output:   True when the pack needs the field and it is empty.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S5-A09
+    """
+    # Needed and empty.
+    return is_needed(spec, final) and not is_filled(final, spec.key)
+
+
 def missing_of(app, base: dict) -> list[str]:
     """Purpose:  The required fields that are still empty on a pack.
     Inputs:   app - the LC application; base - the source values.
@@ -133,13 +199,14 @@ def missing_of(app, base: dict) -> list[str]:
     # Values after changes.
     final = final_of(app, base)
     # Required and empty.
-    return [spec.title for spec in FIELDS if spec.required and not str(final.get(spec.key, "")).strip()]
+    return [spec.title for spec in FIELDS if is_missing(spec, final)]
 
 
 def field_view(app, base: dict) -> list[dict]:
     """Purpose:  Every field of a pack in the SwiftField shape.
     Inputs:   app - the LC application; base - the source values.
-    Output:   list of {key, label, tag, value, source, edited, locked, required, contractValue, hint}.
+    Output:   list of {key, label, tag, value, source, edited, locked, required, contractValue,
+              contractText, hint, flag}.
     Errors:   none.
     Security: none.
     Scope:    BRD S5-A05, S5-A07, S5-A08
@@ -169,10 +236,30 @@ def one_view(spec: FieldDef, final: dict, base: dict, edited: bool) -> dict:
         "source": spec.source,
         "edited": edited,
         "locked": spec.locked,
-        "required": spec.required,
+        "required": is_needed(spec, final),
         "contractValue": contract,
+        "contractText": base.get(spec.clause) or None,
         "hint": hint_of(spec, final),
+        "flag": flag_of(spec, final, edited),
     }
+
+
+def flag_of(spec: FieldDef, final: dict, edited: bool) -> str | None:
+    """Purpose:  What the user or the approver has to look at on a field.
+    Inputs:   spec - the field; final - the pack's values; edited - changed by hand.
+    Output:   the sentence, or None.
+    Errors:   none.
+    Security: OWASP A04 - the approver sees a SWIFT code that did not come from the Bank Master.
+    Scope:    BRD S5-F08, S5-F11, S5-F16; defaults Q-S5-F08-1, Q-S5-F11-1, Q-S5-F16-1
+    """
+    # A code typed by hand.
+    if edited and spec.key in SWIFT_CODES:
+        # For the approver.
+        return TYPED_CODE
+    # Why it is still empty.
+    empty = NOT_STATED if spec.source == "sc" else TO_FILL
+    # Only while the pack waits for it.
+    return empty if is_missing(spec, final) else None
 
 
 def hint_of(spec: FieldDef, final: dict) -> str | None:

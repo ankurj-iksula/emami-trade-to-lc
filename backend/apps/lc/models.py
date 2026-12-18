@@ -17,7 +17,8 @@ from apps.trades.models import Trade
 class LCApplication(TrackedModel):
     """Step 5: one LC draft for one bank tranche of a trade."""
 
-    # The five Q13 statuses, plus on hold and cancelled (frontend PackState).
+    # The five Q13 statuses. On hold and cancelled are kept here too, but the screens get them as flags
+    # beside the status "draft" (packs.shown_state).
     class Status(models.TextChoices):
         """Where the LC application is."""
 
@@ -60,12 +61,14 @@ class LCApplication(TrackedModel):
     vessel_name = models.CharField(max_length=120, blank=True)
     # IMO number of that vessel (Q-S5-A04-2).
     vessel_imo = models.CharField(max_length=10, blank=True)
-    # Latest shipment date.
+    # Latest shipment date in the contract (Q-S5-F11-1).
     latest_shipment_date = models.DateField(null=True, blank=True)
     # Declaration: LC expiry date entered by the user (Q-S5-F12-1).
     expiry_date = models.DateField(null=True, blank=True)
     # Declaration: the user confirmed the FEMA declaration (Q-S5-F17-1).
     fema_confirmed = models.BooleanField(default=False)
+    # Declaration: other choices or values the bank's FEMA form asks for, as name: text (Q-S5-F17-1).
+    fema_values = models.JSONField(default=dict, blank=True)
     # Declaration: OGL status set by the user (Q-S5-F18-1).
     ogl_status = models.CharField(max_length=120, blank=True)
     # Declaration: insurance value entered by the user (Q-S5-F19-1).
@@ -88,6 +91,8 @@ class LCApplication(TrackedModel):
     sent_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
+    # Why the last email to the bank failed; empty once it is sent again (Q13).
+    send_failure = models.CharField(max_length=300, blank=True)
     # Who generated the documents (the preparer).
     generated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
@@ -110,6 +115,8 @@ class LCApplication(TrackedModel):
     return_reason = models.CharField(max_length=300, blank=True)
     # Why it is on hold.
     hold_reason = models.CharField(max_length=300, blank=True)
+    # Why it was cancelled.
+    cancel_reason = models.CharField(max_length=300, blank=True)
     # Application state.
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.DRAFT, db_index=True)
 

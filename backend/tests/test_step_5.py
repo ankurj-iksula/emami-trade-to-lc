@@ -178,8 +178,10 @@ def test_create_lc_makes_one_draft_per_bank(world):
     assert response.status_code == 200 and len(response.json()["packs"]) == 2
     # First bank's tranche.
     first = pack(response, world["banks"][0])
-    # 1,000 MT x 1,174 and the quote values.
-    assert (first["amount"], first["fundingCode"], first["tenorDays"]) == (1174000.0, "FC1", 180)
+    # 1,000 MT x 1,174 and the tenor; the trade team does not see the funding code (Q-S6-A06-1).
+    assert (first["amount"], first["fundingCode"], first["tenorDays"]) == (1174000.0, None, 180)
+    # Kept on the draft all the same.
+    assert LCApplication.objects.get(pk=first["id"]).funding_code == "FC1"
     # Words match figures.
     assert first["amountWords"] == "USD One Million One Hundred Seventy Four Thousand Only"
     # Default Q-S5-A02-1.
@@ -318,7 +320,7 @@ def test_reopen_holds_drafts_and_remake_replaces_them(world):
     # Remake.
     response = act(world["users"][0], world["trade"], {"type": "remakeLc", "reason": "Allocation changed"})
     # Two cancelled and two new drafts.
-    assert sorted(item["state"] for item in response.json()["packs"]) == ["cancelled"] * 2 + ["draft"] * 2
+    assert sorted(item["cancelled"] for item in response.json()["packs"]) == [False, False, True, True]
 
 
 def test_policy_copy_of_another_trade_is_refused(world):
