@@ -101,9 +101,9 @@ The rule-based reader is weaker than Azure OpenAI. A user can correct each field
 
 | Check | Result on 18 December |
 |---|---|
-| Backend tests (pytest) | 200 passed |
+| Backend tests (pytest) | 216 passed |
 | Lint (ruff) | Clean |
-| Coding standard checker | 189 files, 0 findings |
+| Coding standard checker | 193 files, 0 findings |
 | Missing database migrations | None |
 | Start on an empty database | Works; the first administrator can open the masters and settings |
 | Master Excel file | Every sheet is read; it is not filled yet, so no real data has been loaded |
