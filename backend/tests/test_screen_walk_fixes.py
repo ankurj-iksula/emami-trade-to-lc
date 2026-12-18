@@ -23,6 +23,7 @@ from apps.financing.quotes import on_bank_quote
 from apps.lc.generate import on_paper, read_template
 from apps.mailbox.models import Attachment, DocumentKind
 from apps.masters.models import BankTemplate
+from apps.masters.writers import save_master
 from apps.trades.models import Trade
 from apps.trades.reconcile import compare_field
 from apps.trades.shipment import split_period
@@ -354,3 +355,19 @@ def test_only_a_real_date_is_rewritten(value):
     """A contract number, an impossible date, an empty value and a list stay as they are."""
     # Unchanged.
     assert on_paper(value) == value
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("kind", "body", "word"),
+    [
+        ("commodities", {"name": "Test oil", "hs": "1507.10"}, "commodity"),
+        ("ports", {"name": "Test Port", "type": "Load"}, "port"),
+    ],
+)
+def test_saved_master_is_named_in_the_audit_log(kind, body, word):
+    """The audit log says "Saved commodity", not a cut word."""
+    # Saved as the screen saves it.
+    save_master(kind, "new", body, None)
+    # Whole word.
+    assert last_change()[0].startswith(f"Saved {word}: ")

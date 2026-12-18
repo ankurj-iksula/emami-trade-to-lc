@@ -294,7 +294,7 @@ def save_master(kind: str, key: str, body, user):
         # Save, links and audit together.
         with transaction.atomic():
             # Row, links and audit.
-            store(row, banks, f"Saved {kind[:-1]}: {row}", user)
+            store(row, banks, f"Saved {row._meta.verbose_name}: {row}", user)
     except IntegrityError as error:  # failure path
         # Unique name or code.
         raise ValidationFailed(

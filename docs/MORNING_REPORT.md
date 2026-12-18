@@ -101,7 +101,7 @@ The rule-based reader is weaker than Azure OpenAI. A user can correct each field
 
 | Check | Result on 18 December |
 |---|---|
-| Backend tests (pytest) | 229 passed |
+| Backend tests (pytest) | 231 passed |
 | Lint (ruff) | Clean |
 | Coding standard checker | 193 files, 0 findings |
 | Missing database migrations | None |
