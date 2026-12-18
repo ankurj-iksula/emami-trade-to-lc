@@ -83,8 +83,10 @@ def link_supplier(trade: Trade, body: dict, _user) -> Change:
     trade.save(update_fields=["supplier", "updated_at"])
     # An LC draft takes its supplier clauses from the master, so its documents must be made again.
     trade.lc_applications.filter(status="draft").update(generated_at=None)
+    # The seller as written, so the history says who was linked.
+    note = f"Linked the seller {trade.seller_name} to the supplier master"
     # Names, not ids.
-    return Change("Linked the seller to the supplier master", LABEL, str(old or trade.seller_name), str(new))
+    return Change(note, LABEL, str(old or ""), str(new))
 
 
 def register_supplier_link() -> None:
