@@ -110,7 +110,7 @@ The rule-based reader is weaker than Azure OpenAI. A user can correct each field
 
 | Check | Result on 18 December |
 |---|---|
-| Backend tests (pytest) | 630 passed, on SQLite and on PostgreSQL 16 |
+| Backend tests (pytest) | 631 passed on SQLite. 630 passed on PostgreSQL 16, before the last small fix |
 | Lint (ruff) | Clean |
 | Coding standard checker | 281 files, 0 findings |
 | Missing database migrations | None |

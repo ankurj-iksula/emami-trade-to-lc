@@ -12,7 +12,7 @@ from apps.core.audit import trade_history
 from apps.core.engines.commands import refuse
 from apps.core.errors import ValidationFailed
 from apps.core.roles import Area
-from apps.trades.models import Stage, Trade
+from apps.trades.models import SalesContract, Stage, Trade
 
 # Stage a trade is in while each step is open.
 STEP_STAGE = {1: Stage.CONFIRMATION, 2: Stage.CONTRACT, 3: Stage.VESSEL, 4: Stage.FINANCING, 5: Stage.LC}
@@ -86,8 +86,20 @@ def current_step(trade: Trade) -> int:
     return STAGE_STEP[trade.stage]
 
 
+def is_contract_only(trade: Trade) -> bool:
+    """Purpose:  Say whether a trade started from a contract, with no trade confirmation.
+    Inputs:   trade.
+    Output:   True when its contract has no TC to compare with.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S2-A01, S2-A03
+    """
+    # Source of its contract, if it has one.
+    return getattr(getattr(trade, "contract", None), "source", "") == SalesContract.Source.MANUAL
+
+
 def status_of(trade: Trade) -> dict[int, str]:
-    """Purpose:  Give the state of every step for the screens: done, active or waiting.
+    """Purpose:  Give the state of every step for the screens: done, active, waiting or skipped.
     Inputs:   trade - the trade.
     Output:   step number to state.
     Errors:   none.
@@ -97,7 +109,9 @@ def status_of(trade: Trade) -> dict[int, str]:
     # The open step.
     now = current_step(trade)
     # Before the open step is done, after it is waiting.
-    return {step: "done" if step < now else "active" if step == now else "waiting" for step in STEP_STAGE}
+    states = {step: "done" if step < now else "active" if step == now else "waiting" for step in STEP_STAGE}
+    # With no trade confirmation nobody confirmed step 1.
+    return states | ({1: "skipped"} if is_contract_only(trade) else {})
 
 
 def move_to(trade: Trade, step: int) -> None:

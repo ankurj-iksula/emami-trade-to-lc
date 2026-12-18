@@ -68,6 +68,14 @@ def contract_only(db):
     return Trade.objects.get(pk=trade.pk)
 
 
+def test_trade_list_says_there_is_no_confirmation(contract_only, api):
+    """The list and the trade both say step 1 was skipped, not confirmed, for a contract-only trade."""
+    # The row and the trade.
+    shown = [api[0].get("/api/trades").json()[0], api[0].get(f"/api/trades/{contract_only.pk}").json()]
+    # Same answer.
+    assert [item["status"]["1"] for item in shown] == ["skipped", "skipped"]
+
+
 def test_contract_only_trade_chooses_its_commodity_in_step_2(contract_only, api):
     """Without a TC the commodity is chosen on the contract, and Step 2 waits for it."""
     # Not chosen.

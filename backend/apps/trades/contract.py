@@ -305,21 +305,9 @@ def refresh(trade: Trade) -> None:
         # New lines, no decisions.
         reconcile(contract)
     # With no TC the commodity is chosen here, and is chosen again.
-    if is_contract_only(trade):
+    if steps.is_contract_only(trade):
         # No choice; the caller saves the trade.
         commodity_choice.clear(trade)
-
-
-def is_contract_only(trade: Trade) -> bool:
-    """Purpose:  Say whether a trade started from a contract, with no trade confirmation.
-    Inputs:   trade.
-    Output:   True when its contract has no TC to compare with.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S2-A01, S2-A03
-    """
-    # Source of its contract.
-    return getattr(contract_of(trade), "source", "") == SalesContract.Source.MANUAL
 
 
 def choose_commodity(trade: Trade, value, _body: dict) -> Change:
@@ -334,7 +322,7 @@ def choose_commodity(trade: Trade, value, _body: dict) -> Change:
     # Step 2 is open and has a contract.
     review.ensure_open(open_contract(trade).extraction)
     # A trade with a TC has its choice in Step 1.
-    if not is_contract_only(trade):
+    if not steps.is_contract_only(trade):
         # Plain sentence.
         refuse("Choose the commodity in Step 1 for a trade with a trade confirmation.")
     # Stored.
@@ -481,7 +469,7 @@ def contract_only_reasons(trade: Trade) -> list[str]:
     Scope:    BRD S2-A03; default Q-S1-F02-1
     """
     # Its TC was reviewed in Step 1.
-    if not is_contract_only(trade):
+    if not steps.is_contract_only(trade):
         # Nothing more.
         return []
     # Lines that are not approved or edited.
@@ -619,7 +607,7 @@ def contract_fields(contract: SalesContract) -> list[dict]:
     # Screen order.
     rows = [review.field_view(field, high) for field in contract.extraction.fields.all()]
     # With a TC the commodity is chosen in Step 1.
-    if not is_contract_only(contract.trade):
+    if not steps.is_contract_only(contract.trade):
         # Terms only.
         return rows
     # The commodity as the contract writes it.
