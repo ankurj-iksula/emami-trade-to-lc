@@ -58,7 +58,8 @@ by a user, and the next step opens only after that.
 
 - **Step 1, trade confirmation.** A TC email starts a trade. The screen shows the PDF beside the read
   fields, marks where the PDF and the email body differ, and lets the user pick a value, check or edit
-  each field, then approve or reject. A revised TC with the same number waits for a decision. It never
+  each field. The user also chooses the matching commodity from the commodity master, then approves or
+  rejects. A revised TC with the same number waits for a decision. It never
   replaces the values on its own.
 - **Step 2, sales contract.** The contract is matched to its trade and compared with the TC, line by
   line. Each difference needs a decision before approval. A contract with no TC can be reviewed line by
@@ -76,7 +77,8 @@ by a user, and the next step opens only after that.
   list run on the server.
 - **Admin.** Users and roles, the masters (suppliers, banks and their documents, commodities, ports,
   vessels), the settings (LC applicant, RFQ copy address, reference rates, class societies, OGL statuses,
-  confidence limits, vessel checks, RFQ email) and the audit log.
+  confidence limits, vessel checks, RFQ email) and the audit log, with the old and the new value of each
+  edited field.
 - **Sign-in.** Microsoft Entra ID when its keys are filled; only users an administrator added get in.
   Failed password tries are limited. The Django admin pages are off on a server.
 
@@ -101,14 +103,15 @@ The rule-based reader is weaker than Azure OpenAI. A user can correct each field
 
 | Check | Result on 18 December |
 |---|---|
-| Backend tests (pytest) | 231 passed |
+| Backend tests (pytest) | 236 passed |
 | Lint (ruff) | Clean |
-| Coding standard checker | 193 files, 0 findings |
+| Coding standard checker | 195 files, 0 findings |
 | Missing database migrations | None |
 | Start on an empty database | Works; the first administrator can open the masters and settings |
 | Master Excel file | Every sheet is read; it is not filled yet, so no real data has been loaded |
 | Test documents | 306 BRD rows, 248 in this build, 511 test cases (475 automated, 36 manual). Every in-build row has a case. |
-| Screens: TypeScript check and build | To be run again when the screens for D27 are finished |
+| Screens: TypeScript check and build | Both pass. The built files hold no sample data |
+| One whole trade on the screens | Works from the TC email to an issued LC, with a made-up trade |
 | Docker deployment pack | Written, never run: Docker is not on this computer |
 
 One test about closed financing requests failed once in a full run and passed in every run after it. Some lists had no fixed order when two records had the same time; that is fixed. I could not prove it was the cause.
@@ -137,8 +140,8 @@ assumption. Emami can change any default later.
 
 ## 7. What is left
 
-- **The screens for D27.** The design session is removing the sample data from the screens and adding the new
-  settings. The larger screenshots for your review come after that.
+- **The port code.** The BRD asks for the discharge port as a port code. Which code list to use is an open
+  question to Emami (Q-S3-F06-1 in the Excel file). Until it is answered, the port stays as the document writes it.
 - **Your answers and masters.** The Excel file `Emami_Questions_and_Masters.xlsx` holds the open questions, the
   server settings and the master sheets. The workshop needs real suppliers, banks, users and emails loaded.
 - **The web address** for the workshop server.
