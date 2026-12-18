@@ -31,6 +31,8 @@ class ReviewedDoc:
     field_for: Callable[[Trade, dict], ExtractedField]
     # Setters of values the user chooses from a master instead of reading them, by key.
     choices: dict[str, Callable[[Trade, object], Change]] = field(default_factory=dict)
+    # What else must follow when a value changed, if anything.
+    changed: Callable[[Trade, dict], None] | None = None
 
 
 # Plugged-in documents by the "doc" value of a command.
@@ -95,6 +97,24 @@ def field_in(trade: Trade, body: dict) -> ExtractedField:
     return doc_of(body).field_for(trade, body)
 
 
+def followed(trade: Trade, body: dict, change: Change) -> Change:
+    """Purpose:  Let the document's step bring its records in line with a changed value.
+    Inputs:   trade; body - the command body; change - the change just made.
+    Output:   the same change.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S3-A02-1 (later steps use the corrected value)
+    """
+    # The step's own follow-up, if it has one.
+    follow = doc_of(body).changed
+    # Run it.
+    if follow:
+        # Records brought in line.
+        follow(trade, body)
+    # Unchanged change.
+    return change
+
+
 def edit_field(trade: Trade, body: dict, _user) -> Change:
     """Purpose:  Command editField: store the user's corrected value.
     Inputs:   trade; body {"doc", "key", "value"}; _user - unused.
@@ -105,8 +125,12 @@ def edit_field(trade: Trade, body: dict, _user) -> Change:
     """
     # A value chosen from a master has its own setter.
     choose = doc_of(body).choices.get(str(body["key"]))
-    # Chosen, or changed through the engine.
-    return choose(trade, body["value"]) if choose else review.set_value(field_in(trade, body), body["value"])
+    # Chosen from the master.
+    if choose:
+        # Through its setter.
+        return choose(trade, body["value"])
+    # Changed through the engine.
+    return followed(trade, body, review.set_value(field_in(trade, body), body["value"]))
 
 
 def revert_field(trade: Trade, body: dict, _user) -> Change:
@@ -119,8 +143,12 @@ def revert_field(trade: Trade, body: dict, _user) -> Change:
     """
     # A value chosen from a master has its own setter.
     choose = doc_of(body).choices.get(str(body["key"]))
-    # Cleared, or put back through the engine.
-    return choose(trade, "") if choose else review.revert(field_in(trade, body))
+    # Chosen from the master: cleared.
+    if choose:
+        # Through its setter.
+        return choose(trade, "")
+    # Put back through the engine.
+    return followed(trade, body, review.revert(field_in(trade, body)))
 
 
 def check_field(trade: Trade, body: dict, _user) -> str:
@@ -144,7 +172,7 @@ def pick_value(trade: Trade, body: dict, _user) -> Change:
     Scope:    BRD S1-D01; default Q2
     """
     # Change through the engine.
-    return review.pick_value(field_in(trade, body), body["from"])
+    return followed(trade, body, review.pick_value(field_in(trade, body), body["from"]))
 
 
 def register_field_commands() -> None:

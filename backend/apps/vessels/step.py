@@ -16,6 +16,7 @@ from apps.trades import fields, steps
 from apps.trades.detail import register_card, register_section
 from apps.trades.models import Trade
 from apps.vessels.checklist import open_lines, unchecked_fields
+from apps.vessels.columns import follow_field
 from apps.vessels.commands import nomination_for, not_accept, open_nomination, register_commands
 from apps.vessels.intake import link_waiting
 from apps.vessels.models import VesselNomination
@@ -111,6 +112,30 @@ def reopened(trade: Trade, user) -> None:
     review.close(nomination.extraction, Extraction.Status.READY, user)
 
 
+def field_nomination(trade: Trade, body: dict) -> VesselNomination:
+    """Purpose:  The nomination a vessel field command is about.
+    Inputs:   trade; body - "nomination" to pick one other than the one in play.
+    Output:   the nomination.
+    Errors:   NotFound.
+    Security: OWASP A01 - only this trade's own nominations are found.
+    Scope:    BRD S3-A02
+    """
+    # The nomination named, else the one in play.
+    return nomination_for(trade, body) if body.get("nomination") else open_nomination(trade)
+
+
+def field_changed(trade: Trade, body: dict) -> None:
+    """Purpose:  Copy a corrected vessel value to the vessel record.
+    Inputs:   trade; body - the field command.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S3-A02-1 (the LC draft uses the corrected name and IMO number)
+    """
+    # One field only.
+    follow_field(field_nomination(trade, body), body["key"])
+
+
 def open_field(trade: Trade, body: dict) -> ExtractedField:
     """Purpose:  The vessel field a field command names (doc "q88"), while Step 3 is open.
     Inputs:   trade; body - "key", and "nomination" to pick one other than the one in play.
@@ -121,10 +146,8 @@ def open_field(trade: Trade, body: dict) -> ExtractedField:
     """
     # Step 3 must be open.
     steps.must_be_open(trade, 3)
-    # The nomination named, else the one in play.
-    nomination = nomination_for(trade, body) if body.get("nomination") else open_nomination(trade)
     # Field through the review engine.
-    return review.field_of(nomination.extraction, body["key"])
+    return review.field_of(field_nomination(trade, body).extraction, body["key"])
 
 
 def register_step() -> None:
@@ -138,7 +161,7 @@ def register_step() -> None:
     # Step 3 commands.
     register_commands()
     # Vessel fields reviewed through the shared field commands.
-    fields.register_doc("q88", fields.ReviewedDoc(Area.VESSEL, open_field))
+    fields.register_doc("q88", fields.ReviewedDoc(Area.VESSEL, open_field, changed=field_changed))
     # Rules of the step, set on the existing object.
     rules = steps.RULES[3]
     # What blocks approval.

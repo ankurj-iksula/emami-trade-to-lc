@@ -14,13 +14,11 @@ from apps.core.audit import record_action
 from apps.extraction import review
 from apps.extraction.models import Extraction
 from apps.extraction.routing import link_email
-from apps.masters.models import Vessel
 from apps.trades.contract import mentions
 from apps.trades.models import Trade
-from apps.trades.values import first_number
-from apps.vessels.compliance import capacity_unit, digits_of
+from apps.vessels.columns import columns_of
 from apps.vessels.models import VesselEvent, VesselNomination
-from apps.vessels.records import as_datetime, current_nomination
+from apps.vessels.records import current_nomination
 
 # Contract reference as written in nomination emails, for example "Ref Ctr 520/123".
 REF_CTR = re.compile(r"\bRef\.?\s*Ctr\.?\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9/\-]{2,40})", re.IGNORECASE)
@@ -119,39 +117,10 @@ def new_nomination(extraction: Extraction, refs: list[str]) -> VesselNomination:
     """
     # Values as read.
     values = review.values_of(extraction)
-    # IMO digits.
-    imo = digits_of(values.get("imo_number", ""))
     # Nomination row.
     return VesselNomination.objects.create(
-        vessel=Vessel.objects.filter(imo_number=imo or None).first(),
-        vessel_name=values.get("vessel_name", "")[:120],
-        reference=next(iter(refs), ""),
-        imo_number=imo,
-        insurance_status=values.get("insurance_status", "")[:200],
-        cargo_capacity_m3=cubic_metres(values.get("cargo_capacity_m3", "")),
-        classification_society=values.get("classification_society", "")[:120],
-        discharge_port=values.get("discharge_port", "")[:200],
-        eta=as_datetime(values.get("eta", "")),
-        extraction=extraction,
+        reference=next(iter(refs), ""), extraction=extraction, **columns_of(values)
     )
-
-
-def cubic_metres(text: str) -> int | None:
-    """Purpose:  A capacity as a whole number of cubic metres, only when written in cubic metres.
-    Inputs:   text - the capacity as read.
-    Output:   the number, or None for another unit or no number.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S3-F04; default Q-S3-F04-1 (no unit conversion)
-    """
-    # Other units are not stored in this column.
-    if capacity_unit(text) != "m3":
-        # Not cubic metres.
-        return None
-    # Number, if any.
-    number = first_number(text)
-    # Whole cubic metres.
-    return int(number) if number is not None else None
 
 
 def first_event(nomination: VesselNomination) -> None:
