@@ -90,6 +90,7 @@ def test_mis_rows_stats_and_hidden_costs(world, api):
         "editedSharePct",
         "variancesPerTrade",
         "unlinkedEmails",
+        "unlinkedEmailsScope",
     }
 
 

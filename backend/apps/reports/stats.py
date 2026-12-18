@@ -8,15 +8,17 @@ Scope: BRD S6-A03, S6-A04, S6-A05, S6-W05, S6-D02, S6-D03; defaults Q15, Q-S6-W0
 from collections import defaultdict
 from datetime import datetime
 
-from apps.extraction.models import ExtractedField
 from apps.mailbox.models import InboundEmail
 from apps.masters.models import Bank
-from apps.trades.models import ReconciliationLine, SalesContract, TradeConfirmation
+from apps.reports.edited import edited_share
+from apps.trades.models import ReconciliationLine, ReviewStatus, SalesContract
 
 # LC statuses that are counted.
 COUNTED = ("Approved", "Sent to bank", "Issued")
 # Seconds in an hour and in a day.
 HOUR, DAY = 3600, 86400
+# What the unlinked emails measure covers, for the screen and the Excel file.
+UNLINKED_SCOPE = "all emails, not only the filtered trades"
 
 
 def average(values) -> float | None:
@@ -45,10 +47,10 @@ def per_trade(rows: list[dict]) -> list[dict]:
     return list({row["tradeId"]: row for row in reversed(rows)}.values())[::-1]
 
 
-def supplier_stat(name: str, rows: list[dict], finance: bool) -> dict:
+def supplier_stat(rows: list[dict], finance: bool) -> dict:
     """Purpose:  The statistics of one supplier.
-    Inputs:   name - supplier name; rows - its consolidated rows; finance - may see costs.
-    Output:   the SupplierStat dict.
+    Inputs:   rows - its consolidated rows, at least one; finance - may see costs.
+    Output:   the SupplierStat dict; supplierId is None for a seller that is not in the master.
     Errors:   none.
     Security: Q-S6-A06-1 - the average cost is null for users without the financing view right.
     Scope:    BRD S6-A03
@@ -59,7 +61,9 @@ def supplier_stat(name: str, rows: list[dict], finance: bool) -> dict:
     trades = per_trade(rows)
     # Stat shape.
     return {
-        "supplier": name,
+        "supplier": rows[0]["supplier"],
+        "supplierId": rows[0]["_supplierId"] or None,
+        "supplierInMaster": rows[0]["supplierInMaster"],
         "lcCount": len(lcs),
         "totalUsd": total(lcs, "lcAmountUsd"),
         "avgConfPct": average_cost(lcs, finance),
@@ -141,10 +145,14 @@ def supplier_stats(rows: list[dict], finance: bool) -> list[dict]:
     Output:   list of SupplierStat dicts, sorted by supplier.
     Errors:   none.
     Security: see supplier_stat.
-    Scope:    BRD S6-A03, S6-D02
+    Scope:    BRD S6-A03, S6-D02; default Q-S6-M02-1 (a seller not in the master keeps its own line)
     """
+    # One group per master record, and one per name that is not in the master.
+    keyed = [row | {"_key": row["_supplierId"] or f"name:{row['supplier']}"} for row in rows]
     # One stat per supplier.
-    return [supplier_stat(name, group, finance) for name, group in sorted(group_by(rows, "supplier").items())]
+    stats = [supplier_stat(group, finance) for group in group_by(keyed, "_key").values()]
+    # By name.
+    return sorted(stats, key=lambda stat: stat["supplier"])
 
 
 def bank_stats(rows: list[dict], finance: bool) -> list[dict]:
@@ -197,32 +205,11 @@ def gap(start, end, unit: int) -> float | None:
     return (datetime.fromisoformat(end) - datetime.fromisoformat(start)).total_seconds() / unit
 
 
-def edited_share(trade_ids: list[str]) -> float | None:
-    """Purpose:  Share of extracted TC and contract fields that users edited, in percent.
-    Inputs:   trade_ids - trade ids.
-    Output:   the percent, or None when no field was read.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S6-W05 (share of fields edited)
-    """
-    # Readings of the TCs and contracts.
-    readings = [
-        pk
-        for model in (TradeConfirmation, SalesContract)
-        for pk in model.objects.filter(trade_id__in=trade_ids).values_list("extraction_id", flat=True)
-    ]
-    # Their fields.
-    fields = ExtractedField.objects.filter(extraction_id__in=readings)
-    # Count.
-    total = fields.count()
-    # Percent edited.
-    return round(100 * fields.exclude(edited_value="").count() / total, 1) if total else None
-
-
 def measures(rows: list[dict]) -> dict:
     """Purpose:  The five lifecycle measures of the rows shown (no targets).
     Inputs:   rows - consolidated rows.
-    Output:   the MisMeasures dict; a measure with no data is null.
+    Output:   the MisMeasures dict; a measure with no data is null. unlinkedEmails covers every email,
+              whatever the filters; unlinkedEmailsScope says so.
     Errors:   none.
     Security: none.
     Scope:    BRD S6-W05; default Q-S6-W05-1
@@ -231,21 +218,24 @@ def measures(rows: list[dict]) -> dict:
     trades = per_trade(rows)
     # Trade ids.
     ids = [row["tradeId"] for row in trades]
-    # Trades with a contract.
-    contracts = SalesContract.objects.filter(trade_id__in=ids).count()
+    # Contracts a user confirmed.
+    contracts = SalesContract.objects.filter(trade_id__in=ids, status=ReviewStatus.CONFIRMED)
     # Differences per trade (TC) and per tranche (LC).
     tc_hours = average(gap(r["dates"]["tcReceived"], r["dates"]["tcConfirmed"], HOUR) for r in trades)
     # Vessel approval to LC pack approval.
     lc_days = average(gap(r["dates"]["vesselApproved"], r["dates"]["lcPackApproved"], DAY) for r in rows)
-    # Variance lines of these trades.
-    variances = ReconciliationLine.objects.filter(contract__trade_id__in=ids, outcome="variance").count()
+    # Their number, and their variance lines.
+    confirmed = contracts.count()
+    # Lines of those contracts only.
+    variances = ReconciliationLine.objects.filter(contract__in=contracts, outcome="variance").count()
     # Measures.
     return {
         "tcToConfirmedHours": rounded(tc_hours, 1),
         "vesselToLcApprovedDays": rounded(lc_days, 1),
         "editedSharePct": edited_share(ids),
-        "variancesPerTrade": rounded(variances / contracts, 2) if contracts else None,
+        "variancesPerTrade": rounded(variances / confirmed, 2) if confirmed else None,
         "unlinkedEmails": unlinked_emails(),
+        "unlinkedEmailsScope": UNLINKED_SCOPE,
     }
 
 
@@ -262,12 +252,12 @@ def rounded(value: float | None, places: int) -> float | None:
 
 
 def unlinked_emails() -> int:
-    """Purpose:  Count emails still waiting to be linked to a trade.
+    """Purpose:  Count the emails that are not linked to a trade, in the whole mailbox.
     Inputs:   none.
-    Output:   emails with no trade that are not ignored and not marked not relevant.
+    Output:   emails of every type with no trade, except those a user marked not relevant.
     Errors:   none.
     Security: none.
-    Scope:    BRD S6-W05 (unlinked emails)
+    Scope:    BRD S6-W05 (unlinked emails); default Q-S6-W05-1
     """
-    # Open unlinked emails.
-    return InboundEmail.objects.filter(trade=None, not_relevant=False).exclude(status="ignored").count()
+    # Type "other" counts too.
+    return InboundEmail.objects.filter(trade=None, not_relevant=False).count()

@@ -1,22 +1,22 @@
 """Module: reports / trade facts for the consolidated MIS view.
 Reads the step tables once for a set of trades and gives the trade-level part of each MisRow: ids,
-supplier, commodity, quantity and price, vessel, discharged quantity, stage and the date stamps
-(steps 1 to 3, and when an LC of the trade was first submitted and first sent to the bank).
+supplier, commodity, quantity and price, vessel, discharged quantity, stage and the date stamps of
+stamps.py. While the contract is not confirmed, quantity and price are those of the confirmed TC.
 MIS reads only the system's own data and only records a user confirmed (Q-S6-M01-1).
-Scope: BRD S6-A02, S6-F01 to S6-F08, S6-F16, S6-F17; defaults Q-S6-F05-1, Q-S6-F17-1, Q-S6-M02-1
+Scope: BRD S6-A02, S6-F01 to S6-F08, S6-F16, S6-F17; defaults Q-S6-F04-1, Q-S6-F05-1, Q-S6-F17-1,
+       Q-S6-M01-1, Q-S6-M02-1
 """
-
-from collections import defaultdict
 
 from django.db.models import Min, Q, Sum
 from django.utils import timezone
 
-from apps.core.models import AuditEntry
-from apps.lc.models import LCApplication
-from apps.mailbox.models import DocumentKind, InboundEmail
+from apps.extraction.models import ExtractedField
+from apps.masters.models import Commodity
+from apps.reports.stamps import approval_dates, dates_of, lc_stamps, tc_received
 from apps.reports.values import as_float, blank_none, blank_text, related
 from apps.trades.commodity_choice import master_ids
-from apps.trades.models import ReviewStatus, Trade
+from apps.trades.models import ReviewStatus, Trade, TradeConfirmation
+from apps.trades.values import first_number
 from apps.vessels.models import VesselEvent, VesselNomination
 
 # Screen stage of each trade stage (S6-F16; a completed trade stays in the LC stage).
@@ -28,14 +28,6 @@ STAGES = {
     "lc": "LC",
     "completed": "LC",
 }
-# Approval sentences the step engine writes, by date stamp (apps/trades/steps.py STEP_NAMES).
-APPROVALS = {
-    "tcConfirmed": "Approved trade confirmation",
-    "contractConfirmed": "Approved sales contract",
-    "vesselApproved": "Approved vessel and compliance",
-}
-# Trade-level LC stamps: the first LC draft submitted and the first pack sent to the bank.
-LC_STAMPS = ("lcSubmitted", "lcSent")
 # Nomination states that mean the vessel was approved.
 VESSEL_OK = ("approved", "completed")
 # Most trades one MIS view reads.
@@ -54,95 +46,34 @@ def is_confirmed(record) -> bool:
     return getattr(record, "status", "") == ReviewStatus.CONFIRMED
 
 
-def confirmed_trades():
-    """Purpose:  Trades with a user-confirmed TC or contract, newest first, with their joins.
+def user_confirmed():
+    """Purpose:  Every trade whose TC or contract a user confirmed: the one scope of MIS and the reports.
     Inputs:   none.
-    Output:   a queryset (at most 5000 trades) with LC drafts and allocations prefetched.
+    Output:   a queryset of trades.
     Errors:   none.
     Security: none.
     Scope:    default Q-S6-M01-1 (only records confirmed by a user are in MIS)
     """
     # Confirmed TC or confirmed contract.
     wanted = Q(confirmation__status=ReviewStatus.CONFIRMED) | Q(contract__status=ReviewStatus.CONFIRMED)
+    # Those trades.
+    return Trade.objects.filter(wanted)
+
+
+def confirmed_trades():
+    """Purpose:  The trades of user_confirmed, newest first, with their joins.
+    Inputs:   none.
+    Output:   a queryset (at most 5000 trades) with LC drafts and allocations prefetched.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S6-M01-1
+    """
     # With supplier and step records.
-    trades = Trade.objects.filter(wanted).select_related("supplier", "confirmation", "contract")
+    trades = user_confirmed().select_related("supplier", "confirmation", "contract")
     # Later steps in a fixed number of extra queries.
     trades = trades.prefetch_related("lc_applications", "financing_requests__allocations__quote")
     # Newest first, capped.
     return trades.order_by("-pk")[:TRADE_LIMIT]
-
-
-def approval_dates(trade_ids: list[int]) -> dict[str, dict[str, str]]:
-    """Purpose:  The latest approval time of steps 1 to 3 per trade, from the audit trail.
-    Inputs:   trade_ids - trade ids.
-    Output:   {trade id text: {stamp: ISO time}}.
-    Errors:   none.
-    Security: OWASP A09 - read only.
-    Scope:    BRD S6-F17 (time stamps from the audit trail)
-    """
-    # Approval rows of these trades, oldest first so the latest wins.
-    rows = AuditEntry.objects.filter(trade_ref__in=[str(pk) for pk in trade_ids], note__in=APPROVALS.values())
-    # Stamp by sentence.
-    stamp_of = {sentence: stamp for stamp, sentence in APPROVALS.items()}
-    # Result.
-    dates = defaultdict(dict)
-    # Latest per stamp.
-    for ref, note, at in rows.order_by("created_at").values_list("trade_ref", "note", "created_at"):
-        # Overwrite with later ones.
-        dates[ref][stamp_of[note]] = timezone.localtime(at).isoformat(timespec="minutes")
-    # Plain dict.
-    return dict(dates)
-
-
-def minutes(moment) -> str | None:
-    """Purpose:  A stored time as local ISO text to the minute, or None.
-    Inputs:   moment - a datetime or None.
-    Output:   "YYYY-MM-DDTHH:MM+05:30" in India time, or None.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S6-F17
-    """
-    # Empty stays empty.
-    return timezone.localtime(moment).isoformat(timespec="minutes") if moment else None
-
-
-def lc_stamps(trade_ids: list[int]) -> dict[int, dict]:
-    """Purpose:  When an LC draft of each trade was first submitted and first sent to the bank.
-    Inputs:   trade_ids - trade ids.
-    Output:   {trade id: {"lcSubmitted": ISO time or None, "lcSent": ISO time or None}}.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S6-F17 (time stamps of the LC steps)
-    """
-    # Earliest times over every LC draft of each trade, in one query.
-    rows = (
-        LCApplication.objects.filter(trade_id__in=trade_ids)
-        .values("trade_id")
-        .annotate(submitted=Min("submitted_at"), sent=Min("sent_at"))
-    )
-    # Lookup.
-    return {
-        row["trade_id"]: {"lcSubmitted": minutes(row["submitted"]), "lcSent": minutes(row["sent"])}
-        for row in rows
-    }
-
-
-def tc_received(trade_ids: list[int]) -> dict[int, str]:
-    """Purpose:  When the first TC email of each trade was received.
-    Inputs:   trade_ids - trade ids.
-    Output:   {trade id: ISO time}.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S6-F17 (date range filter uses the TC email date)
-    """
-    # Earliest TC email per trade.
-    rows = (
-        InboundEmail.objects.filter(trade_id__in=trade_ids, kind=DocumentKind.TRADE_CONFIRMATION)
-        .values("trade_id")
-        .annotate(first=Min("received_at"))
-    )
-    # Lookup.
-    return {row["trade_id"]: timezone.localtime(row["first"]).isoformat(timespec="minutes") for row in rows}
 
 
 def vessels_of(trade_ids: list[int]) -> dict[int, tuple]:
@@ -153,8 +84,12 @@ def vessels_of(trade_ids: list[int]) -> dict[int, tuple]:
     Security: none.
     Scope:    BRD S6-F07
     """
-    # Approved nominations, oldest first so the latest wins.
-    rows = VesselNomination.objects.filter(trade_id__in=trade_ids, status__in=VESSEL_OK).order_by("pk")
+    # Approved nominations, oldest first so the latest wins, with their first loading date.
+    rows = (
+        VesselNomination.objects.filter(trade_id__in=trade_ids, status__in=VESSEL_OK)
+        .annotate(first_load=Min("events__event_at", filter=Q(events__kind=VesselEvent.Kind.LOADING)))
+        .order_by("pk")
+    )
     # Master name when matched, else the name as written.
     return {
         row.trade_id: (row.vessel.name if row.vessel_id else row.vessel_name, etd_of(row))
@@ -163,17 +98,17 @@ def vessels_of(trade_ids: list[int]) -> dict[int, tuple]:
 
 
 def etd_of(nomination):
-    """Purpose:  The departure date of a nomination: its ETD, else the first load date.
-    Inputs:   nomination - the VesselNomination.
-    Output:   a date or None.
+    """Purpose:  The departure date of a nomination: its ETD, else the date of its first loading event.
+    Inputs:   nomination - the VesselNomination, with "first_load" annotated.
+    Output:   a date in India time, or None.
     Errors:   none.
     Security: none.
     Scope:    default Q15 (on time against the contract shipment period)
     """
-    # ETD, else the first load date when the model keeps one.
-    moment = nomination.etd or getattr(nomination, "load_date", None)
+    # ETD, else the first loading event.
+    moment = nomination.etd or nomination.first_load
     # Date part.
-    return timezone.localdate(moment) if hasattr(moment, "date") else moment
+    return timezone.localdate(moment) if moment else None
 
 
 def discharged_of(trade_ids: list[int]) -> dict[int, float]:
@@ -196,6 +131,89 @@ def discharged_of(trade_ids: list[int]) -> dict[int, float]:
     return {row["nomination__trade_id"]: float(row["total"]) for row in rows}
 
 
+def tc_terms(trade_ids: list[int]) -> dict[int, dict[str, str]]:
+    """Purpose:  The quantity and price of every confirmed TC, as the user checked them.
+    Inputs:   trade_ids - trade ids.
+    Output:   {trade id: {"quantity": text, "price": text}}; trades with no confirmed TC are left out.
+    Errors:   none.
+    Security: only a TC a user confirmed counts (Q-S6-M01-1).
+    Scope:    default Q-S6-F05-1
+    """
+    # Confirmed TCs that were read from a document.
+    records = TradeConfirmation.objects.filter(
+        trade_id__in=trade_ids, status=ReviewStatus.CONFIRMED, extraction__isnull=False
+    )
+    # Their readings and trades.
+    owners = dict(records.values_list("extraction_id", "trade_id"))
+    # An empty entry per trade, so a value the TC does not give stays empty.
+    terms = {pk: {} for pk in owners.values()}
+    # Their two fields in one query; rejected lines are left out.
+    fields = ExtractedField.objects.filter(extraction_id__in=owners, key__in=("quantity", "price"))
+    # Each field.
+    for item in fields.exclude(review=ExtractedField.Review.REJECTED):
+        # The edited value wins.
+        terms[owners[item.extraction_id]][item.key] = item.final_value
+    # Lookup.
+    return terms
+
+
+def amounts_of(trade: Trade, lookups: dict) -> dict:
+    """Purpose:  Quantity and price of a MisRow, and where they come from.
+    Inputs:   trade - the trade with joins; lookups - batch results.
+    Output:   {"qtyMt", "priceUsd", "fromTc"}; fromTc is True until the contract is confirmed.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S6-F05, S6-F06; default Q-S6-F05-1
+    """
+    # Contract confirmed by a user.
+    from_tc = not is_confirmed(related(trade, "contract"))
+    # The confirmed TC, while it is the source.
+    terms = lookups["tc"].get(trade.pk) if from_tc else None
+    # Contract confirmed, or a TC with no reading: the trade's own columns.
+    if terms is None:
+        # Stored values.
+        quantity, price = trade.quantity_mt, trade.price_per_mt
+    else:
+        # As read and checked, never the values of a contract that was reopened.
+        quantity, price = (first_number(terms.get(key) or "") for key in ("quantity", "price"))
+    # Row part.
+    return {"qtyMt": as_float(quantity), "priceUsd": as_float(price), "fromTc": from_tc}
+
+
+def commodity_of(trade: Trade, lookups: dict) -> dict:
+    """Purpose:  The commodity of a MisRow: as written, and its record in the Commodity Master.
+    Inputs:   trade - the trade; lookups - batch results.
+    Output:   {"commodity" as written, "commodityMaster" master name or None, "_commodityId"}.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S6-F04; default Q-S6-F04-1
+    """
+    # The user's choice, else a record with exactly the same name.
+    found = trade.commodity_master_id or lookups["commodityIds"].get(trade.commodity.strip().lower())
+    # Row part.
+    return {
+        "commodity": trade.commodity,
+        "commodityMaster": lookups["commodityNames"].get(found),
+        "_commodityId": blank_text(found),
+    }
+
+
+def approved_steps(trade: Trade, vessel: str | None) -> dict[str, bool]:
+    """Purpose:  Say which of steps 1 to 3 are approved now.
+    Inputs:   trade - the trade with joins; vessel - its approved vessel, or None.
+    Output:   {date stamp: True while that step is approved}.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S6-F17-1
+    """
+    # One flag per approval stamp.
+    return {
+        "tcConfirmed": is_confirmed(related(trade, "confirmation")),
+        "contractConfirmed": is_confirmed(related(trade, "contract")),
+        "vesselApproved": vessel is not None,
+    }
+
+
 def trade_part(trade: Trade, lookups: dict) -> dict:
     """Purpose:  The trade-level values of a MisRow.
     Inputs:   trade - the trade with joins; lookups - results of the batch readers above.
@@ -206,48 +224,22 @@ def trade_part(trade: Trade, lookups: dict) -> dict:
     """
     # Approved vessel and its departure date.
     vessel, departure = lookups["vessels"].get(trade.pk, (None, None))
-    # Row part.
+    # Row part, with the commodity and the amounts.
     return {
         "tradeId": str(trade.pk),
         "tcNo": trade.tc_reference,
         "contractNo": blank_none(trade.contract_reference),
         "supplier": supplier_of(trade),
         "supplierInMaster": trade.supplier_id is not None,
-        "commodity": trade.commodity,
-        "qtyMt": as_float(trade.quantity_mt),
-        "priceUsd": as_float(trade.price_per_mt),
-        "fromTc": not is_confirmed(related(trade, "contract")),
+        **commodity_of(trade, lookups),
+        **amounts_of(trade, lookups),
         "vessel": vessel,
         "dischargedMt": lookups["discharged"].get(trade.pk),
         "stage": STAGES.get(trade.stage, "Trade confirmation"),
-        "dates": dates_of(trade.pk, lookups),
+        "dates": dates_of(trade.pk, lookups, approved_steps(trade, vessel)),
         "_supplierId": blank_text(trade.supplier_id),
-        "_commodityId": blank_text(
-            trade.commodity_master_id or lookups["commodities"].get(trade.commodity.strip().lower())
-        ),
         "_onTime": on_time(departure, trade.shipment_to),
     }
-
-
-def dates_of(trade_id: int, lookups: dict) -> dict:
-    """Purpose:  The trade-level date stamps of a MisRow (steps 1 to 3, and the first LC submitted and sent).
-    Inputs:   trade_id - trade id; lookups - batch results.
-    Output:   {"tcReceived", "tcConfirmed", "contractConfirmed", "vesselApproved", "lcSubmitted",
-              "lcSent"}; missing ones are None.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S6-F17
-    """
-    # Approval stamps of this trade.
-    stamps = lookups["approvals"].get(str(trade_id), {})
-    # LC stamps of this trade.
-    lc = lookups["lc"].get(trade_id, {})
-    # Received date first, then the approvals, then the LC stamps.
-    return (
-        {"tcReceived": lookups["received"].get(trade_id)}
-        | {key: stamps.get(key) for key in APPROVALS}
-        | {key: lc.get(key) for key in LC_STAMPS}
-    )
 
 
 def supplier_of(trade: Trade) -> str:
@@ -297,7 +289,9 @@ def trade_parts(trades) -> list[tuple[Trade, dict]]:
         "vessels": vessels_of(ids),
         "discharged": discharged_of(ids),
         "lc": lc_stamps(ids),
-        "commodities": master_ids(),
+        "tc": tc_terms(ids),
+        "commodityIds": master_ids(),
+        "commodityNames": dict(Commodity.objects.values_list("pk", "description")),
     }
     # Parts.
     return [(trade, trade_part(trade, lookups)) for trade in trades]
