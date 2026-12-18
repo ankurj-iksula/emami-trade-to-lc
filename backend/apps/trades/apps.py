@@ -28,6 +28,7 @@ class TradesConfig(AppConfig):
         from apps.extraction.routing import register  # noqa: PLC0415 - Django app start-up
         from apps.mailbox.models import DocumentKind  # noqa: PLC0415 - Django app start-up
         from apps.trades import confirmation, contract, draft_terms, fields, lifecycle, revision, trade_files  # noqa: PLC0415 - Django app start-up
+        from apps.trades.supplier_link import register_supplier_link  # noqa: PLC0415 - Django app start-up
 
         # Shared step commands, field commands and revision decisions.
         lifecycle.register_lifecycle()
@@ -39,6 +40,8 @@ class TradesConfig(AppConfig):
         trade_files.register_trade_files()
         # TC values in the list until Step 1 is approved.
         draft_terms.register_draft_terms()
+        # The seller's record in the supplier master, at any step.
+        register_supplier_link()
         # Step 1 before Step 2: Step 2 adds a hook to Step 1.
         confirmation.register_step()
         # Step 2.

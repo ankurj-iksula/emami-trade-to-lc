@@ -4,8 +4,8 @@ which document value fills which trade column is a change to FIELD_MAP only.
 Scope: SOW steps 1-2 (confirmed details available for further processing)
 """
 
-from apps.masters.models import Supplier
 from apps.trades.models import Trade
+from apps.trades.supplier_link import same_name
 from apps.trades.values import currency_of, date_window, first_number
 
 # Text fields copied as they are: extracted key -> trade column.
@@ -61,20 +61,6 @@ def copy_numbers(trade: Trade, values: dict[str, str]) -> None:
     trade.shipment_from, trade.shipment_to = window if window[0] else (trade.shipment_from, trade.shipment_to)
 
 
-def match_supplier(name: str) -> Supplier | None:
-    """Purpose:  Find the supplier master row for a seller name.
-    Inputs:   name - seller name as written.
-    Output:   the active supplier whose name starts the same way, or None.
-    Errors:   none.
-    Security: none.
-    Scope:    SOW steps 1-2, 5 (supplier-specific clauses)
-    """
-    # First two words are enough to tell suppliers apart ("ADM International").
-    start = " ".join(name.split()[:2])
-    # Case-insensitive prefix match on active suppliers.
-    return Supplier.objects.filter(is_active=True, name__istartswith=start).first() if start else None
-
-
 def apply_values(trade: Trade, values: dict[str, str]) -> Trade:
     """Purpose:  Copy every confirmed value onto the trade and link the supplier.
     Inputs:   trade - the trade; values - confirmed values by key.
@@ -88,6 +74,6 @@ def apply_values(trade: Trade, values: dict[str, str]) -> Trade:
     # Number and date columns.
     copy_numbers(trade, values)
     # Supplier link when not set yet.
-    trade.supplier = trade.supplier or match_supplier(trade.seller_name)
+    trade.supplier = trade.supplier or same_name(trade.seller_name)
     # Changed trade.
     return trade
