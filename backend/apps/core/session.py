@@ -1,14 +1,30 @@
 """Module: core / sign-in for the API.
-Session sign-in for local development (Django login page) and the 401 answer the screens expect.
-In production Entra ID (OIDC) replaces the login page; the session cookie stays the same.
-Scope: infra; frontend API_CONTRACT rules 1 to 3
+Microsoft Entra ID sign-in when it is set up; a password page only on a developer machine or a demo
+server (D25), with a limit on failed tries; and the 401 answer the screens expect.
+Scope: infra; D25; frontend API_CONTRACT rules 1 to 3
 """
 
+from urllib.parse import quote
+
+from django.conf import settings
 from django.contrib.auth import logout
 from django.contrib.auth.views import LoginView
 from django.http import HttpRequest, HttpResponse
+from django.shortcuts import redirect
+from django.urls import reverse
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 from rest_framework.authentication import SessionAuthentication
+
+from apps.core import signin_limit
+
+# Answer when no way of signing in is set up on this server.
+NOT_SET_UP = "Sign-in is not set up on this server. Ask the administrator."
+# Answer when Microsoft sign-in worked but the account is not a user of this app.
+NOT_A_USER = (
+    "Your Microsoft account could not sign in to Trade to LC. Ask the administrator to add your work "
+    "email as a user, then try again."
+)
 
 
 class SessionWith401(SessionAuthentication):
@@ -26,13 +42,114 @@ class SessionWith401(SessionAuthentication):
         return "Session"
 
 
-class SafeLoginView(LoginView):
-    """Django sign-in page that only returns to a local path after sign-in."""
+class LimitedLoginView(LoginView):
+    """Password sign-in page that returns only to a local path and stops after too many failed tries."""
 
     # Small page in core/templates.
     template_name = "core/login.html"
-    # Ignore "next" values that point to another host.
+    # A signed-in user goes straight on.
     redirect_authenticated_user = True
+
+    def post(self, request, *args, **kwargs) -> HttpResponse:
+        """Purpose:  Refuse a locked user name before the password is checked.
+        Inputs:   request - the POST with username and password.
+        Output:   the page again with the lock message, or the normal sign-in answer.
+        Errors:   none.
+        Security: OWASP A07 - a locked name is not checked at all, so guessing gets no signal.
+        Scope:    D25
+        """
+        # Locked names stop here.
+        if signin_limit.is_locked(signin_limit.name_of(request.POST.get("username"))):
+            # Same page, plain message.
+            return self.render_to_response(self.get_context_data(locked=True))
+        # Normal check.
+        return super().post(request, *args, **kwargs)
+
+    def form_invalid(self, form) -> HttpResponse:
+        """Purpose:  Count a failed try.
+        Inputs:   form - the sign-in form with errors.
+        Output:   the page with the error.
+        Errors:   none.
+        Security: OWASP A07.
+        Scope:    D25
+        """
+        # One more failure for this name.
+        signin_limit.record_failure(signin_limit.name_of(form.data.get("username")))
+        # Normal answer.
+        return super().form_invalid(form)
+
+    def form_valid(self, form) -> HttpResponse:
+        """Purpose:  Forget earlier failures after a good sign-in.
+        Inputs:   form - the valid form.
+        Output:   the redirect to "next".
+        Errors:   none.
+        Security: none.
+        Scope:    D25
+        """
+        # Fresh count.
+        signin_limit.clear(signin_limit.name_of(form.cleaned_data.get("username")))
+        # Normal answer.
+        return super().form_valid(form)
+
+
+def next_of(request: HttpRequest) -> str:
+    """Purpose:  The local path to return to after sign-in.
+    Inputs:   request - the HTTP request with an optional "next".
+    Output:   the path, or "/" when it is missing or points elsewhere.
+    Errors:   none.
+    Security: OWASP A01 - no redirect to another host (open redirect).
+    Scope:    API_CONTRACT rule 3
+    """
+    # As sent.
+    wanted = str(request.GET.get("next") or request.POST.get("next") or "/")
+    # Only a path on this host.
+    safe = wanted.startswith("/") and url_has_allowed_host_and_scheme(wanted, {request.get_host()})
+    # Checked value.
+    return wanted if safe else "/"
+
+
+def sign_in(request: HttpRequest) -> HttpResponse:
+    """Purpose:  Send the user to Microsoft, or show the password page where it is allowed.
+    Inputs:   request - GET with an optional "next", or the password form POST.
+    Output:   a redirect to Microsoft, the password page, or 503 when nothing is set up.
+    Errors:   none.
+    Security: OWASP A07 - password sign-in only with DEBUG or DEMO_SIGN_IN (D25).
+    Scope:    D25
+    """
+    # Microsoft first, unless a demo user asks for the password page.
+    if settings.ENTRA_SIGN_IN and not (settings.PASSWORD_SIGN_IN and request.GET.get("local")):
+        # Back to the same screen afterwards.
+        return redirect(f"{reverse('oidc_authentication_init')}?next={quote(next_of(request))}")
+    # Password page where allowed.
+    if settings.PASSWORD_SIGN_IN:
+        # With the limit.
+        return LimitedLoginView.as_view()(request)
+    # Nothing set up: fail safe.
+    return HttpResponse(NOT_SET_UP, status=503, content_type="text/plain")
+
+
+def sign_in_failed(request: HttpRequest) -> HttpResponse:
+    """Purpose:  Tell the user that Microsoft sign-in did not give access.
+    Inputs:   request - the HTTP request.
+    Output:   403 with a plain sentence.
+    Errors:   none.
+    Security: OWASP A07 - says nothing about which check failed.
+    Scope:    D25
+    """
+    # Plain text.
+    return HttpResponse(NOT_A_USER, status=403, content_type="text/plain")
+
+
+def superuser_only(request: HttpRequest) -> bool:
+    """Purpose:  Let only active superusers open the Django admin pages.
+    Inputs:   request - the HTTP request.
+    Output:   True for an active superuser.
+    Errors:   none.
+    Security: OWASP A01 - the admin pages exist only with DEBUG on (config/urls.py) and only for them.
+    Scope:    D25
+    """
+    # Both must hold.
+    return bool(request.user.is_active and request.user.is_superuser)
 
 
 @require_POST

@@ -19,6 +19,10 @@ PINNED = {
     "DOCINTEL_ENDPOINT": "",
     "DOCINTEL_API_KEY": "",
     "AZURE_STORAGE_CONNECTION_STRING": "",
+    "OIDC_TENANT_ID": "",
+    "OIDC_RP_CLIENT_ID": "",
+    "OIDC_RP_CLIENT_SECRET": "",
+    "DEMO_SIGN_IN": "true",
 }
 
 # Pin each one in the process environment.

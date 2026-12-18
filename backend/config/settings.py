@@ -186,3 +186,42 @@ MAX_UPLOAD_BYTES = 20 * 1024 * 1024
 LOGIN_REDIRECT_URL = "/"
 # The sign-in page.
 LOGIN_URL = "/api/auth/login"
+# A session lasts one working day (8 hours), then the user signs in again (OWASP A07).
+SESSION_COOKIE_AGE = 8 * 60 * 60
+
+# Microsoft Entra ID sign-in (mozilla-django-oidc, D19 and D25). Empty values switch it off.
+OIDC_TENANT_ID = env_text("OIDC_TENANT_ID")
+# App registration id.
+OIDC_RP_CLIENT_ID = env_text("OIDC_RP_CLIENT_ID")
+# App registration secret, from Key Vault in production.
+OIDC_RP_CLIENT_SECRET = env_text("OIDC_RP_CLIENT_SECRET")
+# On only when all three are set.
+ENTRA_SIGN_IN = bool(OIDC_TENANT_ID and OIDC_RP_CLIENT_ID and OIDC_RP_CLIENT_SECRET)
+# Emami's own tenant; accounts of other tenants are refused.
+OIDC_AUTHORITY = f"https://login.microsoftonline.com/{OIDC_TENANT_ID or 'not-set'}"
+# Where Microsoft asks the user to sign in.
+OIDC_OP_AUTHORIZATION_ENDPOINT = f"{OIDC_AUTHORITY}/oauth2/v2.0/authorize"
+# Where the code is changed for tokens.
+OIDC_OP_TOKEN_ENDPOINT = f"{OIDC_AUTHORITY}/oauth2/v2.0/token"
+# Required by the library; the verified ID token's claims are used instead (apps/core/entra.py).
+OIDC_OP_USER_ENDPOINT = "https://graph.microsoft.com/oidc/userinfo"
+# Keys that sign Emami's tokens.
+OIDC_OP_JWKS_ENDPOINT = f"{OIDC_AUTHORITY}/discovery/v2.0/keys"
+# Microsoft signs ID tokens with RS256.
+OIDC_RP_SIGN_ALGO = "RS256"
+# Name and work email only.
+OIDC_RP_SCOPES = "openid email profile"
+# Only users an administrator created can sign in; none is made on first sign-in (D25).
+OIDC_CREATE_USER = False
+# Seconds to wait for Microsoft (every outside call has a timeout).
+OIDC_TIMEOUT = 30
+# Page shown when Microsoft sign-in fails or the account is not set up.
+LOGIN_REDIRECT_URL_FAILURE = "/api/auth/failed"
+# Password sign-in for a workshop server where Entra ID is not set up yet; DEBUG stays off there.
+DEMO_SIGN_IN = env_flag("DEMO_SIGN_IN", False)
+# Password sign-in only on a developer machine or a demo server (D25).
+PASSWORD_SIGN_IN = DEBUG or DEMO_SIGN_IN
+# Entra ID first, then passwords where allowed; with neither, nobody can sign in (fail safe).
+AUTHENTICATION_BACKENDS = ["apps.core.entra.EntraBackend"] * ENTRA_SIGN_IN + [
+    "django.contrib.auth.backends.ModelBackend"
+] * PASSWORD_SIGN_IN

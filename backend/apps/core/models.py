@@ -62,3 +62,12 @@ class TrackedModel(models.Model):
 
         # Only child tables are created.
         abstract = True
+
+
+class FailedSignIn(models.Model):
+    """One failed password sign-in, kept for the sign-in limit (apps/core/signin_limit.py)."""
+
+    # User name as typed, lower case.
+    username = models.CharField(max_length=150, db_index=True)
+    # When it failed.
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
