@@ -105,7 +105,7 @@ def mailbox_settings() -> dict:
     week = InboundEmail.objects.filter(received_at__gte=datetime.now(UTC) - timedelta(days=7)).count()
     # Panel shape.
     return {
-        "address": settings.GRAPH["mailbox"] if graph else "Local drop folder (development)",
+        "address": settings.GRAPH["mailbox"] if graph else "Demo mailbox",
         "lastSync": setting(SYNC_KEY),
         "connected": graph or settings.MAIL_DROP_DIR.exists(),
         "emailsThisWeek": week,

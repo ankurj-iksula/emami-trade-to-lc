@@ -188,7 +188,9 @@ def link(nomination: VesselNomination, trade: Trade | None, confirmed: bool = Fa
     # No trade, or the vessel is already approved: a person decides.
     if trade is None or (current and current.status == VesselNomination.Status.APPROVED):
         # Kept unlinked; the history of the trade says so when there is one.
-        record_action(None, "NOMINATION_UNLINKED", trade or nomination, f"Nomination {nomination.pk}")
+        note = f"Vessel nomination not linked to a trade yet: {nomination.vessel_name or 'name not found'}"
+        # History entry.
+        record_action(None, "NOMINATION_UNLINKED", trade or nomination, note)
         # Not linked.
         return False
     # An earlier pending nomination is kept as substituted.

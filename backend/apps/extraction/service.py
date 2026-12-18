@@ -11,6 +11,7 @@ from django.db import transaction
 
 from apps.core.errors import AppError
 from apps.core.storage import sha256_of
+from apps.extraction.differences import body_differences
 from apps.extraction.models import ExtractedField, Extraction
 from apps.extraction.readings import FieldReading
 from apps.extraction.schemas import fields_for
@@ -191,48 +192,6 @@ def merge_readings(files: dict, body: dict) -> dict:
         key: files[key] if key in files and files[key].value else body.get(key, files.get(key))
         for key in keys
     }
-
-
-def body_differences(files: dict, body: dict) -> dict[str, str]:
-    """Purpose:  Body values that say something else than the file value of the same field.
-    Inputs:   files, body - readings by key.
-    Output:   dict key -> body value.
-    Errors:   none.
-    Security: none.
-    Scope:    default Q2
-    """
-    # File value of each key ("" when the file has none).
-    file_values = {key: reading.value for key, reading in files.items()}
-    # Both sides read and different after spacing and case are ignored.
-    return {
-        key: reading.value
-        for key, reading in body.items()
-        if differs(file_values.get(key, ""), reading.value)
-    }
-
-
-def differs(file_value: str, body_value: str) -> bool:
-    """Purpose:  Say whether a body value says something else than a file value.
-    Inputs:   file_value, body_value - the two readings ("" when not read).
-    Output:   True when both are read and differ after spacing and case are ignored.
-    Errors:   none.
-    Security: none.
-    Scope:    default Q2
-    """
-    # Both present and different.
-    return bool(file_value and body_value) and same_text(file_value) != same_text(body_value)
-
-
-def same_text(value: str) -> str:
-    """Purpose:  A value with spacing and case removed, for comparing two readings.
-    Inputs:   value - text.
-    Output:   the normalised text.
-    Errors:   none.
-    Security: none.
-    Scope:    default Q2
-    """
-    # Lower case, single spaces.
-    return " ".join(value.lower().split())
 
 
 def readable(parts) -> list[tuple[str, str, int]]:
