@@ -1,0 +1,23 @@
+# Files kept out of the backend image build.
+# Local Python environment and caches
+.venv/
+__pycache__/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+# Local data: databases, stored files, local mail folder, collected static files
+*.sqlite3
+media/
+maildrop/
+staticfiles/
+# Secrets and local settings
+.env
+.env.*
+# Tests and developer tools are not needed to run the app
+tests/
+pytest.ini
+requirements-dev.txt
+# Docker files themselves
+Dockerfile
+.dockerignore

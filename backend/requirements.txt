@@ -1,0 +1,42 @@
+# Runtime packages for the Trade to LC backend (web and background worker).
+# Pins are the versions installed in backend/.venv; pip resolves the packages they need.
+# Install: python -m pip install -r requirements.txt
+
+# Web framework, API and background jobs (jobs are stored in the database).
+Django==5.2.20
+djangorestframework==3.18.3
+django-q2==1.11.1
+
+# PostgreSQL driver, with the prebuilt binary so no compiler is needed.
+psycopg[binary]==3.3.10
+
+# Entra ID sign-in (OIDC).
+mozilla-django-oidc==5.0.2
+
+# Reads backend/.env on a developer machine.
+python-dotenv==1.2.4
+
+# Azure OpenAI, Document Intelligence, Blob Storage and sign-in libraries.
+openai==3.72.0
+azure-ai-documentintelligence==1.0.2
+azure-core==1.41.0
+azure-identity==1.27.1
+azure-storage-blob==12.31.1
+
+# Microsoft Graph sign-in and HTTP calls to outside services (Graph, Gotenberg).
+msal==1.40.0
+httpx==0.29.0
+
+# Document reading and writing: PDF, Word, Excel, Outlook .msg, templates.
+pdfplumber==0.11.11
+python-docx==1.2.0
+docxtpl==0.20.2
+openpyxl==3.1.5
+extract-msg==0.58.3
+Jinja2==3.1.6
+
+# Time zone data (Asia/Kolkata) on servers without system time zone files.
+tzdata==2026.6
+
+# Production web server (Linux).
+gunicorn==27.0.1

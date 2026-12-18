@@ -141,6 +141,17 @@ SESSION_COOKIE_HTTPONLY = True
 # Other origins allowed to post forms, for example the local screen server; empty in production,
 # where the screens and the API share one origin (OWASP A01 cross-site request forgery).
 CSRF_TRUSTED_ORIGINS = env_list("DJANGO_CSRF_TRUSTED_ORIGINS", "")
+# Behind Caddy, nginx or Azure the browser's HTTPS is told by this header, so links such as the
+# Microsoft sign-in callback are built with https (the proxies set it; clients cannot reach gunicorn).
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+# Errors and warnings go to the console, where docker compose logs and Azure logs collect them.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": "INFO"},
+    "loggers": {"django": {"handlers": ["console"], "level": "INFO", "propagate": False}},
+}
 
 # Background jobs run inline when Q_SYNC is on (tests and quick local checks).
 Q_CLUSTER["sync"] = env_flag("Q_SYNC", False)

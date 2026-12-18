@@ -1,0 +1,8 @@
+# Files kept out of the frontend image build.
+node_modules/
+dist/
+*.tsbuildinfo
+.env
+.env.*
+Dockerfile
+.dockerignore

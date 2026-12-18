@@ -1,0 +1,139 @@
+# Trade to LC on one Linux server with Docker.
+# Start or update:  docker compose -f docker-compose.prod.yml up -d --build
+# Settings:         .env.production (copy .env.production.example; never commit the real file)
+# Guide:            docs/DEPLOY.md
+#
+# The browser talks to caddy (HTTPS, ports 80 and 443). caddy passes every request to frontend
+# (nginx: screens and /static/). frontend passes /api/ and /admin/ to web (gunicorn).
+# web and worker use the same backend image; worker runs the background jobs.
+
+name: trade-lc
+
+# Keep container logs small: 5 files of 10 MB per service.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  # PostgreSQL database. The app asks for TLS to any database that is not on the same machine,
+  # so TLS is switched on with the self-signed certificate that ships in this image.
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    env_file: .env.production
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/ssl/certs/ssl-cert-snakeoil.pem
+      - -c
+      - ssl_key_file=/etc/ssl/private/ssl-cert-snakeoil.key
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    logging: *logging
+
+  # Gotenberg turns Word files into PDF for the LC pack.
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    restart: unless-stopped
+    command: ["gotenberg", "--api-timeout=60s"]
+    logging: *logging
+
+  # Django web process: database changes, timers and static files at start, then gunicorn.
+  web:
+    build: ./backend
+    image: trade-lc-backend:latest
+    restart: unless-stopped
+    env_file: .env.production
+    volumes:
+      - media:/app/media
+      - maildrop:/app/maildrop
+      - static:/app/staticfiles
+    depends_on:
+      db:
+        condition: service_healthy
+      gotenberg:
+        condition: service_started
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import os, urllib.request as u; u.urlopen(u.Request('http://127.0.0.1:8000/api/health', headers={'Host': os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost').split(',')[0].strip(), 'X-Forwarded-Proto': 'https'}), timeout=5)"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+    logging: *logging
+
+  # Background jobs (mailbox poll, reading documents, scheduled reports): same image as web.
+  worker:
+    build: ./backend
+    image: trade-lc-backend:latest
+    restart: unless-stopped
+    env_file: .env.production
+    command: ["python", "manage.py", "qcluster"]
+    volumes:
+      - media:/app/media
+      - maildrop:/app/maildrop
+    depends_on:
+      db:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    stop_grace_period: 60s
+    logging: *logging
+
+  # nginx with the built screens; passes /api/ and /admin/ to web.
+  frontend:
+    build:
+      context: ./frontend
+      additional_contexts:
+        deploy: ./infra/deploy
+    image: trade-lc-frontend:latest
+    restart: unless-stopped
+    volumes:
+      - static:/srv/static:ro
+    depends_on:
+      web:
+        condition: service_started
+    logging: *logging
+
+  # Caddy: HTTPS for APP_DOMAIN with an automatic Let's Encrypt certificate, in front of frontend.
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    env_file: .env.production
+    command: ["sh", "-c", "exec caddy reverse-proxy --from \"$${APP_DOMAIN}\" --to frontend:80"]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - frontend
+    logging: *logging
+
+volumes:
+  # Database files.
+  pgdata:
+  # Stored documents (local stand-in for Blob Storage).
+  media:
+  # Local mail folder (stand-in for Microsoft Graph): drop .eml files in inbox.
+  maildrop:
+  # Admin page styles, written by web, read by frontend.
+  static:
+  # HTTPS certificates and Caddy state; keep them so certificates are not requested again.
+  caddy_data:
+  caddy_config:

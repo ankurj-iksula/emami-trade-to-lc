@@ -83,6 +83,23 @@ def add_users(rows: list[dict], password: str) -> int:
     return len(rows)
 
 
+def supplier_defaults(row: dict) -> dict:
+    """Purpose:  The stored values of one demo supplier, with its 46A and 47A lists when the seed has them.
+    Inputs:   row - one supplier row of the seed file.
+    Output:   field values for Supplier.
+    Errors:   KeyError when the row has no name or country.
+    Security: local only (DEBUG); the seed file lives outside the repository.
+    Scope:    tooling; D26
+    """
+    # Lists are stored one entry per line.
+    return {
+        "country": row["country"],
+        "short_name": row.get("short", ""),
+        "documents_46a": "\n".join(row.get("documents", [])),
+        "conditions_47a": "\n".join(row.get("conditions", [])),
+    }
+
+
 def add_masters(seed: dict) -> None:
     """Purpose:  Create the demo masters: banks, suppliers, commodities and ports.
     Inputs:   seed - the seed dict.
@@ -100,9 +117,7 @@ def add_masters(seed: dict) -> None:
     # Suppliers by name.
     for row in seed["suppliers"]:
         # Create once.
-        Supplier.objects.get_or_create(
-            name=row["name"], defaults={"country": row["country"], "short_name": row.get("short", "")}
-        )
+        Supplier.objects.get_or_create(name=row["name"], defaults=supplier_defaults(row))
     # Commodities by HS code.
     for row in seed["commodities"]:
         # Create once.

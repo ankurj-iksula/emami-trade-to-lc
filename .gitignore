@@ -6,6 +6,7 @@ __pycache__/
 .ruff_cache/
 # Local settings and secrets: never committed
 .env
+.env.production
 *.sqlite3
 # Media and generated files
 backend/media/
