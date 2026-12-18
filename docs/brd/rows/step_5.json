@@ -948,7 +948,7 @@
     ],
     "exceptions": [],
     "acceptance_criteria": [
-      "Given a generated pack, when the user downloads it, then each document can be downloaded in Word or PDF form.",
+      "Given a generated pack, when the user downloads it, then each document can be downloaded in Word and in PDF form.",
       "Given the user leaves a draft before submitting it, when they open it again, then the generated documents and their edits are still there."
     ],
     "exclusions": [],
@@ -1331,7 +1331,7 @@
     "exceptions": [],
     "acceptance_criteria": [
       "Given a bank whose document set includes stamp paper, when the pack is generated, then the stamp paper appears as an item of that pack.",
-      "Given a bank whose document set does not include stamp paper, when the pack is generated, then no stamp paper item appears."
+      "Given a bank whose document set has no stamp paper template, when the pack is shown, then it lists a line 'Stamp paper' as arranged by the user, with no file, and the line does not block the pack."
     ],
     "exclusions": [],
     "assumptions": [
@@ -1889,7 +1889,7 @@
     ],
     "acceptance_criteria": [
       "Given the issuing bank's SWIFT code is in the Bank Master, when the draft is generated, then that SWIFT code appears where the bank's template asks for it.",
-      "Given the Bank Master has no SWIFT code for a bank needed on the draft, when the draft is generated, then the field is shown empty for the user to fill and no code is guessed."
+      "Given the Bank Master has no SWIFT code for a bank needed on the draft, when the draft is generated, then the field is shown empty for the user to fill, no code is guessed, and a typed code carries a 'check this' flag for the approver."
     ],
     "exclusions": [],
     "assumptions": [
@@ -2205,7 +2205,7 @@
     ],
     "acceptance_criteria": [
       "Given the confirmed contract names a load port, when the draft is generated, then 44E shows that port.",
-      "Given the confirmed contract names no load port, when the draft is created, then 44E is shown empty for the user to fill and no port is taken from another source without an answer to Q-S5-F14-1."
+      "Given the confirmed contract names no load port, when the draft is created, then 44E shows the contract's origin text as written and no port is taken from the TC or the vessel nomination."
     ],
     "exclusions": [],
     "assumptions": [
@@ -3817,7 +3817,7 @@
     ],
     "exceptions": [],
     "acceptance_criteria": [
-      "Given a generated pack, when the user downloads a document, then it is available in Word or PDF form.",
+      "Given a generated pack, when the user downloads a document, then it is available in Word and in PDF form; a missing PDF is flagged and the pack cannot be submitted.",
       "Given the admin changes a supplier's clauses in the Supplier Master, when a new draft is created for that supplier, then the new clauses are used without any code change."
     ],
     "exclusions": [],

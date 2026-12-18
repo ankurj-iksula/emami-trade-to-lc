@@ -1855,7 +1855,7 @@
 - **Exceptions:**
   - A bank in the allocation has no RFQ template or contact address in the Bank Master. - Open question Q-S4-M01-1
 - **Acceptance criteria:**
-  - Given an approved split across three banks, each with a template and contact address in the Bank Master, when Treasury sends the RFQs, then one RFQ email per bank goes from the shared trade mailbox to that bank's contact address, built from that bank's template.
+  - Given an approved split across three banks, each with a template and contact address in the Bank Master, when Treasury sends the RFQs, then one RFQ email per bank goes from the shared trade mailbox to that bank's contact address, built from that bank's own template or, when it has none, from the shared RFQ template, with its own reference in the subject.
   - Given an RFQ has been sent, when Treasury opens the Financing Request, then the sent email is shown against that bank and is recorded in the audit trail.
 - **Assumptions:**
   - Bank list and RFQ templates are pre-configured by the client (S4-M01, P-M14).
@@ -2299,7 +2299,7 @@
 - **Exceptions:**
   - A bank in the allocation has no RFQ template or contact address in the Bank Master. - Open question Q-S4-M01-1
 - **Acceptance criteria:**
-  - Given an allocation across three banks, each with a template and contact address in the Bank Master, when Treasury sends the RFQs, then three emails leave the shared trade mailbox, one to each bank, each filled from that bank's template with its allocated quantity and the contract and vessel.
+  - Given an allocation across three banks, each with a template and contact address in the Bank Master, when Treasury sends the RFQs, then three emails leave the shared trade mailbox, one to each bank, each filled from that bank's own template, else the shared one, with its allocated quantity and the contract and vessel.
   - Given the mailbox fails to send the RFQ to one bank, when Treasury views the Financing Request, then that RFQ is not shown as sent.
   - Given RFQs have been sent, when the audit trail is opened, then each sent RFQ is listed with the bank and the time.
 - **Exclusions:**
@@ -2502,7 +2502,7 @@
   - Master data is kept in Django admin. (D19)
   - Fresh production admin screens are in the build. (D20)
 - **Acceptance criteria:**
-  - Given Emami has loaded the bank list and RFQ templates, when the team generates a test RFQ for every bank in UAT, then every bank has a template and a contact address and each RFQ is produced with no manual drafting.
+  - Given Emami has loaded the bank list and RFQ templates, when the team generates a test RFQ for every bank in UAT, then every bank has a contact address and its own or the shared template, and each RFQ is produced with no manual drafting; with no template saved, sending is refused and the message names what is missing.
 - **Assumptions:**
   - Default for Q-S4-M01-1: Each bank's RFQ email template and contact addresses are kept in the Bank Master, and no RFQ can be sent to a bank until both are there. The data comes from Emami and is maintained by Finance as admin (Q14). No template is invented by the build, and the screen says what is missing.
 - **Open questions:**
@@ -2884,7 +2884,7 @@
   - Documents are filled with docxtpl on the bank Word forms and turned into PDF with Gotenberg; files are kept in Azure Blob Storage in Emami's subscription. (D19)
   - The documents are ready to download in PDF or Word. (9 June proposal)
 - **Acceptance criteria:**
-  - Given a generated pack, when the user downloads it, then each document can be downloaded in Word or PDF form.
+  - Given a generated pack, when the user downloads it, then each document can be downloaded in Word and in PDF form.
   - Given the user leaves a draft before submitting it, when they open it again, then the generated documents and their edits are still there.
 - **Assumptions:**
   - Format for publishing Bank documents - Word/PDF (S5-M05)
@@ -3019,7 +3019,7 @@
   - Stamp paper is part of the real sample pack for one bank. (PM section 6 Step 5)
 - **Acceptance criteria:**
   - Given a bank whose document set includes stamp paper, when the pack is generated, then the stamp paper appears as an item of that pack.
-  - Given a bank whose document set does not include stamp paper, when the pack is generated, then no stamp paper item appears.
+  - Given a bank whose document set has no stamp paper template, when the pack is shown, then it lists a line 'Stamp paper' as arranged by the user, with no file, and the line does not block the pack.
 - **Assumptions:**
   - Default for Q-S5-D07-1: If the bank's template set includes a stamp paper text, it is filled like any other template. Otherwise the stamp paper is listed in the pack as an item the user arranges.
 - **Open questions:**
@@ -3208,7 +3208,7 @@
   - The seller's nominated advising and confirming bank is not in the Bank Master. - Open question Q-S5-F08-1
 - **Acceptance criteria:**
   - Given the issuing bank's SWIFT code is in the Bank Master, when the draft is generated, then that SWIFT code appears where the bank's template asks for it.
-  - Given the Bank Master has no SWIFT code for a bank needed on the draft, when the draft is generated, then the field is shown empty for the user to fill and no code is guessed.
+  - Given the Bank Master has no SWIFT code for a bank needed on the draft, when the draft is generated, then the field is shown empty for the user to fill, no code is guessed, and a typed code carries a 'check this' flag for the approver.
 - **Assumptions:**
   - Default for Q-S5-F08-1: The SWIFT Code field covers every bank named in the LC (issuing, advising and confirming, reimbursing), with codes from the Bank Master. If the seller's nominated bank is not in the Bank Master, the user types its SWIFT code on the draft, and the field is flagged for the approver to check.
 - **Open questions:**
@@ -3316,7 +3316,7 @@
   - The contract names only an origin, while the nomination names the actual load ports. - Open question Q-S5-F14-1
 - **Acceptance criteria:**
   - Given the confirmed contract names a load port, when the draft is generated, then 44E shows that port.
-  - Given the confirmed contract names no load port, when the draft is created, then 44E is shown empty for the user to fill and no port is taken from another source without an answer to Q-S5-F14-1.
+  - Given the confirmed contract names no load port, when the draft is created, then 44E shows the contract's origin text as written and no port is taken from the TC or the vessel nomination.
 - **Assumptions:**
   - Default for Q-S5-F14-1: The system fills 44E with the load port or origin text as written in the confirmed contract. The user may change it on the draft, for example to the load ports named in the vessel nomination, and the change is kept in the audit trail.
 - **Open questions:**
@@ -3848,7 +3848,7 @@
   - Bank Word forms are filled with docxtpl; PDF copies are made with Gotenberg; Django admin is used for master data. (D19)
   - Supplier contract details (standard clauses and terms) are entered by hand by the admin in the Supplier Master. (D13)
 - **Acceptance criteria:**
-  - Given a generated pack, when the user downloads a document, then it is available in Word or PDF form.
+  - Given a generated pack, when the user downloads a document, then it is available in Word and in PDF form; a missing PDF is flagged and the pack cannot be submitted.
   - Given the admin changes a supplier's clauses in the Supplier Master, when a new draft is created for that supplier, then the new clauses are used without any code change.
 - **Assumptions:**
   - Format for publishing Bank documents - Word/PDF (S5-M05, P-M05)
@@ -4825,7 +4825,7 @@
   - A bank in the allocation has no RFQ template, contact email or document templates in the Bank Master. - Open question Q-P-M14-1
   - The bank's form or template changes. - Open question Q-P-X01-1
 - **Acceptance criteria:**
-  - Given a bank in the Bank Master with an RFQ template and contact email, when Treasury sends the RFQ for that bank's allocation, then the email uses that bank's template and goes to that bank's contact email.
+  - Given a bank in the Bank Master with an RFQ template and contact email, when Treasury sends the RFQ for that bank's allocation, then the email uses that bank's own template, else the shared one, and goes to that bank's contact email.
   - Given a bank in the Bank Master with a SWIFT code, when an LC draft is created for that bank's tranche, then the SWIFT code on the draft is the one in the Bank Master.
 - **Assumptions:**
   - Bank Master is pre-configured by client (P-M14, S4-M01, S6-M02).
