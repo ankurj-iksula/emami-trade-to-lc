@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from django.db import transaction
 
 from apps.core.storage import sha256_of
+from apps.core.text import storable
 from apps.mailbox.messages import MailMessage
 from apps.mailbox.models import Attachment, InboundEmail
 
@@ -16,6 +17,20 @@ from apps.mailbox.models import Attachment, InboundEmail
 EPOCH = datetime(2000, 1, 1, tzinfo=UTC)
 # Largest attachment stored, in bytes (25 MB); larger files are skipped and noted.
 MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024
+# Longest mail id that is stored as it is.
+ID_MAX = 255
+
+
+def key_of(message_id: str) -> str:
+    """Purpose:  The id an email is stored under.
+    Inputs:   message_id - of the mail source.
+    Output:   the same id, or its fingerprint when it is too long for the database.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW step 1, PostgreSQL limits
+    """
+    # Ids of Microsoft Graph fit.
+    return message_id if len(message_id) <= ID_MAX else sha256_of(message_id.encode())
 
 
 class MailIntake:
@@ -64,20 +79,22 @@ class MailIntake:
         Security: file names are cleaned by the file store; oversize files are skipped.
         Scope:    SOW steps 1-5
         """
+        # Id in the database.
+        key = key_of(message.message_id)
         # Same email twice is ignored.
-        if InboundEmail.objects.filter(graph_message_id=message.message_id).exists():
+        if InboundEmail.objects.filter(graph_message_id=key).exists():
             # Already stored.
             return None
         # Email and its files together.
         with transaction.atomic():
             # The email row.
             email = InboundEmail.objects.create(
-                graph_message_id=message.message_id,
-                conversation_id=message.conversation_id,
-                sender=message.sender[:254],
-                subject=message.subject[:500],
+                graph_message_id=key,
+                conversation_id=storable(message.conversation_id, 255),
+                sender=storable(message.sender, 254),
+                subject=storable(message.subject, 500),
                 received_at=message.received_at,
-                body_text=message.body_text,
+                body_text=storable(message.body_text),
             )
             # One row and one stored file per attachment within the size limit.
             for item in (file for file in message.files if len(file.content) <= MAX_ATTACHMENT_BYTES):
@@ -99,8 +116,8 @@ class MailIntake:
         # Attachment row.
         return Attachment.objects.create(
             email=email,
-            filename=item.name[:255],
-            content_type=item.content_type[:120],
+            filename=storable(item.name, 255),
+            content_type=storable(item.content_type, 120),
             size_bytes=len(item.content),
             blob_path=path,
             sha256=sha256_of(item.content),

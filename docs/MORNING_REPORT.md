@@ -2,12 +2,15 @@
 
 Last updated: 18 December 2026.
 
-Branch: `feat/app-foundation`, not merged to main. The first build is on GitHub. The work of 18 December (sections 2 to 7) is committed on this computer only: the next push waits for your approval.
+Branch: `feat/app-foundation`, not merged to main. The same commit goes to the branch `workshop`, which the workshop
+server puts live by itself.
 
 ## 1. What you can open now
 
+- Workshop: https://trade2lc.iksulalive.com. The result of the last deploy is on
+  https://trade2lc.iksulalive.com/deploy-status.txt (`LIVE` or `FAILED`). The guide is `infra/deploy/server/README.md`.
 - Backend: http://localhost:8000/api (Django)
-- Screens: http://localhost:5174 (React, talking to the backend)
+- Screens on this computer: http://localhost:5174 (React, talking to the backend)
 
 The database on this computer still holds two test trades and test users, because the screens are being checked with them. They are not part of the application. A new installation starts empty.
 
@@ -66,14 +69,18 @@ by a user, and the next step opens only after that.
   line.
 - **Step 3, vessel.** The vessel nomination and its Q88 are read. The vessel checks, the timeline and
   the approval run on the server. A Q88 can also be uploaded by hand.
-- **Step 4, financing.** Treasury splits the quantity across banks, sends each bank its request for
-  quote, and the bank's reply is read into its quote. Treasury submits the split and a second user
-  approves it.
-- **Step 5, LC.** One LC draft per bank is made from the TC, the contract and the bank's details. The
-  user fills the open MT 700 fields and the declarations, uploads the insurance policy, and generates
-  the Word pack. The pack is submitted, approved by a different user, emailed to the bank and closed
-  with the LC number.
-- **Step 6, reports.** The MIS screen, the 10 reports, scheduled reports and the Excel export of every
+- **LC plan.** Finance sends its LC plan as an Excel file by email. The first time, finance says once which column
+  holds what. After that each new file is compared with the plan, and every change of a line stays in its history.
+  A line can change until its LC application is given to the bank.
+- **Step 4, financing.** The lines of the plan are linked to the trade. Finance can ask one or more banks for rates:
+  it reads each email first, then the system sends it. The quote has three parts (confirmation, interim funding and RA
+  funding), and each part can come from another bank. The final quote email of a finance user is the go-ahead. An
+  approved quote can move to another line until the application is given to the bank.
+- **Step 5, LC.** One LC draft per line is made from the TC, the contract, the plan and the bank's details. The user
+  fills the open MT 700 fields and the declarations, uploads the insurance policy, and generates the Word pack. A
+  different user approves it. The Word files are printed, signed and given to the bank by hand. The user records the
+  date, and the line is locked. The LC number closes it.
+- **Step 6, reports.** The MIS screen, the 12 reports, scheduled reports and the Excel export of every
   list run on the server.
 - **Admin.** Users and roles, the masters (suppliers, banks and their documents, commodities, ports,
   vessels), the settings (LC applicant, RFQ copy address, reference rates, class societies, OGL statuses,
@@ -103,16 +110,18 @@ The rule-based reader is weaker than Azure OpenAI. A user can correct each field
 
 | Check | Result on 18 December |
 |---|---|
-| Backend tests (pytest) | 236 passed |
+| Backend tests (pytest) | 630 passed, on SQLite and on PostgreSQL 16 |
 | Lint (ruff) | Clean |
-| Coding standard checker | 195 files, 0 findings |
+| Coding standard checker | 281 files, 0 findings |
 | Missing database migrations | None |
 | Start on an empty database | Works; the first administrator can open the masters and settings |
 | Master Excel file | The filled file passes the check with no error: 5 suppliers, 9 banks, 8 bank documents, 2 commodities, 6 ports, 2 vessels, 7 users and 3 settings. It is not loaded yet |
-| Test documents | 306 BRD rows, 248 in this build, 511 test cases (475 automated, 36 manual). Every in-build row has a case. |
+| Test documents | 306 BRD rows, 248 in this build, 557 test cases (550 automated, 7 manual). Every in-build row has a case. |
 | Screens: TypeScript check and build | Both pass. The built files hold no sample data |
 | One whole trade on the screens | Works from the TC email to an issued LC, with a made-up trade |
-| Docker deployment pack | Written, never run: Docker is not on this computer |
+| LC plan and quote on the screens | Works with made-up emails: plan by email, request to a bank, its reply, and finance's final quote as the go-ahead |
+| Production mode | Sign-in, secure cookies and refusal of other sites checked behind two proxies |
+| Docker | Not on this computer. The first run is on the workshop server: see the status page |
 
 One test about closed financing requests failed once in a full run and passed in every run after it. Some lists had no fixed order when two records had the same time; that is fixed. I could not prove it was the cause.
 
@@ -144,12 +153,13 @@ assumption. Emami can change any default later.
   question to Emami (Q-S3-F06-1 in the Excel file). Until it is answered, the port stays as the document writes it.
 - **Your answers and masters.** The Excel file `Emami_Questions_and_Masters.xlsx` holds the open questions, the
   server settings and the master sheets. The workshop needs real suppliers, banks, users and emails loaded.
-- **The web address** for the workshop server.
 - **The Entra ID app registration** in Emami's tenant. Sign-in is built but has not been tried against a real
   tenant.
 - **The real Azure and Microsoft 365 services are not connected.** The code is ready for them. Each one needs
   its keys and a test against Emami's own tenant.
-- **A first run of the deployment pack** on a server with Docker.
+- **A filled LC plan from finance.** The file we have from Emami is the empty format. Its columns are read; real lines are
+  not tried yet.
+- **A real mailbox and the PDF service** have not been tried from this computer.
 - **Reading quality.** The local reader misses some fields, as noted in section 4. Every field can be
   corrected on screen.
 - **Stricter TC and contract matching.** A text line that adds a number, or writes a date in another

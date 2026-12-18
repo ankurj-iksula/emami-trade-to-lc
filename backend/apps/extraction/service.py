@@ -12,6 +12,7 @@ from django.db import transaction
 
 from apps.core.errors import AppError, UpstreamFailed, ValidationFailed
 from apps.core.storage import sha256_of
+from apps.core.text import storable
 from apps.extraction.differences import body_differences
 from apps.extraction.language import is_english
 from apps.extraction.models import ExtractedField, Extraction
@@ -76,7 +77,11 @@ class ExtractionService:
             # Unsupported or unreadable file.
             return "", "", 0
         # Text with the file name as a heading.
-        return f"--- file: {attachment.filename} ---\n{result.text}", result.reader, result.page_count
+        return (
+            f"--- file: {attachment.filename} ---\n{storable(result.text)}",
+            result.reader,
+            result.page_count,
+        )
 
     def email_text(self, email: InboundEmail) -> SourceText:
         """Purpose:  Combine an email's body with the text of all its files.
@@ -249,9 +254,9 @@ def save_fields(extraction: Extraction, specs, readings: dict, body_values: dict
             label=spec.label,
             group=spec.group,
             position=index,
-            extracted_value=readings.get(spec.key, FieldReading(spec.key, "", 0.0)).value,
+            extracted_value=storable(readings.get(spec.key, FieldReading(spec.key, "", 0.0)).value),
             confidence=readings.get(spec.key, FieldReading(spec.key, "", 0.0)).confidence,
-            source_hint=readings.get(spec.key, FieldReading(spec.key, "", 0.0)).source_hint,
+            source_hint=storable(readings.get(spec.key, FieldReading(spec.key, "", 0.0)).source_hint, 120),
             body_value=(body_values or {}).get(spec.key, ""),
         )
         for index, spec in enumerate(specs)

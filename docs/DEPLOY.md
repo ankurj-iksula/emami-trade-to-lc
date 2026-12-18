@@ -14,6 +14,12 @@ Files used by this guide:
 - `frontend/Dockerfile`: the screens image (nginx).
 - `infra/deploy/nginx.conf`: the nginx settings inside the screens image.
 
+The workshop server works in another way. Other projects run on it, so its own nginx gives HTTPS, Caddy is not
+started, and every push to the branch `workshop` goes live by itself. Its guide is
+[infra/deploy/server/README.md](../infra/deploy/server/README.md). Sections 8 and 10 to 17 below are true for it too,
+with two changes: the folder is `/opt/trade-lc/app`, and every `docker compose` command that starts something needs
+both files: `docker compose -f docker-compose.prod.yml -f docker-compose.nginx.yml`.
+
 ## a. What runs where
 
 | Service | Image | What it does | Reachable from the internet |

@@ -26,9 +26,9 @@ from tests.mis_helpers import column_of, contract_for, lc_for, line_for, reading
 SECRET, COST = "SECRET-FC", 0.4321
 # Filters of the exports that need some.
 NEEDED = {
-    "mis-compare": {"kind": "banks", "pick": ["1"]},
-    "allocation": {"trade": "1"},
-    "pack": {"trade": "1", "bank": "1"},
+    "mis-compare": lambda trade, bank: {"kind": "banks", "pick": [bank]},
+    "allocation": lambda trade, bank: {"trade": trade},
+    "pack": lambda trade, bank: {"trade": trade, "bank": bank},
 }
 
 
@@ -313,6 +313,8 @@ def secret_terms(banks):
     change = Change("Set the funding code", "Quote: funding code", "OLD", SECRET)
     # Audit row.
     record_action(None, "CMD_editQuote", trade, change)
+    # Ids for the filters; PostgreSQL does not count from 1 again in each test.
+    return str(trade.pk), str(banks[0].pk)
 
 
 def text_of(client, url: str, filters: dict) -> str:
@@ -332,8 +334,8 @@ def test_no_export_gives_costs_without_the_financing_right(secret_terms, api, ad
     """No file a Trade user or an administrator without a role can build holds a code or a cost."""
     # Report or screen export.
     url = f"/api/reports/{key}/excel" if key in catalog.REPORTS else f"/api/exports/{key}"
-    # Trade and bank ids are the first ones in a new test database.
-    filters = NEEDED.get(key, {})
+    # The trade and the bank of the test.
+    filters = NEEDED[key](*secret_terms) if key in NEEDED else {}
     # Both users together.
     text = text_of(api[0], url, filters) + text_of(admin, url, filters)
     # No leak.

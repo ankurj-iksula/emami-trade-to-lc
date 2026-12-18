@@ -6,11 +6,13 @@ Scope: contract mails, processMails, syncMailbox, updateMail, thresholds, upload
 """
 
 import io
+from datetime import UTC, datetime
 
 import docx
 import pytest
 
 from apps.core.roles import Role
+from apps.mailbox.messages import MailMessage
 from apps.mailbox.models import InboundEmail
 from tests.conftest import TC_TEXT
 from tests.helpers import client_for
@@ -190,3 +192,17 @@ def test_files_serving(api, email):
     assert api[0].get("/api/files/..%2F..%2Fsettings.py").status_code == 404
     # Anonymous.
     assert client_for(None).get(f"/api/files/eml-{email.pk}").status_code == 401
+
+
+def test_odd_email_is_stored_and_does_not_stop_the_mailbox(mail_world):
+    """Too long ids and NUL characters, which PostgreSQL refuses, are made storable; twice is once."""
+    # Longer than every column, with the character.
+    message = MailMessage("i" * 300, "t" * 400, "a" * 300, "s\x00" * 600, datetime.now(UTC), "Hello\x00 all")
+    # Stored once.
+    email = mail_world["intake"].store_message(message)
+    # The second time it is known.
+    assert mail_world["intake"].store_message(message) is None
+    # Clean and short enough.
+    lengths = [len(email.graph_message_id), len(email.conversation_id), len(email.sender), len(email.subject)]
+    # As the columns allow.
+    assert (lengths, email.body_text) == ([64, 255, 254, 500], "Hello all")
