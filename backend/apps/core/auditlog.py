@@ -20,6 +20,8 @@ QUOTE_FIELD = "Quote: "
 HIDDEN = "Hidden"
 # Record name with its id, for example "reports.GeneratedReport 5".
 RECORD = re.compile(r"^([a-z]+\.[A-Za-z]+) (\S+)$", re.ASCII)
+# A trade as the screen writes it.
+TRADE = re.compile(r"T-\d+", re.ASCII)
 # Date as stored in a sentence.
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
 # Plain names of the records the screen names itself.
@@ -172,7 +174,7 @@ def in_area(row: dict, area: str) -> bool:
     Scope:    BRD S6-A06
     """
     # Any trade, or exactly that record.
-    return row["ref"].startswith("T-") if area == "Trades" else row["ref"] == area
+    return bool(TRADE.fullmatch(row["ref"])) if area == "Trades" else row["ref"] == area
 
 
 def has_words(row: dict, words: str) -> bool:
