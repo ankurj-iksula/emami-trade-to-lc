@@ -1,13 +1,13 @@
 // Purpose: mock store and commands for step 5: one LC draft per allocated bank, field edits and
 // declarations, the document set from the issuing bank's own templates, submit, approve or return
-// by a second user (Q10), email of the approved pack (Q-S5-X04-1) and the LC number typed after
+// by a second user (Q10), email of the approved pack with the time and the sender (Q-S5-X04-1) and the LC number typed after
 // issue (Q12). Also the bank template uploads of the Bank Master and the LC register rows.
 // Rules: every command checks its business rule and throws ApiError with a sentence the user can
 // act on; every change writes one audit line, field edits with the old and the new value.
 // Called by state.ts, actions.ts, adapter.ts, area4.ts and mis.ts through the exports below.
-import { ApiError } from '../contract';
-import * as R from '../rules/lc';
-import type { Bank, BankTemplate, Declarations, Financing, Mail, Pack, TemplateKind } from '../types';
+import { ApiError } from '@/api/contract';
+import * as R from '@/api/rules/lc';
+import type { Bank, BankTemplate, Declarations, Financing, Mail, Pack, TemplateKind } from '@/api/types';
 import { approvedVessel, contractTerms } from './area123';
 import { financingOf } from './area4';
 import { packAudit, packs as seedPacks } from './seedPacks';
@@ -44,14 +44,14 @@ function S(): Record<string, Pack[]> {
 queueMicrotask(() => { try { S(); } catch { /* the store starts on first use instead */ } });
 
 const listOf = (id: string) => (S()[id] ??= []);
-/** Today as a UTC date, the same way ISO dates such as "2026-12-31" are read. */
+/** Today as a UTC date, the same way ISO dates such as "2025-09-09" are read. */
 const today = () => Date.parse(R.dmyToIso(nowStamp().slice(0, 11)));
 const bankShort = (id: string) => db.banks.find((b) => b.id === id)?.short ?? id.toUpperCase();
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /** The contract price per MT: from the confirmed contract, else the trade record. */
 function priceOf(id: string): number {
-  return R.priceFromText(contractTerms(id).price) ?? find.trade(id)!.price;
+  return R.priceFromText(contractTerms(id).price) ?? find.trade(id)!.price ?? 0;
 }
 
 /** Takes quantity, amount, funding code, confirmation cost and tenor from the approved allocation. */
@@ -156,7 +156,7 @@ function assertCanMake(id: string): Financing {
   const cur = R.otherCurrency(contractTerms(id).price);
   if (cur) throw new ApiError(`The contract is priced in ${cur}. LCs are made in USD only, so this LC must be prepared outside the system.`, 409);
   const sup = find.supplier(t.supplier);
-  if (!sup.clauses.some((c) => c.trim())) throw new ApiError(`${sup.name} has no standard clauses in the Supplier Master. Ask the admin to add them, then create the LC drafts.`, 409);
+  if (!R.hasClauses(sup)) throw new ApiError(`${sup.name} has no documents required (46A) and no additional conditions (47A) in the Supplier Master. Ask the admin to add them, then create the LC drafts.`, 409);
   return fin;
 }
 
@@ -182,7 +182,7 @@ function makePacks(id: string, fin: Financing, banks: string[]): Pack[] {
       id: pid, bank: b, state: 'draft', edits: {}, qty, amount, amountWords: R.amountInWords(amount),
       fundingCode: q?.fundingCode ?? null, confPct: q?.confPct ?? null, tenorDays: q?.tenorDays ?? null,
       declarations: decl, docs: R.buildDocs(pid, bank.templates, ++gen), generatedAt: nowStamp(), preparedBy: me().name,
-      returnReason: null, holdReason: null, lcNo: null, issuedOn: null,
+      returnReason: null, holdReason: null, lcNo: null, issuedOn: null, sentAt: null, sentBy: null,
     };
     const until = q?.validUntil ? Date.parse(q.validUntil) : NaN;
     if (Number.isFinite(until) && until < today()) quoteFlags.add(pid);
@@ -309,10 +309,11 @@ const handlers: Partial<Handlers> = {
     const e = a.email;
     if (!/^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/.test(e.to.trim())) throw new ApiError('Enter one valid email address for the bank.', 400);
     if (!e.subject.trim()) throw new ApiError('Enter a subject.', 400);
-    p.state = 'sent';
+    const at = nowStamp();
+    Object.assign(p, { state: 'sent', sentAt: at, sentBy: me().name });
     const mail: Mail = {
       id: `out-${id}-${p.bank}-${++seq}`, box: 'out', from: db.mailbox.address, name: bankShort(p.bank), subject: e.subject.trim(), type: 'lc', confidence: 100,
-      time: nowStamp(), trade: id, step: 5, state: 'done', unread: false, body: e.body, file: e.attachments[0] ?? null,
+      time: at, trade: id, step: 5, state: 'done', unread: false, body: e.body, file: e.attachments[0] ?? null,
       size: e.attachments.length ? `${plural(e.attachments.length, 'attachment')}` : null, linkState: 'confirmed', bank: p.bank,
     };
     db.mails.unshift(mail);

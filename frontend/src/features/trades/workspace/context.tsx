@@ -4,7 +4,8 @@
 // (Q14). roleNote then says why, so every step can show it instead of its buttons.
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { useAccess, useTradeAction, type TradeAction } from '@/api';
-import type { Area, Masters, Me, StepNo, Thresholds, TradeDetail } from '@/api/types';
+import { byRef } from '@/api/domain';
+import type { Area, Bank, Commodity, Masters, Me, Port, StepNo, Supplier, Thresholds, TradeDetail } from '@/api/types';
 import { ConfirmDialog, type ConfirmOptions } from '@/components/ui/overlay';
 import { notify, notifyError } from '@/components/ui/toast';
 
@@ -25,11 +26,11 @@ const Ctx = createContext<Work | null>(null);
 /** The access area that owns each step (same as the server). */
 export const STEP_AREA: Record<StepNo, Area> = { 1: 'trade', 2: 'trade', 3: 'vessel', 4: 'financing', 5: 'lc' };
 const ROLE_NOTE: Record<StepNo, string> = {
-  1: 'View only for your role. The Trade team confirms trade confirmations.',
-  2: 'View only for your role. The Trade team approves contracts.',
-  3: 'View only for your role. The Trade and Import and export teams approve vessels.',
-  4: 'View only for your role. Only the Treasury and Finance teams can change and approve the allocation.',
-  5: 'View only for your role. The Trade and Import and export teams prepare and approve LC drafts.',
+  1: 'Only the Trade team confirms trade confirmations.',
+  2: 'Only the Trade team approves contracts.',
+  3: 'Only the Trade and Import and export teams approve vessels.',
+  4: 'Only the Treasury and Finance teams change and approve the allocation.',
+  5: 'Only the Trade and Import and export teams prepare and approve LC drafts.',
 };
 
 export function useWork() {
@@ -64,14 +65,17 @@ export function WorkProvider({ t, m, th, step, children }: { t: TradeDetail; m: 
   );
 }
 
-/** Lookups used by every step. */
+/** Lookups used by every step. A value not yet matched to a master (for example a commodity as the
+ *  TC wrote it) stands in under its own text, so a step never fails on a missing master row. */
 export function useLookups() {
   const { t, m } = useWork();
+  const said = (v: string | null | undefined) => v || 'Not found yet';
+  const bankText = { presentation: '', charges: '', instructions: '' };
   return {
-    supplier: m.suppliers.find((s) => s.id === t.supplier)!,
-    commodity: m.commodities.find((c) => c.id === t.commodity)!,
-    port: m.ports.find((p) => p.id === t.port)!,
+    supplier: byRef(m.suppliers, t.supplier) ?? { id: '', name: said(t.supplier), short: said(t.supplier), country: '', banks: [], lcType: null, trades: 0, status: 'Draft', clauses: [], documents: [], conditions: [] } as Supplier,
+    commodity: byRef(m.commodities, t.commodity) ?? { id: '', code: '', hs: null, name: said(t.commodity), origins: null, spec: null } as Commodity,
+    port: byRef(m.ports, t.port) ?? { ...m.ports[0], id: '', name: said(t.port) } as Port,
     vessel: m.vessels.find((v) => v.imo === t.vessel),
-    bank: (id: string) => m.banks.find((b) => b.id === id)!,
+    bank: (id: string): Bank => m.banks.find((b) => b.id === id) ?? { id, name: `Bank ${id}`, short: `Bank ${id}`, swift: '', branch: null, email: '', role: 'Issuing', rfqTemplateId: null, templates: [], limitM: null, usedM: null, bankText },
   };
 }

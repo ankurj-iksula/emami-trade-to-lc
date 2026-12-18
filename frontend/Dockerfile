@@ -14,8 +14,6 @@ WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY . .
-# live: the screens call /api on the same address instead of using demo data.
-ENV VITE_API_MODE=live
 RUN npx vite build
 
 # Stage 2: serve the built screens.

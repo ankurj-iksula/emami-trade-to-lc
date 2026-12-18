@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useAccess, useMailbox, useMails, useMasters, useProcessMails, useSyncMailbox, useTrades, useUpdateMail, useUpload } from '@/api';
 import type { MailPatch } from '@/api/contract';
-import { STEP_NAMES } from '@/api/domain';
+import { byRef, mayChangeMail, STEP_NAMES } from '@/api/domain';
 import type { DocumentKind, Mail, MailType, Masters, Thresholds, Trade } from '@/api/types';
 import { PageHeader } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
@@ -20,6 +20,7 @@ import { Icon } from '@/components/ui/Icon';
 import { Dialog } from '@/components/ui/overlay';
 import { Tabs } from '@/components/ui/Tabs';
 import { notify, notifyError } from '@/components/ui/toast';
+import { Toolbar } from '@/features/admin/shared';
 import { cn } from '@/lib/cn';
 import { plural, when } from '@/lib/format';
 
@@ -33,6 +34,11 @@ const UPLOAD_KINDS: { value: DocumentKind; label: string }[] = [
 ];
 
 const unlinked = (m: Mail) => m.box === 'in' && m.linkState === 'none' && !m.notRelevant;
+/** When the system last checked the mailbox: a time of day, a full date and time, or not yet. */
+const checkedText = (s: string | null) => (!s ? 'Not checked yet.' : /^\d{1,2}:\d{2}$/.test(s) ? `Last checked at ${s}.` : `Last checked ${when(s)}.`);
+/** When an email arrived, as a number for sorting newest first. */
+const sentAt = (m: Mail) => Date.parse(m.time.replace(',', '')) || 0;
+const sameText = (a: string, b: string) => a.trim().toLowerCase() === b.replace(/^To: /, '').trim().toLowerCase();
 const has = (text: string, part?: string | null) => !!part && text.toLowerCase().includes(part.toLowerCase());
 
 /** Why the system proposed this trade, in words the user can check. */
@@ -58,17 +64,15 @@ function Row({ m, active, picked, canPick, onOpen, onPick }: { m: Mail; active: 
       </div>
       <button type="button" onClick={onOpen} aria-current={active || undefined} className="min-w-0 flex-1 text-left after:absolute after:inset-0">
         <span className="flex items-baseline gap-2">
+          {m.unread && <span className="size-1.5 shrink-0 self-center rounded-full bg-brand-600" title="New email" />}
           <span className={cn('min-w-0 flex-1 truncate text-base', m.unread ? 'font-semibold text-ink-950' : 'text-ink-800')}>{m.name}</span>
           <span className="shrink-0 text-xs text-ink-500">{when(m.time)}</span>
         </span>
         <span className={cn('mt-0.5 block truncate text-sm', m.unread ? 'text-ink-950' : 'text-ink-600')}>{m.subject}</span>
-        <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
-          <Badge tone={m.type === 'other' ? 'warn' : 'neutral'}>{MAIL_TYPE[m.type]}</Badge>
+        <span className="mt-1 flex items-center gap-2 text-sm text-ink-500">
+          <span className="min-w-0 truncate">{[MAIL_TYPE[m.type], m.linkState !== 'auto' && !m.notRelevant && m.trade, m.duplicateOf && 'copy of an earlier email'].filter(Boolean).join(', ')}</span>
           {m.notRelevant ? <Badge tone="neutral">Not relevant</Badge>
-            : m.trade ? <Badge tone={m.linkState === 'auto' ? 'warn' : 'info'}>{m.linkState === 'auto' ? `Proposed ${m.trade}` : m.trade}</Badge>
-              : m.box === 'in' && <Badge tone="bad">Not linked</Badge>}
-          {m.duplicateOf && <Badge tone="neutral">Same TC number as {m.trade ?? 'an earlier email'}</Badge>}
-          {m.state === 'new' && m.box === 'in' && !m.notRelevant && <Badge tone="warn">To process</Badge>}
+            : m.box === 'in' && (m.trade ? m.linkState === 'auto' && <Badge tone="info">Proposed {m.trade}</Badge> : <Badge tone="warn">Not linked</Badge>)}
         </span>
       </button>
     </li>
@@ -81,14 +85,14 @@ function LinkPanel({ m, trades, masters, canEdit }: { m: Mail; trades: Trade[]; 
   const [choosing, setChoosing] = useState(false);
   const [pick, setPick] = useState('');
   const trade = trades.find((t) => t.id === m.trade);
-  const sup = (t: Trade) => masters.suppliers.find((s) => s.id === t.supplier)?.short ?? '';
+  const sup = (t: Trade) => byRef(masters.suppliers, t.supplier)?.short ?? '';
   const describe = (t: Trade) => `${t.id}, ${sup(t)}, ${t.contractNo ?? t.tc}`;
   const send = (patch: MailPatch, done: string) => upd.mutate([m.id, patch], { onSuccess: () => { notify(done); setChoosing(false); setPick(''); }, onError: notifyError });
   const chooser = (
     <div className="mt-3 flex flex-wrap items-end gap-2">
       <div className="min-w-0 flex-1 basis-60"><Select label="Trade to link" value={pick} onChange={setPick} placeholder="Choose a trade" options={trades.filter((t) => t.id !== m.trade).map((t) => ({ value: t.id, label: describe(t) }))} /></div>
-      <Button variant="primary" icon="link" disabled={!pick} busy={upd.isPending} onClick={() => send({ trade: pick }, `Linked to ${pick}`)}>Link</Button>
       <Button variant="ghost" onClick={() => setChoosing(false)}>Cancel</Button>
+      <Button variant="primary" icon="link" disabled={!pick} busy={upd.isPending} onClick={() => send({ trade: pick }, `Linked to ${pick}`)}>Link</Button>
     </div>
   );
   if (m.box === 'out') return null;
@@ -100,11 +104,11 @@ function LinkPanel({ m, trades, masters, canEdit }: { m: Mail; trades: Trade[]; 
   if (m.linkState === 'none' || !trade) {
     const cands = (m.candidates ?? []).map((id) => trades.find((t) => t.id === id)).filter(Boolean) as Trade[];
     return (
-      <Callout tone="warn" title="Not linked. Choose a trade.">
+      <Callout tone="warn" title={canEdit ? 'Not linked. Choose a trade.' : 'Not linked to a trade'}>
         <p>{m.unlinkedReason ?? 'The system did not find the trade for this email.'}</p>
         {m.type === 'other' && <p className="mt-1 text-sm">Set the email type first, then choose the trade.</p>}
         {canEdit && m.type !== 'other' && (<>
-          {cands.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{cands.map((t) => <Button key={t.id} size="sm" variant="primary" icon="link" busy={upd.isPending} onClick={() => send({ trade: t.id }, `Linked to ${t.id}`)}>Link to {describe(t)}</Button>)}</div>}
+          {cands.length > 0 && <div className="mt-3 flex flex-wrap gap-2">{cands.map((t) => <Button key={t.id} size="sm" icon="link" busy={upd.isPending} onClick={() => send({ trade: t.id }, `Linked to ${t.id}`)}>Link to {describe(t)}</Button>)}</div>}
           {choosing ? chooser : <Button size="sm" className="mt-3" onClick={() => setChoosing(true)}>{cands.length ? 'Link to another trade' : 'Choose a trade'}</Button>}
         </>)}
       </Callout>
@@ -115,8 +119,8 @@ function LinkPanel({ m, trades, masters, canEdit }: { m: Mail; trades: Trade[]; 
       {m.linkState === 'auto' ? <p>Check that the email belongs to this trade.</p> : <p>{describe(trade)}.</p>}
       {canEdit && (choosing ? chooser : (
         <div className="mt-3 flex flex-wrap gap-2">
-          {m.linkState === 'auto' && <Button size="sm" variant="primary" icon="check" busy={upd.isPending} onClick={() => send({ confirmLink: true }, `Link to ${trade.id} confirmed`)}>Confirm link</Button>}
           <Button size="sm" onClick={() => setChoosing(true)}>Link to another trade</Button>
+          {m.linkState === 'auto' && <Button size="sm" variant="primary" icon="check" busy={upd.isPending} onClick={() => send({ confirmLink: true }, `Link to ${trade.id} confirmed`)}>Confirm link</Button>}
         </div>
       ))}
     </Callout>
@@ -127,36 +131,35 @@ function Reader({ m, th, trades, masters, canEdit, onProcess, busy }: { m: Mail;
   const upd = useUpdateMail();
   return (
     <article className="flex h-full flex-col" aria-label="Email">
-      <header className="border-b border-line px-6 py-4">
+      <header className="border-b border-line px-5 py-4">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={m.type === 'other' ? 'warn' : 'neutral'}>{MAIL_TYPE[m.type]}</Badge>
-          {m.box === 'in' && <><Confidence value={m.confidence} thresholds={th} /><span className="text-sm text-ink-500">type set by the system</span></>}
-          {canEdit && m.box === 'in' && (
-            <div className="ml-auto w-52"><Select label="Change the email type" value={m.type} onChange={(v) => upd.mutate([m.id, { type: v as MailType }], { onSuccess: () => notify(`Type changed to ${MAIL_TYPE[v as MailType]}`), onError: notifyError })}
+          {canEdit && m.box === 'in' ? (
+            <div className="w-52"><Select label="Change the email type" value={m.type} onChange={(v) => upd.mutate([m.id, { type: v as MailType }], { onSuccess: () => notify(`Type changed to ${MAIL_TYPE[v as MailType]}`), onError: notifyError })}
               options={TYPE_ORDER.filter((x) => x !== 'lc' || m.type === 'lc').map((x) => ({ value: x, label: MAIL_TYPE[x] }))} /></div>
-          )}
+          ) : <Badge tone="neutral">{MAIL_TYPE[m.type]}</Badge>}
+          {m.box === 'in' && m.type !== 'other' && !/^Uploaded by/.test(m.name) && <><Confidence value={m.confidence} thresholds={th} /><span className="text-sm text-ink-500">Type set by the system</span></>}
         </div>
         <h2 className="mt-3 text-lg font-semibold leading-snug">{m.subject}</h2>
-        <div className="mt-1 text-sm text-ink-600">{m.box === 'in' ? 'From' : 'Sent'} <span className="font-medium text-ink-800">{m.name.replace(/^To: /, '')}</span>{m.from && <> ({m.from})</>}, {when(m.time)}</div>
-        {m.kind && <div className="mt-1 text-sm text-ink-500">{m.kind}</div>}
+        <div className="mt-1 text-sm text-ink-600">{m.box === 'in' ? 'From' : 'Sent'} <span className="font-medium text-ink-800">{m.name.replace(/^To: /, '')}</span>{m.from && !sameText(m.from, m.name) && <> ({m.from})</>}, {when(m.time)}</div>
+        {m.kind && !sameText(m.kind, MAIL_TYPE[m.type]) && <div className="mt-1 text-sm text-ink-500">{m.kind}</div>}
       </header>
-      <div className="flex-1 space-y-4 overflow-y-auto px-6 py-5">
+      <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
         <LinkPanel m={m} trades={trades} masters={masters} canEdit={canEdit} />
         {m.duplicateOf && <Callout tone="neutral" title={`Same TC number as ${m.trade ?? 'an earlier email'}`}>This TC arrived before. It was stored with the trade as a copy. No second trade was made.</Callout>}
         {m.file && (
-          <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface-2 px-4 py-3">
-            <span className="grid size-9 place-items-center rounded-md bg-bad-soft text-bad"><Icon name="file" /></span>
+          <div className="flex flex-wrap items-center gap-3 border-y border-line py-3">
+            <span className="grid size-9 place-items-center rounded-md bg-surface-3 text-ink-600"><Icon name="file" /></span>
             <span className="min-w-0 flex-1"><span className="block truncate text-base font-medium">{m.file}</span><span className="block text-sm text-ink-500">{[m.size, m.scanned ? 'read with OCR (scanned)' : null].filter(Boolean).join(', ')}</span></span>
             <OpenFile id={m.fileId} label="Open file" size="sm" />
           </div>
         )}
-        <div className="whitespace-pre-wrap text-base leading-relaxed text-ink-800">{m.body}</div>
+        <div className="max-w-[70ch] whitespace-pre-wrap text-base leading-relaxed text-ink-800">{m.body}</div>
       </div>
-      <footer className="flex flex-wrap items-center gap-2 border-t border-line bg-surface-2 px-6 py-3">
+      <footer className="flex flex-wrap items-center gap-2 border-t empty:hidden border-line bg-surface-2 px-5 py-3">
         {canEdit && m.box === 'in' && !m.notRelevant && <Button variant="ghost" busy={upd.isPending} onClick={() => upd.mutate([m.id, { notRelevant: true }], { onSuccess: () => notify('Marked as not relevant', { description: 'The email is kept.' }), onError: notifyError })}>Not relevant</Button>}
-        <div className="ml-auto flex flex-wrap gap-2">
+        <div className="ml-auto flex flex-wrap gap-2 empty:hidden">
           {canEdit && m.box === 'in' && m.state === 'new' && !m.notRelevant && <Button busy={busy} icon="check" onClick={onProcess}>Mark as processed</Button>}
-          {m.trade && m.linkState !== 'none' && <Link to={`/trades/${m.trade}/${m.step ?? ''}`} className="inline-flex h-9 items-center gap-2 rounded-md border border-brand-600 bg-brand-600 px-3.5 text-base font-medium text-white hover:bg-brand-700">Open {m.trade}<Icon name="arrow-right" /></Link>}
+          {m.trade && m.linkState !== 'none' && <Link to={`/trades/${m.trade}/${m.step ?? ''}`} className={cn('inline-flex h-9 items-center gap-2 rounded-md border px-3.5 text-base font-medium', m.linkState === 'confirmed' ? 'border-brand-600 bg-brand-600 text-white hover:bg-brand-700' : 'border-line-strong bg-surface text-ink-950 hover:bg-surface-2')}>Open {m.trade}<Icon name="arrow-right" /></Link>}
         </div>
       </footer>
     </article>
@@ -188,7 +191,7 @@ export function MailboxPage() {
   const box = useMailbox().data;
   const trades = useTrades();
   const masters = useMasters().data;
-  const { canEdit } = useAccess('mailbox');
+  const { canEdit, me } = useAccess('mailbox');
   const sync = useSyncMailbox();
   const process = useProcessMails();
   const nav = useNavigate();
@@ -199,7 +202,7 @@ export function MailboxPage() {
   const [q, setQ] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
   const [upOpen, setUpOpen] = useState(false);
-  const all = useMemo(() => mails.data ?? [], [mails.data]);
+  const all = useMemo(() => [...(mails.data ?? [])].sort((a, b) => sentAt(b) - sentAt(a)), [mails.data]);
   if (mails.isPending || trades.isPending || !box || !masters) return <PageSkeleton />;
   if (mails.isError) return <ErrorState error={mails.error} onRetry={() => mails.refetch()} />;
   if (trades.isError) return <ErrorState error={trades.error} onRetry={() => trades.refetch()} />;
@@ -211,37 +214,40 @@ export function MailboxPage() {
   const notLinked = all.filter(unlinked).length;
   const setParam = (k: string, v: string | null) => setSp((p) => { if (v) p.set(k, v); else p.delete(k); return p; }, { replace: true, preventScrollReset: true });
   const run = (ids: string[]) => process.mutate([ids], { onSuccess: (r) => { setPicked([]); notify(`${plural(r.processed, 'email')} processed`); }, onError: notifyError });
-  const types = [{ value: 'all', label: 'All', count: inTab.length }, ...TYPE_ORDER.map((v) => ({ value: v, label: MAIL_TYPE[v], count: inTab.filter((m) => m.type === v).length })).filter((o) => o.count > 0)];
+  const types = [{ value: 'all', label: `All types (${inTab.length})` }, ...TYPE_ORDER.map((v) => ({ v, n: inTab.filter((m) => m.type === v).length })).filter((o) => o.n > 0).map((o) => ({ value: o.v as string, label: `${MAIL_TYPE[o.v]} (${o.n})` }))];
 
   return (
     <>
-      <PageHeader title="Mailbox" description={<>Emails to {box.address}. The system reads each one, sets its type and proposes its trade. You confirm the link. Last checked at {when(box.lastSync)}.</>}
+      <PageHeader title="Mailbox" description={<>{box.address ? `Emails to ${box.address}.` : 'No mailbox connected.'} The system reads each email, sets its type and proposes its trade. You confirm the link. {box.address && checkedText(box.lastSync)}</>}
         actions={<>
           <Button icon="refresh" busy={sync.isPending} onClick={() => sync.mutate([], { onSuccess: () => notify('Mailbox checked', { description: 'No new trade emails since the last check.' }), onError: notifyError })}>Check now</Button>
           {canEdit && <Button icon="upload" onClick={() => setUpOpen(true)}>Upload a file</Button>}
-          {canEdit && <Button variant="primary" icon="check" disabled={!toProcess.length} onClick={() => run(picked.length ? picked : toProcess.map((m) => m.id))}>{picked.length ? `Process ${picked.length} selected` : `Process all ${toProcess.length}`}</Button>}
+          {canEdit && <Button icon="check" disabled={!toProcess.length} onClick={() => run(picked.length ? picked : toProcess.map((m) => m.id))}>{picked.length ? `Process ${picked.length} selected` : toProcess.length ? `Process all ${toProcess.length}` : 'Process all'}</Button>}
         </>} />
       <Tabs label="Mailbox folders" value={tab} onChange={(v) => setSp({ box: v }, { replace: true, preventScrollReset: true })}
-        tabs={[{ value: 'in', label: 'Inbox', count: toProcess.length }, { value: 'out', label: 'Sent by the system' }]}>
-        <div className="mb-4 flex flex-wrap items-center gap-3">
-          {tab === 'in' && <Segmented label="Link" value={link} onChange={(v) => setParam('link', v === 'none' ? 'none' : null)} options={[{ value: 'all', label: 'All emails' }, { value: 'none', label: 'Not linked', count: notLinked }]} />}
-          <Segmented label="Email type" value={type} onChange={setType} options={types} />
-          <div className="relative w-full sm:ml-auto sm:w-72"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-500" /><Input aria-label="Search emails" placeholder="Search sender, subject or trade" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" /></div>
-        </div>
+        tabs={[{ value: 'in', label: toProcess.length ? `Inbox, ${toProcess.length} new` : 'Inbox' }, { value: 'out', label: 'Sent by the system' }]}>
         {tab === 'out' && <p className="mb-3 text-sm text-ink-600">The system sends only RFQs to banks and LC packs to banks, each after a user checks the draft and presses send.</p>}
-        <Card className="grid overflow-hidden lg:h-[calc(100dvh-17rem)] lg:min-h-[32rem] lg:grid-cols-[400px_minmax(0,1fr)]">
+        <Card className="overflow-hidden">
+          <div className={cn(sp.get('id') && 'max-lg:hidden')}><Toolbar>
+            <div className="relative w-full sm:w-72"><Icon name="search" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-500" /><Input aria-label="Search emails" placeholder="Search sender, subject or trade" value={q} onChange={(e) => setQ(e.target.value)} className="pl-9" /></div>
+            {tab === 'in' && <Segmented label="Link" value={link} onChange={(v) => setParam('link', v === 'none' ? 'none' : null)} options={[{ value: 'all', label: 'All emails' }, { value: 'none', label: 'Not linked', count: notLinked || undefined }]} />}
+            <Select label="Email type" className="w-56 max-sm:w-full" value={type} onChange={setType} options={types} />
+          </Toolbar></div>
+          <div className="grid lg:h-[calc(100dvh-22.5rem)] lg:min-h-[28rem] lg:grid-cols-[400px_minmax(0,1fr)]">
           <div className={cn('min-h-0 overflow-y-auto border-line lg:border-r', sp.get('id') && 'max-lg:hidden')}>
             {list.length === 0 ? (
-              link === 'none' && !q && type === 'all' ? <Empty icon="check" title="Every email is linked">An email the system cannot link to one trade appears here, with the trades it could belong to.</Empty>
+              !inTab.length && tab === 'in' ? <Empty icon="mail" title="No emails yet">{box.address ? 'Trade emails appear here after the next mailbox check.' : 'Emails appear here once an administrator connects the trade mailbox.'}{canEdit && ' You can also upload a file.'}</Empty>
+                : link === 'none' && !q && type === 'all' ? <Empty icon="check" title="Every email is linked">An email the system cannot link to one trade appears here, with the trades it could belong to.</Empty>
                 : tab === 'out' && !q ? <Empty icon="send" title="Nothing sent yet">RFQs and LC packs appear here after a user sends them.</Empty>
-                  : <Empty icon="mail" title="No emails match">Clear the search or choose All.</Empty>
+                  : <Empty icon="mail" title="No emails match">Clear the search or choose All types.</Empty>
             ) : (
               <ul aria-label={tab === 'in' ? 'Inbox' : 'Sent'}>{list.map((m) => <Row key={m.id} m={m} active={open?.id === m.id} picked={picked.includes(m.id)} canPick={canEdit} onOpen={() => setParam('id', m.id)} onPick={(v) => setPicked((p) => (v ? [...p, m.id] : p.filter((x) => x !== m.id)))} />)}</ul>
             )}
           </div>
           <div className={cn('min-h-0', !sp.get('id') && 'max-lg:hidden')}>
-            {sp.get('id') && <button type="button" onClick={() => setParam('id', null)} className="flex items-center gap-1 px-6 pt-4 text-sm font-medium text-brand-700 lg:hidden"><Icon name="arrow-left" className="size-3.5" />All emails</button>}
-            {open ? <Reader key={open.id} m={open} th={box.thresholds} trades={trades.data} masters={masters} canEdit={canEdit} busy={process.isPending} onProcess={() => run([open.id])} /> : <Empty icon="mail" title="Choose an email to read it" />}
+            {sp.get('id') && <button type="button" onClick={() => setParam('id', null)} className="flex items-center gap-1 px-5 pt-4 text-sm font-medium text-brand-700 lg:hidden"><Icon name="arrow-left" className="size-3.5" />All emails</button>}
+            {open ? <Reader key={open.id} m={open} th={box.thresholds} trades={trades.data} masters={masters} canEdit={mayChangeMail(open.type, me?.access)} busy={process.isPending} onProcess={() => run([open.id])} /> : <Empty icon="mail" title={inTab.length ? 'Choose an email to read it' : 'Emails open here'} />}
+          </div>
           </div>
         </Card>
       </Tabs>

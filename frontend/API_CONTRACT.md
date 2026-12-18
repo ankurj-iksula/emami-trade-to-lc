@@ -1,12 +1,10 @@
 # Trade to LC: API contract for the web frontend
 
 The frontend talks to the Django REST API through one interface, `Api` in `src/api/contract.ts`.
-Two adapters implement it:
+`src/api/live.ts` implements it and calls the Django API under `/api`.
 
-- `src/api/mock/` runs in the browser on demo data. It is used while the backend is being built.
-- `src/api/live.ts` calls the Django API under `/api`.
-
-`VITE_API_MODE=live` switches the screens to the live adapter. The screens do not change.
+The app holds no demo data. The test data in `test/data` implements the same interface. It is used
+only by `npm run dev:test`, and the build never includes it.
 
 The data shapes are in `src/api/types.ts`. The backend returns the same field names, in camelCase.
 Every field in `types.ts` carries a comment with the BRD row or open-question default it comes from.
@@ -37,7 +35,8 @@ A value the build has no source for is `null`; the screens show "Not recorded" o
 |---|---|---|
 | GET | `/api/me` | `Me`, including `access` per area for the signed-in user |
 | GET | `/api/settings/mailbox` | `MailboxSettings` (trade mailbox address, last check, confidence thresholds) |
-| GET | `/api/settings/lists` | `Lists` (approved class societies, OGL statuses; both start empty) |
+| GET | `/api/settings/lists` | `Lists` (approved class societies, OGL statuses, reference rates). An empty list means the value is typed or checked by hand |
+| GET | `/api/settings/company` | `Company` (LC applicant for field 50, copy address for RFQ emails, company mail domain) |
 | GET | `/api/masters` | `Masters` (suppliers, banks with their document templates, commodities, ports, vessels) |
 | GET | `/api/rules` | `Rule[]` (the vessel checks) |
 | GET | `/api/users` | `User[]` |
@@ -69,6 +68,7 @@ audit entries for that trade.
 | DELETE | `/api/masters/banks/{id}/templates/{templateId}` | none | `Bank` |
 | PUT | `/api/rules/{id}` | `Rule` | `Rule` |
 | PUT | `/api/settings/lists` | `Lists` | `Lists` |
+| PUT | `/api/settings/company` | `{ "applicant": "...", "rfqCc": "..." }`; the copy address must be on the company mail domain | `Company` |
 | PUT | `/api/templates/{id}` | `Template` | `Template` |
 | PUT | `/api/users/{id}` | `User`; a new user has an id the server replaces | `User` |
 | PUT | `/api/roles` | `{ "area": 0, "role": 2, "access": "edit" }` | `RoleMatrix` |

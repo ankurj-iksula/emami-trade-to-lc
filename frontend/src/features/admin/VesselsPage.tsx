@@ -2,12 +2,16 @@
 // admin can correct. The step 3 checks read the Q88 of each nomination, not this list (Q7).
 // Scope: list, search, add and edit. IMO is the key: saving with a new IMO adds a new vessel.
 import type { Vessel } from '@/api/types';
+import { clock } from '@/lib/clock';
 import { Fact } from '@/components/ui/Card';
 import { Mono, StateText } from '@/components/ui/display';
 import { NR, fmt, show } from '@/lib/format';
 import { MasterTable } from './MasterTable';
+import { isStored } from './stored';
 
-const YEAR = new Date().getFullYear();
+const YEAR = clock().getFullYear();
+
+const has = (key: string) => isStored('vessels', key);
 
 export default function VesselsPage() {
   return (
@@ -17,7 +21,7 @@ export default function VesselsPage() {
       rowKey={(r) => r.imo} rowLabel={(r) => r.name} searchText={(r) => `${r.name} ${r.imo} ${r.flag} ${r.owner}`}
       blank={() => ({ imo: '', name: '', flag: '', built: NaN, dwt: NaN, tankCbm: NaN, draft: NaN, cls: '', inClass: true, pi: '', piIG: true, coating: '', isps: true,
         sanctions: 'Clear', last3: [], cleanLast3: true, owner: '', priorNames: 'None', drydock: '', piCover: '', sire: '', tradesWithEmami: 0, pump: '', loa: '', heating: 'Yes', extra: [] })}
-      rowTone={(r) => (r.sanctions !== 'Clear' || !r.inClass ? 'bad' : undefined)}
+      rowTone={(r) => ((has('sanctions') && r.sanctions !== 'Clear') || r.inClass === false ? 'bad' : undefined)}
       columns={[
         { key: 'name', label: 'Vessel', render: (r) => <span>{r.name}<span className="block text-sm font-normal text-ink-500">IMO <Mono>{r.imo}</Mono></span></span>, sort: (r) => r.name },
         { key: 'flag', label: 'Flag', render: (r) => r.flag, sort: (r) => r.flag, hideSm: true },
@@ -32,13 +36,13 @@ export default function VesselsPage() {
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <Fact label="Built">{show(r.built, (b) => `${b} (${YEAR - b} years)`)}</Fact>
           <Fact label="Tank capacity">{show(r.tankCbm, (v) => `${fmt(v)} cbm`)}</Fact>
-          <Fact label="Draft">{show(r.draft, (v) => `${v} m`)}</Fact>
+          {has('draft') && <Fact label="Draft">{show(r.draft, (v) => `${v} m`)}</Fact>}
           <Fact label="P and I club">{show(r.pi)}{r.piIG ? ' (IG member)' : ''}</Fact>
           <Fact label="Last drydock">{r.drydock}</Fact>
           <Fact label="SIRE inspection">{r.sire}</Fact>
-          <Fact label="Last 3 cargoes" flag={!r.cleanLast3}>{r.last3.join(', ')}</Fact>
-          <Fact label="Pumping">{r.pump}</Fact>
-          <Fact label="LOA / beam">{r.loa}</Fact>
+          {has('last3') && <Fact label="Last 3 cargoes" flag={!r.cleanLast3}>{r.last3.join(', ')}</Fact>}
+          {has('pump') && <Fact label="Pumping">{r.pump}</Fact>}
+          {has('loa') && <Fact label="LOA / beam">{r.loa}</Fact>}
         </div>
       )}
       fields={() => [
@@ -47,6 +51,7 @@ export default function VesselsPage() {
         { key: 'flag', label: 'Flag', required: true },
         { key: 'built', label: 'Year built', kind: 'number', required: true, min: 1970, max: YEAR },
         { key: 'dwt', label: 'Deadweight (MT)', kind: 'number', required: true, min: 1000 },
+        { key: 'tankCbm', label: 'Tank capacity (cubic metres)', kind: 'number', min: 100 },
         { key: 'draft', label: 'Summer draft (m)', kind: 'number', required: true, min: 1, max: 30 },
         { key: 'cls', label: 'Class society', required: true },
         { key: 'pi', label: 'P and I club', required: true },

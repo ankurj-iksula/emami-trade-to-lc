@@ -5,6 +5,7 @@ import { Progress as BaseProgress } from '@base-ui/react/progress';
 import { cn } from '@/lib/cn';
 import type { Thresholds, Tone } from '@/api/types';
 import { Icon, type IconName } from './Icon';
+import { Button } from './Button';
 
 const TONE: Record<Tone, string> = {
   ok: 'bg-ok-soft text-ok border-ok-line',
@@ -13,11 +14,11 @@ const TONE: Record<Tone, string> = {
   info: 'bg-info-soft text-info border-info-line',
   neutral: 'bg-surface-3 text-ink-600 border-line',
 };
-const DOT: Record<Tone, string> = { ok: 'bg-ok', warn: 'bg-[#c27a00]', bad: 'bg-bad', info: 'bg-brand-500', neutral: 'bg-ink-400' };
+const DOT: Record<Tone, string> = { ok: 'bg-ok', warn: 'bg-warn-dot', bad: 'bg-bad', info: 'bg-brand-500', neutral: 'bg-ink-400' };
 
 export function Badge({ tone = 'neutral', icon, children, className }: { tone?: Tone; icon?: IconName; children: ReactNode; className?: string }) {
   return (
-    <span className={cn('inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full border px-2 text-xs font-medium', TONE[tone], className)}>
+    <span className={cn('inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-md border px-2 text-xs font-medium', TONE[tone], className)}>
       {icon && <Icon name={icon} className="size-3.5" />}{children}
     </span>
   );
@@ -35,11 +36,12 @@ export function StateText({ tone, children, className }: { tone: Tone; children:
 
 export function confidenceTone(c: number, t: Thresholds): Tone { return c >= t.high ? 'ok' : c >= t.medium ? 'warn' : 'bad'; }
 
-export function Confidence({ value, thresholds }: { value: number; thresholds: Thresholds }) {
+/** The reader's confidence. Once a user has checked the value the chip turns grey: nothing is left to do. */
+export function Confidence({ value, thresholds, checked }: { value: number; thresholds: Thresholds; checked?: boolean }) {
   const tone = confidenceTone(value, thresholds);
   const label = tone === 'ok' ? 'High confidence' : tone === 'warn' ? 'Medium confidence' : 'Low confidence';
   return (
-    <span title={`${label} (${value}%)`} className={cn('inline-flex h-6 min-w-12 items-center justify-center rounded-md border px-1.5 text-xs font-semibold num', TONE[tone])}>
+    <span title={`${label} (${value}%)`} className={cn('inline-flex h-6 min-w-12 items-center justify-center rounded-md border px-1.5 text-xs font-semibold num', TONE[checked ? 'neutral' : tone])}>
       {value}%<span className="sr-only"> {label}</span>
     </span>
   );
@@ -73,7 +75,7 @@ export function Empty({ icon = 'search', title, children, action }: { icon?: Ico
 export function ErrorState({ error, onRetry }: { error: unknown; onRetry?: () => void }) {
   const msg = error instanceof Error ? error.message : 'Something went wrong while loading.';
   return (
-    <Empty icon="alert" title="This could not be loaded" action={onRetry && <button className="rounded-md border border-line-strong bg-surface px-3 py-1.5 text-base font-medium hover:bg-surface-2" onClick={onRetry}>Try again</button>}>
+    <Empty icon="alert" title="This could not be loaded" action={onRetry && <Button icon="refresh" onClick={onRetry}>Try again</Button>}>
       {msg}
     </Empty>
   );
@@ -86,7 +88,7 @@ export function Skeleton({ className }: { className?: string }) {
 export function PageSkeleton() {
   return (
     <div className="space-y-4" aria-busy="true" aria-label="Loading">
-      <Skeleton className="h-8 w-72" /><Skeleton className="h-4 w-96" />
+      <Skeleton className="h-8 w-72" /><Skeleton className="h-4 w-96 max-w-full" />
       <div className="grid gap-4 md:grid-cols-3"><Skeleton className="h-28" /><Skeleton className="h-28" /><Skeleton className="h-28" /></div>
       <Skeleton className="h-72" />
     </div>
@@ -94,7 +96,7 @@ export function PageSkeleton() {
 }
 
 export function Bar({ value, max = 100, tone = 'info', label }: { value: number; max?: number; tone?: Tone; label: string }) {
-  const fill = { ok: 'bg-ok', warn: 'bg-[#c27a00]', bad: 'bg-bad', info: 'bg-brand-600', neutral: 'bg-ink-400' }[tone];
+  const fill = { ok: 'bg-ok', warn: 'bg-warn-dot', bad: 'bg-bad', info: 'bg-brand-600', neutral: 'bg-ink-400' }[tone];
   return (
     <BaseProgress.Root value={value} max={max} aria-label={label}>
       <BaseProgress.Track className="h-2 overflow-hidden rounded-full bg-surface-3">
@@ -113,5 +115,5 @@ export function Kbd({ children }: { children: ReactNode }) {
 }
 
 export function Mono({ children, className }: { children: ReactNode; className?: string }) {
-  return <span className={cn('font-mono text-[0.8125rem] tracking-tight', className)}>{children}</span>;
+  return <span className={cn('font-mono text-sm tracking-tight', className)}>{children}</span>;
 }

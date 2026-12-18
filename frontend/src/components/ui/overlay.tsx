@@ -18,7 +18,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
     <D.Root open={open} onOpenChange={onOpenChange}>
       <D.Portal>
         <D.Backdrop className={backdrop} />
-        <D.Popup className={cn('fixed left-1/2 top-[12vh] z-50 flex max-h-[76vh] w-[calc(100vw-2rem)] -translate-x-1/2 flex-col rounded-xl border border-line bg-surface shadow-(--shadow-pop) outline-none transition-[opacity,transform] duration-200 ease-(--ease-out-expo) data-ending-style:translate-y-2 data-ending-style:opacity-0 data-starting-style:translate-y-2 data-starting-style:opacity-0', size === 'lg' ? 'max-w-2xl' : 'max-w-lg')}>
+        <D.Popup className={cn('fixed left-1/2 top-[12vh] z-50 flex max-h-[76vh] w-[calc(100vw-2rem)] -translate-x-1/2 flex-col rounded-lg border border-line bg-surface shadow-(--shadow-pop) outline-none transition-[opacity,transform] duration-200 ease-(--ease-out-expo) data-ending-style:translate-y-2 data-ending-style:opacity-0 data-starting-style:translate-y-2 data-starting-style:opacity-0', size === 'lg' ? 'max-w-2xl' : 'max-w-lg')}>
           <div className="flex items-start gap-3 border-b border-line px-5 py-4">
             <div className="min-w-0 flex-1">
               <D.Title className="text-lg font-semibold">{title}</D.Title>
@@ -27,7 +27,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
             <D.Close className="-mr-1 grid size-8 place-items-center rounded-md text-ink-500 hover:bg-surface-3 hover:text-ink-950" aria-label="Close"><Icon name="x" /></D.Close>
           </div>
           {children && <div className="overflow-y-auto px-5 py-4">{children}</div>}
-          {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line bg-surface-2 px-5 py-3">{footer}</div>}
+          {footer && <div className="flex flex-wrap rounded-b-lg justify-end gap-2 border-t border-line bg-surface-2 px-5 py-3">{footer}</div>}
         </D.Popup>
       </D.Portal>
     </D.Root>
@@ -45,7 +45,7 @@ export function ConfirmDialog({ open, onOpenChange, opts, onConfirm, busy }: { o
   const submit = () => { setTried(true); if (!missing) { onConfirm(reason.trim()); setReason(''); setTried(false); } };
   return (
     <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) { setReason(''); setTried(false); } }} title={opts.title} description={opts.body}
-      footer={<><D.Close render={<Button />}>Cancel</D.Close><Button variant={opts.danger ? 'danger' : 'primary'} icon={opts.icon} busy={busy} onClick={submit}>{opts.confirm}</Button></>}>
+      footer={<><D.Close render={<Button />}>Cancel</D.Close><Button variant={opts.danger ? 'dangerSolid' : 'primary'} icon={opts.icon} busy={busy} onClick={submit}>{opts.confirm}</Button></>}>
       {opts.reasonLabel && (
         <Field label={opts.reasonLabel} error={tried && missing ? 'Please enter a reason. It is saved in the trade log.' : undefined} hint="Saved in the trade log with your name and the time.">
           {(id, d) => <Textarea id={id} aria-describedby={d} value={reason} invalid={tried && missing} onChange={(e) => setReason(e.target.value)} autoFocus />}
@@ -78,7 +78,7 @@ export function Drawer({ open, onOpenChange, title, description, children, foote
   );
 }
 
-export function Menu({ trigger, items, align = 'end' }: { trigger: ReactElement; items: { label: string; icon?: IconName; onClick: () => void; danger?: boolean }[]; align?: 'start' | 'end' }) {
+export function Menu({ trigger, items, align = 'end' }: { trigger: ReactElement; items: { label: string; icon?: IconName; onClick: () => void; danger?: boolean; disabled?: boolean }[]; align?: 'start' | 'end' }) {
   return (
     <M.Root>
       <M.Trigger render={trigger} />
@@ -86,7 +86,7 @@ export function Menu({ trigger, items, align = 'end' }: { trigger: ReactElement;
         <M.Positioner className="z-50 outline-none" sideOffset={6} align={align}>
           <M.Popup className="min-w-48 origin-(--transform-origin) rounded-lg border border-line bg-surface p-1 shadow-(--shadow-pop) outline-none transition-[opacity,scale] duration-150 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0">
             {items.map((it) => (
-              <M.Item key={it.label} onClick={it.onClick} className={cn('flex cursor-default items-center gap-2 rounded-md px-2.5 py-2 text-base outline-none select-none data-highlighted:bg-surface-3', it.danger && 'text-bad')}>
+              <M.Item key={it.label} onClick={it.onClick} disabled={it.disabled} className={cn('flex cursor-default items-center gap-2 rounded-md px-2.5 py-2 text-base outline-none select-none data-highlighted:bg-surface-3 data-disabled:text-ink-400', it.danger && 'text-bad')}>
                 {it.icon && <Icon name={it.icon} className="text-ink-500" />}{it.label}
               </M.Item>
             ))}

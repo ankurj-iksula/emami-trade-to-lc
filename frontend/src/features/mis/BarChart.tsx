@@ -7,36 +7,37 @@ import * as echarts from 'echarts/core';
 import { BarChart as Bars } from 'echarts/charts';
 import { GridComponent, TooltipComponent } from 'echarts/components';
 import { SVGRenderer } from 'echarts/renderers';
+import { LinkButton } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 
 echarts.use([Bars, GridComponent, TooltipComponent, SVGRenderer]);
 
 export interface Datum { label: string; value: number; note?: string }
 
-const css = (name: string, fallback: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
+const css = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-export function BarChart({ data, format, label, horizontal, height = 260, integer }: { data: Datum[]; format: (v: number) => string; label: string; horizontal?: boolean; height?: number; integer?: boolean }) {
+export function BarChart({ title, data, format, label, horizontal, height = 260, integer }: { title: string; data: Datum[]; format: (v: number) => string; label: string; horizontal?: boolean; height?: number; integer?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [table, setTable] = useState(false);
 
   useEffect(() => {
     if (table || !ref.current) return;
     const chart = echarts.init(ref.current, undefined, { renderer: 'svg' });
-    const ink = css('--color-ink-600', '#465264'), line = css('--color-line', '#e2e6eb'), bar = css('--color-brand-600', '#1f5ca6');
+    const ink = css('--color-ink-600'), line = css('--color-line'), bar = css('--color-brand-600');
     const cats = data.map((d) => d.label);
     const valueAxis = { type: 'value' as const, minInterval: integer ? 1 : undefined, axisLabel: { color: ink, fontSize: 12, formatter: (v: number) => format(v) }, splitLine: { lineStyle: { color: line } } };
     const catAxis = { type: 'category' as const, data: cats, inverse: horizontal, axisTick: { show: false }, axisLine: { lineStyle: { color: line } }, axisLabel: { color: ink, fontSize: 12, interval: 0 } };
     chart.setOption({
       animationDuration: 400, animationEasing: 'cubicOut',
-      textStyle: { fontFamily: css('--font-sans', 'sans-serif') },
+      textStyle: { fontFamily: css('--font-sans') },
       grid: { left: 8, right: horizontal ? 72 : 8, top: 16, bottom: 8, containLabel: true },
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: '#fff', borderColor: line, textStyle: { color: css('--color-ink-950', '#121a26'), fontSize: 13 },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: css('--color-surface'), borderColor: line, textStyle: { color: css('--color-ink-950'), fontSize: 13 },
         formatter: (ps: unknown) => { const p = (ps as { dataIndex: number }[])[0]; const d = data[p.dataIndex]; return `<b>${d.label}</b><br/>${format(d.value)}${d.note ? `<br/><span style="color:${ink}">${d.note}</span>` : ''}`; } },
       xAxis: horizontal ? valueAxis : catAxis,
       yAxis: horizontal ? catAxis : valueAxis,
       series: [{
         type: 'bar', data: data.map((d) => d.value), barMaxWidth: horizontal ? 18 : 36, itemStyle: { color: bar, borderRadius: horizontal ? [0, 4, 4, 0] : [4, 4, 0, 0] },
-        emphasis: { itemStyle: { color: css('--color-brand-700', '#194b89') } },
+        emphasis: { itemStyle: { color: css('--color-brand-700') } },
         label: { show: true, position: horizontal ? 'right' : 'top', color: ink, fontSize: 12, formatter: (p: { value: unknown }) => (Number(p.value) ? format(Number(p.value)) : '') },
       }],
     });
@@ -47,10 +48,9 @@ export function BarChart({ data, format, label, horizontal, height = 260, intege
 
   return (
     <div>
-      <div className="mb-2 flex justify-end">
-        <button type="button" onClick={() => setTable(!table)} aria-pressed={table} className="rounded-md px-2 py-1 text-sm font-medium text-brand-700 hover:bg-brand-50">
-          {table ? 'Show as chart' : 'Show as table'}
-        </button>
+      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <h3 className="text-base font-medium">{title}</h3>
+        <LinkButton className="text-sm" onClick={() => setTable(!table)}>{table ? 'Show as chart' : 'Show as table'}</LinkButton>
       </div>
       {table ? (
         <table className="w-full text-base" aria-label={label}>

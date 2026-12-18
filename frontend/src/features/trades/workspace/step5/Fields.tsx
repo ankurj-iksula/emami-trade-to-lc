@@ -9,7 +9,7 @@ import type { Pack, SwiftField } from '@/api/types';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Badge, Empty, Mono } from '@/components/ui/display';
-import { Input, Switch, Textarea } from '@/components/ui/form';
+import { DateInput, Switch, Textarea } from '@/components/ui/form';
 import { Tip } from '@/components/ui/overlay';
 import { useWork } from '../context';
 import { SourceChip, useExpiryRule } from './lib';
@@ -35,20 +35,23 @@ function FieldRow({ f, pack, editable }: { f: SwiftField; pack: Pack; editable: 
   const restore = () => act({ type: 'editSwift', bank: pack.bank, key: f.key, value: '' }, `${fieldName(f)} restored`, { description: 'The value from its source is used again.' });
 
   return (
-    <li className="grid gap-x-4 gap-y-1.5 border-b border-line px-5 py-3 last:border-b-0 md:grid-cols-[14rem_minmax(0,1fr)_auto]">
-      <div className="text-sm text-ink-600">{f.tag && <Mono className="mr-1.5 text-ink-500">{f.tag}</Mono>}{f.label}{f.required ? '' : ' (optional)'}</div>
+    <li className="grid gap-x-4 gap-y-2 border-b border-line px-5 py-3 last:border-b-0 md:grid-cols-[14rem_minmax(0,1fr)_auto]">
+      <div className="flex gap-2 text-sm text-ink-600">
+        <Mono className="inline-block w-8 shrink-0 text-xs leading-5 text-ink-500">{f.tag}</Mono>
+        <span className="min-w-0">{f.label}{f.required || f.locked ? '' : ' (optional)'}</span>
+      </div>
       <div className="min-w-0">
         {edit != null ? (
           <div className="space-y-2">
             {isDate
-              ? <Input type="date" autoFocus aria-label={`New value for ${f.label}`} value={edit} onChange={(e) => setEdit(e.target.value)} className="max-w-48" />
+              ? <DateInput aria-label={`New value for ${f.label}`} value={edit} onChange={setEdit} className="max-w-48" />
               : <Textarea autoFocus rows={Math.min(8, Math.max(2, edit.split('\n').length + 1))} aria-label={`New value for ${f.label}`} value={edit} onChange={(e) => setEdit(e.target.value)} />}
             <div className="flex gap-2"><Button size="sm" variant="primary" busy={busy} onClick={save}>Save</Button><Button size="sm" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button></div>
           </div>
         ) : (
           <div className="flex flex-wrap items-start gap-2">
-            {empty ? <Badge tone="warn" icon="alert">To fill</Badge> : f.value ? <span className="min-w-0 whitespace-pre-line break-words text-base">{f.value}</span> : <span className="text-base text-ink-500">Not stated</span>}
-            {f.edited && !f.contractValue && <Badge tone="info">Edited</Badge>}
+            {empty ? <Badge tone="bad" icon="alert">To fill</Badge> : f.value ? <span className="min-w-0 whitespace-pre-line break-words text-base">{f.value}</span> : <span className="text-base text-ink-500">Not stated</span>}
+            {f.edited && !f.contractValue && <Badge icon="edit">Edited</Badge>}
             {f.contractValue && <Badge tone="warn">Differs from contract</Badge>}
           </div>
         )}
@@ -57,7 +60,7 @@ function FieldRow({ f, pack, editable }: { f: SwiftField; pack: Pack; editable: 
         {isDate && <p className="mt-1 text-sm text-ink-600">Contract expiry rule: {rule ?? 'The contract states no expiry rule.'}</p>}
         {f.key === 'nominatedSwift' && f.edited && <p className="mt-1 text-sm text-warn">Typed on the draft. The approver should check this code.</p>}
       </div>
-      <div className="flex flex-wrap items-start gap-1.5 md:justify-end">
+      <div className="flex flex-wrap items-start gap-2 md:justify-end">
         <SourceChip source={f.source} />
         {f.locked ? (
           <Tip content={lockNote(f)}><span tabIndex={0} className="inline-flex h-6 items-center"><Badge icon="lock">Locked</Badge></span></Tip>

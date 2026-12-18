@@ -25,20 +25,21 @@
   --text-xl: 1.4375rem;   --text-xl--line-height: 1.875rem;
   --text-2xl: 1.75rem;    --text-2xl--line-height: 2.125rem;
 
-  /* Brand ramp (neutral blue until Emami's brand colours are supplied) */
-  --color-brand-50: #eef4fb;
-  --color-brand-100: #dce8f6;
-  --color-brand-200: #b8cfec;
-  --color-brand-300: #8bb0dd;
-  --color-brand-500: #2f6fbe;
-  --color-brand-600: #1f5ca6;
-  --color-brand-700: #194b89;
-  --color-brand-800: #153d6f;
-  --color-brand-900: #102f56;
+  /* Brand ramp: a deep royal blue (until Emami's brand colours are supplied) */
+  --color-brand-50: #eef3fa;
+  --color-brand-100: #dae5f4;
+  --color-brand-200: #b3c8e6;
+  --color-brand-300: #84a5d4;
+  --color-brand-500: #2a5f9f;
+  --color-brand-600: #1b4f8f;
+  --color-brand-700: #163f73;
+  --color-brand-800: #11325c;
+  --color-brand-900: #0d2747;
 
   /* Ink and surfaces (text on white: ink-950 15:1, ink-600 7:1, ink-500 5.2:1) */
   --color-ink-950: #121a26;
   --color-ink-800: #2a3445;
+  --color-ink-700: #2a3445; /* alias of ink-800; prefer ink-800 */
   --color-ink-600: #465264;
   --color-ink-500: #5c6879;
   --color-ink-400: #8792a2; /* disabled text and icons only */
@@ -55,12 +56,15 @@
   --color-nav-active: #27354a;
   --color-nav-text: #cfd7e2;
   --color-nav-muted: #93a0b4;
+  --color-nav-accent: #e8c27a; /* one gold accent: the active item marker and the Administration label */
+  --color-nav-ok: #4fc48a;
 
   /* States: text colour, soft fill, border */
   --color-ok: #17734a;      --color-ok-soft: #e9f6ef;    --color-ok-line: #b9e0cb;
   --color-warn: #8f5300;    --color-warn-soft: #fff6e5;  --color-warn-line: #efcf92;
-  --color-bad: #b42318;     --color-bad-soft: #fdeeec;   --color-bad-line: #f3c0ba;
-  --color-info: #1f5ca6;    --color-info-soft: #edf3fb;  --color-info-line: #c3d6ef;
+  --color-bad: #b42318;     --color-bad-soft: #fdeeec;   --color-bad-line: #f3c0ba;  --color-bad-strong: #912018;
+  --color-warn-dot: #c27a00;
+  --color-info: #1b4f8f;    --color-info-soft: #eef3fa;  --color-info-line: #c3d3eb;
 
   /* Source tags on LC fields */
   --color-tag-sc: #1f5ca6;  --color-tag-cfg: #6b4fa3; --color-tag-calc: #17734a;

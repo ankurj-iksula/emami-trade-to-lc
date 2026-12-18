@@ -1,9 +1,9 @@
-// Purpose: the one interface every screen uses to talk to the backend. Two adapters implement it:
-// mock (in-browser demo data) and live (Django REST under /api). API_CONTRACT.md lists the same calls.
+// Purpose: the one interface every screen uses to talk to the backend. live.ts implements it over
+// Django REST under /api. API_CONTRACT.md lists the same calls.
 // Rule: only RFQ emails and the LC pack email leave the system, each only when a user presses send
 // (D17, Q-P-X20-1). No other action sends an email.
 import type {
-  Access, AuditEntry, Bank, Commodity, Declarations, DocumentKind, EmailDraft, ExportView, FieldDoc, Lc, Lists, Mail,
+  Access, AuditEntry, Bank, Commodity, Company, Declarations, DocumentKind, EmailDraft, ExportView, FieldDoc, Lc, Lists, Mail,
   MailboxSettings, MailType, ManualLine, Masters, Me, MisData, MisFilters, Port, QuoteKey, Report, ReportSchedule,
   RoleMatrix, Rule, StepNo, Supplier, Template, Thresholds, Trade, TradeDetail, User, VarDecision, Vessel,
 } from './types';
@@ -79,6 +79,7 @@ export interface Api {
   masters(): Promise<Masters>;
   rules(): Promise<Rule[]>;
   lists(): Promise<Lists>;
+  company(): Promise<Company>;
   users(): Promise<User[]>;
   roleMatrix(): Promise<RoleMatrix>;
   templates(): Promise<Template[]>;
@@ -102,6 +103,7 @@ export interface Api {
   removeBankTemplate(bank: string, template: string): Promise<Bank>;
   saveRule(rule: Rule): Promise<Rule>;
   saveLists(lists: Lists): Promise<Lists>;
+  saveCompany(c: Pick<Company, 'applicant' | 'rfqCc'>): Promise<Company>;
   saveTemplate(t: Template): Promise<Template>;
   saveUser(u: User): Promise<User>;
   setAccess(area: number, role: number, access: Access): Promise<RoleMatrix>;
@@ -110,6 +112,8 @@ export interface Api {
   saveReportSchedule(id: string, schedule: ReportSchedule | null): Promise<Report>;
   /** Excel file of exactly the rows and columns on screen, with the filters applied. */
   exportView(view: ExportView, filters: Record<string, string>): Promise<{ fileName: string; url: string }>;
+  /** Ends the session: POST /api/auth/logout, then the browser goes to the sign-in page. */
+  signOut(): Promise<void>;
 }
 
 /** Error a call raises when the server refuses it; message is safe to show to the user. */

@@ -9,12 +9,14 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { AgGridReact } from 'ag-grid-react';
 import { CellStyleModule, ClientSideRowModelModule, ModuleRegistry, PinnedRowModule, RowStyleModule, themeQuartz, ValidationModule, type ColDef, type ICellRendererParams } from 'ag-grid-community';
-import { API_MODE, useAccess, useExportView, useLcs, useMasters, useTrades } from '@/api';
+import { useAccess, useExportView, useLcs, useMasters, useTrades } from '@/api';
+import { byRef } from '@/api/domain';
 import type { Lc, Masters } from '@/api/types';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Badge, Empty, ErrorState, Mono, PageSkeleton } from '@/components/ui/display';
 import { Select } from '@/components/ui/form';
+import { Drawer } from '@/components/ui/overlay';
 import { PageHeader } from '@/components/layout/AppShell';
 import { notify, notifyError } from '@/components/ui/toast';
 import { fmt, plural, usd, usdM, when } from '@/lib/format';
@@ -29,27 +31,32 @@ const theme = themeQuartz.withParams({
   fontFamily: 'var(--font-sans)', fontSize: 14, headerFontSize: 13, headerFontWeight: 500,
   foregroundColor: 'var(--color-ink-950)', headerTextColor: 'var(--color-ink-600)', backgroundColor: 'var(--color-surface)',
   chromeBackgroundColor: 'var(--color-surface-2)', borderColor: 'var(--color-line)', accentColor: 'var(--color-brand-600)',
-  rowHeight: 52, headerHeight: 40, wrapperBorder: false, wrapperBorderRadius: 0, cellHorizontalPadding: 12,
+  rowHeight: 68, headerHeight: 40, wrapperBorder: false, wrapperBorderRadius: 0, cellHorizontalPadding: 12,
+  columnBorder: false, headerColumnBorder: false, headerColumnResizeHandleColor: 'transparent',
 });
 
+/** Two lines in one cell: the value and, under it, the detail that belongs to it. */
+const two = (a: ReactNode, b?: ReactNode) => (
+  <span className="flex h-full flex-col justify-center leading-tight"><span className="truncate">{a}</span>{b != null && <span className="truncate text-sm text-ink-500">{b}</span>}</span>
+);
 type Row = Lc & { bankShort: string; supplierShort: string; total?: boolean };
+const supplierLine = (r: Row) => [r.supplierShort, r.commodity].filter(Boolean).join(', ');
 const cell = (fn: (r: Row) => ReactNode) => (p: ICellRendererParams<Row>) => (p.data ? (p.data.total ? null : fn(p.data)) : null);
 
 function columns(finView: boolean, trades: Set<string>): ColDef<Row>[] {
+  const first = { paddingLeft: '20px' };
   const cols: (ColDef<Row> | false)[] = [
-    { field: 'no', headerName: 'LC number', minWidth: 160, flex: 1.3, cellRenderer: (p: ICellRendererParams<Row>) => p.data?.total ? <strong>Total</strong> : p.value ? <Mono className="font-medium">{p.value}</Mono> : <span className="text-ink-500">Not issued yet</span> },
-    { field: 'issued', headerName: 'Issued', flex: 1, minWidth: 112, valueFormatter: (p) => (p.data?.total ? '' : p.value ? when(p.value) : ''), comparator: (a: string | null, b: string | null) => (a ? Date.parse(a) : 0) - (b ? Date.parse(b) : 0) },
-    { field: 'status', headerName: 'Status', flex: 1.3, minWidth: 170, cellRenderer: cell((r) => <Badge tone={STATUS_TONE[r.status]}>{r.status}</Badge>) },
-    { field: 'bankShort', headerName: 'Bank', flex: 0.8, minWidth: 80 },
-    { field: 'supplierShort', headerName: 'Supplier', flex: 1, minWidth: 100 },
-    { field: 'commodity', headerName: 'Commodity', flex: 0.9, minWidth: 100 },
-    { field: 'qty', headerName: 'Qty (MT)', type: 'rightAligned', flex: 1, minWidth: 100, valueFormatter: (p) => (p.value == null ? '' : fmt(p.value)), cellClass: 'num' },
-    { field: 'amount', headerName: 'Amount (USD)', type: 'rightAligned', flex: 1.1, minWidth: 130, valueFormatter: (p) => (p.value == null ? '' : fmt(p.value)), cellClass: 'num font-medium' },
-    { field: 'tenorDays', headerName: 'Tenor', flex: 0.8, minWidth: 90, valueFormatter: (p) => (p.data?.total || p.value == null ? '' : `${p.value} days`) },
-    finView && { field: 'fundingCode', headerName: 'Funding code', flex: 1.2, minWidth: 150, valueFormatter: (p) => (p.data?.total ? '' : p.value ?? 'Not recorded') },
-    finView && { field: 'confPct', headerName: 'Confirmation cost', type: 'rightAligned', flex: 1, minWidth: 140, valueFormatter: (p) => (p.data?.total || p.value == null ? '' : `${Number(p.value).toFixed(2)}%`), cellClass: 'num' },
-    { field: 'vessel', headerName: 'Vessel', flex: 1.1, minWidth: 130, valueFormatter: (p) => (p.data?.total ? '' : p.value ?? 'Not recorded') },
-    { field: 'trade', headerName: 'Trade', flex: 0.8, minWidth: 80, cellRenderer: cell((r) => (trades.has(r.trade)
+    { field: 'no', headerName: 'LC number', minWidth: 170, flex: 1, cellStyle: first, headerClass: 'pl-5!',
+      cellRenderer: (p: ICellRendererParams<Row>) => p.data?.total ? <strong>Total</strong> : p.data ? two(p.data.no ? <Mono className="font-medium">{p.data.no}</Mono> : <span className="text-ink-500">Not issued yet</span>, p.data.issued ? `Issued ${when(p.data.issued)}` : undefined) : null,
+      comparator: (a: string | null, b: string | null, na, nb) => (na.data?.issued ? Date.parse(na.data.issued) : 0) - (nb.data?.issued ? Date.parse(nb.data.issued) : 0) || (a ?? '').localeCompare(b ?? '') },
+    { field: 'status', headerName: 'Status', flex: 0.5, minWidth: 170, cellRenderer: cell((r) => <span className="flex h-full items-center"><Badge tone={STATUS_TONE[r.status]}>{r.status}</Badge></span>) },
+    { field: 'supplierShort', headerName: 'Bank and supplier', flex: 2, minWidth: 206, cellRenderer: cell((r) => two(<span className="font-medium">{r.bankShort}</span>, <span className="line-clamp-2 whitespace-normal" title={supplierLine(r)}>{supplierLine(r)}</span>)) },
+    { field: 'qty', headerName: 'Qty (MT)', type: 'rightAligned', flex: 0.4, minWidth: 86, valueFormatter: (p) => (p.value == null ? '' : fmt(p.value)), cellClass: 'ag-right-aligned-cell num whitespace-nowrap' },
+    { field: 'amount', headerName: 'Amount (USD)', type: 'rightAligned', flex: 0.5, minWidth: 116, cellClass: 'ag-right-aligned-cell num whitespace-nowrap',
+      cellRenderer: (p: ICellRendererParams<Row>) => (p.data ? <span className="flex h-full flex-col items-end justify-center leading-tight"><span>{fmt(p.data.amount)}</span>{!p.data.total && p.data.tenorDays != null && <span className="text-sm text-ink-500">{p.data.tenorDays} days</span>}</span> : null) },
+    finView && { field: 'fundingCode', headerName: 'Funding code', flex: 0.8, minWidth: 168, cellRenderer: cell((r) => two(r.fundingCode ?? <span className="text-ink-500">Not recorded</span>, r.confPct == null ? undefined : `${r.confPct.toFixed(2)}% confirmation`)) },
+    { field: 'vessel', headerName: 'Vessel', flex: 0.8, minWidth: 132, cellRenderer: cell((r) => r.vessel ? two(<span className="line-clamp-2 whitespace-normal leading-snug" title={r.vessel}>{r.vessel}</span>) : <span className="text-ink-500">Not recorded</span>) },
+    { field: 'trade', headerName: 'Trade', flex: 0.3, minWidth: 66, cellRenderer: cell((r) => (trades.has(r.trade)
       ? <Link to={`/trades/${r.trade}/5`} onClick={(e) => e.stopPropagation()} className="font-medium text-brand-700 hover:underline">{r.trade}</Link>
       : <span>{r.trade}</span>)) },
   ];
@@ -57,7 +64,7 @@ function columns(finView: boolean, trades: Set<string>): ColDef<Row>[] {
 }
 
 const toRows = (lcs: Lc[], m: Masters): Row[] => lcs.map((l) => ({
-  ...l, bankShort: m.banks.find((b) => b.id === l.bank)?.short ?? l.bank, supplierShort: m.suppliers.find((s) => s.id === l.supplier)?.short ?? l.supplier,
+  ...l, bankShort: byRef(m.banks, l.bank)?.short ?? l.bank, supplierShort: byRef(m.suppliers, l.supplier)?.short ?? l.supplier,
 }));
 
 export default function LcRegisterPage() {
@@ -69,6 +76,7 @@ export default function LcRegisterPage() {
   const [supplier, setSupplier] = useUrlParam('supplier', 'all');
   const [q, setQ] = useUrlParam('q');
   const [sel, setSel] = useState<Row | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const tradeIds = useMemo(() => new Set((trades.data ?? []).map((t) => t.id)), [trades.data]);
   const cols = useMemo(() => columns(finView, tradeIds), [finView, tradeIds]);
   const all = useMemo(() => (lcs.data && masters.data ? toRows(lcs.data, masters.data) : []), [lcs.data, masters.data]);
@@ -86,21 +94,31 @@ export default function LcRegisterPage() {
   const filtered = status !== 'all' || bank !== 'all' || supplier !== 'all' || !!needle;
   const filters: Record<string, string> = Object.fromEntries(Object.entries({ status, bank, supplier, q: q.trim() }).filter(([, v]) => v && v !== 'all'));
   const exportExcel = () => exp.mutate(['lcs', filters], {
-    onSuccess: (r) => { if (API_MODE === 'live') window.location.assign(r.url); notify('LC register exported to Excel', { description: `${plural(rows.length, 'row')}${filtered ? ', as filtered' : ''}. ${r.fileName}` }); },
+    onSuccess: (r) => { window.location.assign(r.url); notify('LC register exported to Excel', { description: `${plural(rows.length, 'row')}${filtered ? ', as filtered' : ''}. ${r.fileName}` }); },
     onError: notifyError,
   });
   const clear = () => { setStatus('all'); setBank('all'); setSupplier('all'); setQ(''); };
+
+  const selects = (
+    <>
+      <div className="w-full sm:w-52"><Select label="LC status" value={status} onChange={setStatus} options={[{ value: 'all', label: all.length ? `All statuses (${all.length})` : 'All statuses' }, ...LC_STATUSES.map((s) => ({ value: s, label: all.length ? `${s} (${all.filter((r) => r.status === s).length})` : s }))]} /></div>
+      <div className="w-full sm:w-36"><Select label="Bank" value={bank} onChange={setBank} options={[{ value: 'all', label: 'All banks' }, ...banks]} /></div>
+      <div className="w-full sm:w-40"><Select label="Supplier" value={supplier} onChange={setSupplier} options={[{ value: 'all', label: 'All suppliers' }, ...suppliers]} /></div>
+    </>
+  );
+  const activeFilters = [status, bank, supplier].filter((x) => x !== 'all').length;
 
   return (
     <>
       <PageHeader title="LC register" description="Every LC draft and LC made for a trade in step 5, with its status. The LC number shows once the user records it after the bank issues the LC."
         actions={<Button icon="excel" busy={exp.isPending} onClick={exportExcel} disabled={!rows.length}>Export to Excel</Button>} />
       <Card>
-        <Toolbar count={`${plural(rows.length, 'LC')}, ${usdM(totalAmt)}`}>
-          <div className="w-full sm:w-52"><Select label="LC status" value={status} onChange={setStatus} options={[{ value: 'all', label: `All statuses (${all.length})` }, ...LC_STATUSES.map((s) => ({ value: s, label: `${s} (${all.filter((r) => r.status === s).length})` }))]} /></div>
-          <div className="w-full sm:w-36"><Select label="Bank" value={bank} onChange={setBank} options={[{ value: 'all', label: 'All banks' }, ...banks]} /></div>
-          <div className="w-full sm:w-40"><Select label="Supplier" value={supplier} onChange={setSupplier} options={[{ value: 'all', label: 'All suppliers' }, ...suppliers]} /></div>
-          <SearchBox value={q} onChange={setQ} label="Search LC, trade or vessel" />
+        <Toolbar count={rows.length ? `${plural(rows.length, 'LC')}, ${usdM(totalAmt)}` : 'No LCs'}>
+          <div className="flex w-full gap-2 sm:w-auto">
+            <SearchBox value={q} onChange={setQ} label="Search LC, trade or vessel" className="min-w-0 flex-1 sm:w-72 sm:flex-none" />
+            <Button className="sm:hidden" icon="filter" onClick={() => setFiltersOpen(true)}>Filters{activeFilters ? ` (${activeFilters})` : ''}</Button>
+          </div>
+          <div className="flex flex-wrap gap-3 max-sm:hidden">{selects}</div>
         </Toolbar>
         {all.length === 0 ? (
           <Empty icon="register" title="No LCs yet">LC drafts appear here when they are made in step 5 of a trade.</Empty>
@@ -108,28 +126,33 @@ export default function LcRegisterPage() {
           <Empty icon="register" title="No LCs match these filters" action={<Button onClick={clear}>Show all LCs</Button>}>Try another status, bank or supplier, or clear the search.</Empty>
         ) : (
           <>
-            <div className="max-md:hidden">
+            {/* AG Grid keeps 150 px for the rows; without this a short list leaves a gap above the total. */}
+            <div className="max-md:hidden [&_.ag-grid-scrolling-rows]:min-h-0!">
               <AgGridReact<Row> theme={theme} rowData={rows} columnDefs={cols} pinnedBottomRowData={pinned} domLayout="autoHeight"
                 defaultColDef={{ sortable: true, resizable: true, suppressMovable: true }} getRowId={(p) => p.data.id}
-                rowClass="cursor-pointer" getRowClass={(p) => (p.data?.total ? 'font-semibold !cursor-default' : undefined)}
+                rowClass="cursor-pointer" getRowClass={(p) => (p.data?.total ? 'font-semibold cursor-default!' : undefined)}
                 onRowClicked={(e) => { if (e.data && !e.data.total) setSel(e.data); }} suppressCellFocus={false} ensureDomOrder
                 onCellKeyDown={(e) => { const k = (e.event as KeyboardEvent | undefined)?.key; if (k === 'Enter' && e.data && !e.data.total) setSel(e.data); }} />
             </div>
             <ul className="divide-y divide-line md:hidden">
               {rows.map((r) => (
                 <li key={r.id}>
-                  <button type="button" onClick={() => setSel(r)} className="block w-full px-4 py-3 text-left hover:bg-surface-2">
+                  <button type="button" onClick={() => setSel(r)} className="block w-full px-5 py-3 text-left hover:bg-surface-2">
                     <span className="flex flex-wrap items-center gap-2">{r.no ? <Mono className="font-medium">{r.no}</Mono> : <span className="text-ink-500">Not issued yet</span>}<Badge tone={STATUS_TONE[r.status]} className="ml-auto">{r.status}</Badge></span>
-                    <span className="mt-1 block text-base">{r.bankShort}, {r.supplierShort}, {r.commodity}, {fmt(r.qty)} MT</span>
+                    <span className="mt-1 block text-base">{[r.bankShort, r.supplierShort, r.commodity, `${fmt(r.qty)} MT`].filter(Boolean).join(', ')}</span>
                     <span className="num mt-1 flex items-center justify-between text-sm"><span className="font-medium">{usd(r.amount)}</span><span className="text-ink-600">Trade {r.trade}</span></span>
                   </button>
                 </li>
               ))}
-              <li className="num flex justify-between bg-surface-2 px-4 py-3 text-base font-semibold"><span>Total</span><span>{usd(totalAmt)}</span></li>
+              <li className="num flex justify-between bg-surface-2 px-5 py-3 text-base font-semibold"><span>Total</span><span>{usd(totalAmt)}</span></li>
             </ul>
           </>
         )}
       </Card>
+      <Drawer open={filtersOpen} onOpenChange={setFiltersOpen} title="Filters" description="Choose which LCs the list shows."
+        footer={<><Button onClick={() => { clear(); setFiltersOpen(false); }}>Show all LCs</Button><Button variant="primary" onClick={() => setFiltersOpen(false)}>{rows.length ? `Show ${plural(rows.length, 'LC')}` : 'No LCs match'}</Button></>}>
+        <div className="space-y-4">{selects}</div>
+      </Drawer>
       {sel && <LcDrawer key={sel.id} lc={sel} masters={masters.data} finView={finView} tradeExists={tradeIds.has(sel.trade)} onClose={() => setSel(null)} />}
     </>
   );

@@ -5,11 +5,12 @@
 // Rules: the user confirms every extracted value (PM R3); nothing is guessed; no email is sent from
 // steps 1 to 3 (Q-P-X20-1); a repeated or revised document never replaces the current one on its own
 // (Q1, Q5); every edit is logged with the old and the new value (S1-W05).
-import { ApiError, type MailPatch } from '../contract';
-import { CONTRACT_KEYS, type ContractKey } from '../domain';
-import { COMPARE_TERMS, TC_REQUIRED, fieldLabel } from '../rules/fields';
-import { numberIn, parseDay, vesselChecks } from '../rules/vessel';
-import type { CompareRow, DocumentKind, FieldDoc, Id, Mail, MailType, ManualLine, Nomination, StepNo, StoredDoc, TcField, TradeDetail, VesselEvent } from '../types';
+import { ApiError, type MailPatch } from '@/api/contract';
+import { clock } from '@/lib/clock';
+import { CONTRACT_KEYS, type ContractKey } from '@/api/domain';
+import { COMPARE_TERMS, TC_REQUIRED, fieldLabel } from '@/api/rules/fields';
+import { numberIn, parseDay, vesselChecks } from '@/api/rules/vessel';
+import type { CompareRow, DocumentKind, FieldDoc, Id, Mail, MailType, ManualLine, Nomination, RevisionChange, StepNo, StoredDoc, TcField, TradeDetail, VesselEvent } from '@/api/types';
 import { reopenFinancing } from './area4';
 import { holdPacks, packsOf } from './area5';
 import * as S from './seed123';
@@ -137,10 +138,19 @@ function checks(id: string) {
   if (!n || !t) return [];
   const values = Object.fromEntries(n.fields.map((f) => [f.key, f.value]));
   const j = judgeDate(id, n);
-  return vesselChecks({ values, qtyMt: t.qty, tolPct: t.tol, judgeDate: j.date, judgeLabel: j.label, year: new Date().getFullYear() }, db.rules, db.lists);
+  return vesselChecks({ values, qtyMt: t.qty ?? 0, tolPct: t.tol ?? 0, judgeDate: j.date, judgeLabel: j.label, year: clock().getFullYear() }, db.rules, db.lists);
 }
 
 // ---- Read model ------------------------------------------------------------------------------
+
+/** What a waiting revision would change: each term with the current value and the revised one (Q1, Q5). */
+function revisionChanges(rev: S.Revision, s: Store): RevisionChange[] {
+  const doc: FieldDoc = rev.kind === 'tc' ? 'tc' : 'contract';
+  const fields = rev.kind === 'tc' ? s.tc : s.contract;
+  return Object.entries(rev.values)
+    .map(([key, to]) => ({ key, label: fieldLabel(doc, key), from: shown(doc, key, valueOf(fields, key)) || null, to: shown(doc, key, to) || null }))
+    .filter((c) => c.from !== c.to);
+}
 
 /** The steps 1 to 3 part of a trade's detail. */
 export function detail123(id: string): Part123 {
@@ -148,7 +158,7 @@ export function detail123(id: string): Part123 {
   return {
     documents: structuredClone(s.docs), tcFields: s.tc.map(view), contractFields: s.contract.map(view), noTc: s.noTc,
     compare: compare(id), manualLines: manualLines(id),
-    pendingRevision: s.revision ? { kind: s.revision.kind, mailId: s.revision.mailId, receivedAt: s.revision.receivedAt } : null,
+    pendingRevision: s.revision ? { kind: s.revision.kind, mailId: s.revision.mailId, receivedAt: s.revision.receivedAt, changes: revisionChanges(s.revision, s) } : null,
     nominations: s.nominations.map((n) => nomView(id, n)), checks: checks(id), accepted: { ...s.accepted },
     vesselEmails: sortedEvents(id), voyageClosed: s.closed,
   };
@@ -191,8 +201,9 @@ export function assertReady123(id: string, step: 1 | 2 | 3): void {
   const t = tradeOf(id); const s = st(id);
   if (step === 1) {
     need(s.tc.length && !s.noTc, 'There is no trade confirmation to confirm.');
-    need(s.revision?.kind !== 'tc', 'A revised TC is waiting. Accept it or ignore it first.');
-    const missing = TC_REQUIRED.filter((k) => !valueOf(s.tc, k));
+    need(s.revision?.kind !== 'tc', 'A revised TC is waiting. Accept it or reject it first.');
+    // The demo TCs hold the shipment window as two dates; the single text field is live only.
+    const missing = TC_REQUIRED.filter((k) => k !== 'shipmentWindow' && !valueOf(s.tc, k));
     need(!missing.length, `${missing.length} required ${missing.length === 1 ? 'field is' : 'fields are'} not found: ${missing.map((k) => fieldLabel('tc', k)).join(', ')}. Type ${missing.length === 1 ? 'it' : 'them'} before you confirm.`);
     need(valueOf(s.tc, 'commodityMaster'), 'Choose the commodity from the commodity master before you confirm.');
     const diff = s.tc.filter((f) => f.bodyValue != null && !f.checked);
@@ -205,7 +216,7 @@ export function assertReady123(id: string, step: 1 | 2 | 3): void {
   if (step === 2) {
     need(t.status[1] === 'done' || t.status[1] === 'skipped', 'Confirm the trade confirmation first.');
     need(s.contract.length, 'The contract has not arrived yet. Upload it, or wait for it in the trade mailbox.');
-    need(s.revision?.kind !== 'contract', 'A revised contract is waiting. Accept it or ignore it first.');
+    need(s.revision?.kind !== 'contract', 'A revised contract is waiting. Accept it or reject it first.');
     if (s.noTc) {
       const open = s.contract.filter((f) => !s.lines[f.key] || s.lines[f.key] === 'pending');
       need(!open.length, `${open.length} contract ${open.length === 1 ? 'line is' : 'lines are'} still to review.`);
@@ -331,7 +342,7 @@ export const h123: Partial<Handlers> = {
     const mail = db.mails.find((m) => m.id === rev!.mailId);
     if (mail) { mail.state = 'done'; mail.unread = false; }
     s.revision = null;
-    if (!a.accept) { log(`Ignored the revised ${what}: ${reason}`, id); return; }
+    if (!a.accept) { log(`Rejected the revised ${what}. The current ${what} stays: ${reason}`, id); return; }
     const fields = rev!.kind === 'tc' ? s.tc : s.contract;
     for (const [key, value] of Object.entries(rev!.values)) {
       const f = fields.find((x) => x.key === key);
@@ -536,7 +547,7 @@ export function upload(fileName: string, kind: DocumentKind, trade?: string): Ma
     const fields = S.uploadedContract(fileName);
     const v = (k: string) => valueOf(fields, k);
     db.trades.push({
-      id: tradeId, tc: 'No TC (contract only)', supplier: 'cofco', broker: 'No broker', brokerEmail: '', commodity: 'sfo',
+      id: tradeId, tc: 'No TC (contract only)', supplier: 'corvina', broker: 'No broker', brokerEmail: '', commodity: 'sfo',
       qty: numberIn(v('quantity')) ?? 0, tol: Math.abs(numberIn(v('tolerance')) ?? 0), price: numberIn(v('price')) ?? 0, origin: v('origin'), basis: v('parity'),
       shipment: `${v('shipmentFrom')} to ${v('latestShipment')}`, payment: v('payment'), contractNo: v('contractNo') || null, port: 'krishnapatnam',
       received: TODAY(), receivedAt: nowStamp(), contractStatus: 'received', owner: who.name, current: 2, status: { 1: 'skipped', 2: 'active' },
@@ -593,7 +604,8 @@ export function contractTerms(id: string): Partial<Record<ContractKey, string | 
 /** For step 5: the approved nomination's vessel name and IMO number (Q-S5-A04-2), or null. */
 export function approvedVessel(id: string): { name: string; imo: string | null } | null {
   if (find.trade(id)?.status[3] !== 'done') return null;
-  const n = st(id).nominations.find((x) => x.status === 'approved');
+  // The newest approved one: an earlier vessel may have been approved and then replaced.
+  const n = [...st(id).nominations].reverse().find((x) => x.status === 'approved');
   return n ? { name: valueOf(n.fields, 'vesselName'), imo: valueOf(n.fields, 'imo') || null } : null;
 }
 /** For MIS: number of TC and contract differences on the trade. */

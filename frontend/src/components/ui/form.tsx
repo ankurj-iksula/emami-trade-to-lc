@@ -1,6 +1,6 @@
 // Purpose: form controls built on Base UI: labelled field, input, textarea, select, switch,
 // checkbox and segmented control. Every control has a visible label or an aria-label.
-import { useId, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useId, useState, type ComponentProps, type ReactNode } from 'react';
 import { Input as BaseInput } from '@base-ui/react/input';
 import { Select as BaseSelect } from '@base-ui/react/select';
 import { Switch as BaseSwitch } from '@base-ui/react/switch';
@@ -95,5 +95,51 @@ export function Segmented({ value, onChange, options, label }: { value: string; 
         </Toggle>
       ))}
     </ToggleGroup>
+  );
+}
+
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "2025-08-26" shown as "26 Aug 2025". */
+export const isoToDmy = (iso: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? `${m[3]} ${MON[Number(m[2]) - 1]} ${m[1]}` : iso;
+};
+/** Reads "26 Aug 2025", "26 August 2025", "26/08/2025", "26-08-2025" or "2025-08-26"; null when it cannot. */
+export function parseDate(text: string): string | null {
+  const t = text.trim();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const ok = (y: number, m: number, d: number) => {
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d ? `${y}-${pad(m)}-${pad(d)}` : null;
+  };
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
+  if (m) return ok(+m[1], +m[2], +m[3]);
+  m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(t);
+  if (m) return ok(m[3].length === 2 ? 2000 + +m[3] : +m[3], +m[2], +m[1]);
+  m = /^(\d{1,2})[\s-]+([A-Za-z]{3,9})[\s-,]+(\d{4})$/.exec(t);
+  if (m) { const i = MON.findIndex((x) => x.toLowerCase() === m![2].slice(0, 3).toLowerCase()); return i < 0 ? null : ok(+m[3], i + 1, +m[1]); }
+  return null;
+}
+
+/** A date field that reads and shows dates as "26 Aug 2025" (never the browser's mm/dd/yyyy).
+ *  value and onChange use ISO dates ("" when empty). Text that is not a date marks the field invalid. */
+export function DateInput({ value, onChange, id, invalid, disabled, className, 'aria-describedby': describedBy, 'aria-label': ariaLabel }: { value: string; onChange: (iso: string) => void; id?: string; invalid?: boolean; disabled?: boolean; className?: string; 'aria-describedby'?: string; 'aria-label'?: string }) {
+  const [text, setText] = useState(isoToDmy(value));
+  const [bad, setBad] = useState(false);
+  useEffect(() => { setText(isoToDmy(value)); setBad(false); }, [value]);
+  const commit = () => {
+    if (!text.trim()) { setBad(false); if (value) onChange(''); return; }
+    const iso = parseDate(text);
+    if (!iso) { setBad(true); return; }
+    setBad(false); setText(isoToDmy(iso)); if (iso !== value) onChange(iso);
+  };
+  return (
+    <div className={cn('relative', className)}>
+      <input id={id} type="text" inputMode="text" autoComplete="off" disabled={disabled} value={text} placeholder="dd Mmm yyyy"
+        aria-describedby={describedBy} aria-label={ariaLabel} aria-invalid={invalid || bad || undefined} title={bad ? 'Enter a date such as 26 Aug 2025 or 26/08/2025.' : undefined}
+        onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }}
+        className={cn(control, 'h-9 pr-9 num')} />
+      <Icon name="calendar" className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-ink-500" />
+    </div>
   );
 }

@@ -3,8 +3,9 @@
 // send Django's CSRF token from the csrftoken cookie. No token is stored in the browser.
 // Errors: 401 sends the user to /api/auth/login and back; 403 and other non-2xx answers raise
 // ApiError with the server's message. Lists the screens loop over are never null.
-import { ApiError, type Api } from './contract';
-import type { Access, Area, Financing, Mail, Masters, Me, Pack, Report, Supplier, Trade, TradeDetail, Vessel } from './types';
+import { ApiError, type Api, type TradeAction } from './contract';
+import { when } from '@/lib/format';
+import type { Access, Area, AuditEntry, FieldDoc, Financing, Lc, Lists, Mail, MailboxSettings, Masters, Me, MisData, Pack, Quote, Report, Supplier, SwiftField, TcField, Template, Trade, TradeDetail, Vessel } from './types';
 
 function csrf() {
   return decodeURIComponent(document.cookie.split('; ').find((c) => c.startsWith('csrftoken='))?.split('=')[1] ?? '');
@@ -47,24 +48,67 @@ const arr = <T,>(x: T[] | null | undefined): T[] => x ?? [];
 const obj = <T extends object>(x: T | null | undefined): T => x ?? ({} as T);
 const vessel = (v: Vessel): Vessel => ({ ...v, last3: arr(v.last3), extra: arr(v.extra) });
 // The server keeps no short names: the full name stands in, so no label is ever empty.
-const supplier = (s: Supplier): Supplier => ({ ...s, short: s.short || s.name, banks: arr(s.banks), clauses: arr(s.clauses) });
+const supplier = (s: Supplier): Supplier => ({ ...s, short: s.short || s.name, banks: arr(s.banks), clauses: arr(s.clauses), documents: arr(s.documents), conditions: arr(s.conditions) });
 const masters = (m: Masters): Masters => ({
-  suppliers: arr(m.suppliers).map(supplier), banks: arr(m.banks).map((b) => ({ ...b, short: b.short || b.name, templates: arr(b.templates) })),
+  suppliers: arr(m.suppliers).map(supplier), banks: arr(m.banks).map((b) => ({ ...b, short: b.short || b.name, templates: arr(b.templates), bankText: { presentation: b.bankText?.presentation ?? '', charges: b.bankText?.charges ?? '', instructions: b.bankText?.instructions ?? '' } })),
   commodities: arr(m.commodities), ports: arr(m.ports), vessels: arr(m.vessels).map(vessel),
 });
-const trade = <T extends Trade>(t: T): T => ({ ...t, status: obj(t.status), doneNotes: obj(t.doneNotes) });
+/** The server numbers trades 1, 2, 3. People see and search T-1, T-2, T-3, so the number is
+ *  labelled on the way in and unlabelled on the way out. */
+const tid = (id: string): string => (/^\d+$/.test(id) ? `T-${id}` : id);
+const raw = (id: string): string => id.replace(/^T-(?=\d+$)/, '');
+const rawTrade = <T extends object>(f: T): T => ('trade' in f && typeof f.trade === 'string' ? { ...f, trade: raw(f.trade) } : f);
+/** "2027-01-05 to 2027-01-31" reads as "05 Jan 2027 to 31 Jan 2027". */
+const dates = (x: string | null | undefined) => (x ?? '').replace(/\d{4}-\d{2}-\d{2}/g, (d) => when(d));
+/** What an audit line is about, in words: the server sends record names such as "trades.Trade 1". */
+const RECORD: Record<string, string> = { 'extraction.Extraction': 'Email reading', 'vessels.VesselNomination': 'Vessel nomination', 'mailbox.Email': 'Email', 'financing.FinancingRequest': 'Financing request', 'lc.LcApplication': 'LC draft' };
+const refText = (ref: string): string => {
+  const m = /^([a-z]+\.[A-Za-z]+) (\S+)$/.exec(ref);
+  if (!m) return tid(ref);
+  if (m[1] === 'trades.Trade') return tid(m[2]);
+  return `${RECORD[m[1]] ?? m[1].split('.')[1].replace(/([a-z])([A-Z])/g, (_, a, b) => `${a} ${b.toLowerCase()}`)} ${m[2]}`;
+};
+/** The server's field keys for the TC and the vessel nomination, and the keys the screens use. */
+const KEYS: Partial<Record<FieldDoc, Record<string, string>>> = {
+  tc: { contract_no: 'tcNumber', trade_date: 'tradeDate', seller_address: 'sellerAddress', payment_terms: 'payment', shipment_window: 'shipmentWindow', quality_spec: 'quality' },
+  q88: { vessel_name: 'vesselName', imo_number: 'imo', contract_no: 'contractRef', built_year: 'built', cargo_capacity_m3: 'capacityCbm', classification_society: 'classSociety', insurance_status: 'piClub', hm_insurance: 'hmInsurer', last_drydock: 'lastDrydock', sire_last: 'lastSire', discharge_port: 'dischargePort' },
+};
+const keysIn = (doc: FieldDoc, l: TcField[] | null | undefined) => arr(l).map((f) => ({ ...f, key: KEYS[doc]?.[f.key] ?? f.key }));
+const keyOut = (a: TradeAction): TradeAction => {
+  if (!['editField', 'revertField', 'checkField', 'pickValue'].includes(a.type)) return a;
+  const f = a as Extract<TradeAction, { type: 'checkField' }>;
+  const k = Object.entries(KEYS[f.doc ?? 'tc'] ?? {}).find(([, v]) => v === f.key)?.[0];
+  return k ? { ...f, key: k } : a;
+};
+const audit = (a: AuditEntry): AuditEntry => ({ ...a, what: dates(a.what), ref: refText(a.ref ?? '') });
+// The server marks every step after the open one "waiting"; the screens call that "Not yet open" and
+// keep "waiting" for a step that waits on the counterparty.
+const steps = (t: Trade) => Object.fromEntries(Object.entries(obj(t.status)).filter(([k, v]) => !(v === 'waiting' && Number(k) > t.current))) as Trade['status'];
+const trade = <T extends Trade>(t: T): T => ({
+  ...t, id: tid(t.id), status: steps(t), doneNotes: obj(t.doneNotes), shipment: dates(t.shipment),
+});
+/** A quote typed by hand starts empty: its first entry of each value is not an edit of a bank's reply. */
+const quoteEdits = (q: Quote): Quote['edits'] => Object.fromEntries(Object.entries(obj(q.edits)).filter(([, e]) => !(q.source === 'hand' && e?.from == null)));
 const financing = (f: Financing | null | undefined): Financing | null => (f ? {
   ...f, banks: arr(f.banks), alloc: obj(f.alloc), rfq: obj(f.rfq), rfqSentAt: obj(f.rfqSentAt), rfqMail: obj(f.rfqMail),
-  quotes: Object.fromEntries(Object.entries(obj(f.quotes)).map(([k, q]) => [k, q ? { ...q, edits: obj(q.edits) } : null])),
+  quotes: Object.fromEntries(Object.entries(obj(f.quotes)).map(([k, q]) => [k, q ? { ...q, edits: quoteEdits(q) } : null])),
 } : null);
-const pack = (p: Pack): Pack => ({ ...p, edits: obj(p.edits), docs: arr(p.docs).map((d) => ({ ...d, enclosures: d.enclosures ?? undefined })) });
+/** LC draft fields: the server calls the expiry date "expiry"; its dates read as 31 Jan 2027. */
+const swift = (f: SwiftField): SwiftField => ({ ...f, key: f.key === 'expiry' ? 'expiryDate' : f.key, value: /^\d{4}-\d{2}-\d{2}$/.test(f.value ?? '') ? when(f.value) : f.value ?? '' });
+const pack = (p: Pack): Pack => ({ ...p, swift: p.swift ? p.swift.map(swift) : p.swift, edits: obj(p.edits), docs: arr(p.docs).map((d) => ({ ...d, enclosures: d.enclosures ?? undefined })) });
 const detail = (t: TradeDetail): TradeDetail => ({
-  ...trade(t), documents: arr(t.documents), tcFields: arr(t.tcFields), contractFields: arr(t.contractFields), compare: arr(t.compare),
-  manualLines: arr(t.manualLines), nominations: arr(t.nominations).map((n) => ({ ...n, fields: arr(n.fields), insurance: arr(n.insurance) })),
-  checks: arr(t.checks), accepted: obj(t.accepted), vesselEmails: arr(t.vesselEmails), financing: financing(t.financing),
-  packs: arr(t.packs).map(pack), log: arr(t.log), noTc: !!t.noTc,
+  ...trade(t), documents: arr(t.documents), tcFields: keysIn('tc', t.tcFields), contractFields: arr(t.contractFields), compare: arr(t.compare),
+  manualLines: arr(t.manualLines), nominations: arr(t.nominations).map((n) => ({ ...n, fields: keysIn('q88', n.fields), insurance: arr(n.insurance) })),
+  checks: arr(t.checks).map((c) => ({ ...c, crit: dates(c.crit), actual: dates(c.actual), note: dates(c.note) })), accepted: obj(t.accepted), vesselEmails: arr(t.vesselEmails), financing: financing(t.financing), closedFinancing: arr(t.closedFinancing).map((f) => financing(f)!),
+  packs: arr(t.packs).map(pack), log: arr(t.log).map(audit), noTc: !!t.noTc,
 });
-const mail = (m: Mail): Mail => ({ ...m, linkState: m.linkState ?? (m.trade ? 'auto' : 'none'), candidates: arr(m.candidates) });
+/** Two merge fields have other names on the server: contract_ref and quantity_mt. */
+const MERGE: [string, string][] = [['contract_ref', 'contract'], ['quantity_mt', 'qty']];
+const merge = (x: Template, from: 0 | 1): Template => {
+  const f = (z: string) => MERGE.reduce((a, m) => a.replaceAll(`{${m[from]}}`, `{${m[1 - from]}}`), z ?? '');
+  return { ...x, subject: f(x.subject), body: f(x.body) };
+};
+const mail = (m: Mail): Mail => ({ ...m, size: m.size === '0 KB' ? 'Under 1 KB' : m.size, trade: m.trade ? tid(m.trade) : m.trade, linkState: m.linkState ?? (m.trade ? 'auto' : 'none'), candidates: arr(m.candidates).map(tid) });
 const report = (r: Report): Report => ({ ...r, schedule: r.schedule ?? null, runs: arr(r.runs) });
 
 /** The server may send access as `areas: {area: {view, change}}` instead of `access`; both work. */
@@ -80,26 +124,27 @@ const me = (r: RawMe): Me => ({
 
 export const liveApi: Api = {
   me: () => get<RawMe>('/me').then(me),
-  mailboxSettings: () => get('/settings/mailbox'),
+  mailboxSettings: () => get<MailboxSettings>('/settings/mailbox').then((b) => ({ ...b, lastSync: b.lastSync ? when(b.lastSync) : '' })),
   masters: () => get<Masters>('/masters').then(masters),
   rules: () => get('/rules').then((r) => arr(r as never)),
-  lists: () => get('/settings/lists'),
+  lists: () => get<Lists>('/settings/lists').then((l) => ({ classSocieties: arr(l.classSocieties), oglStatuses: arr(l.oglStatuses), referenceRates: arr(l.referenceRates) })),
+  company: () => get('/settings/company'),
   users: () => get('/users'),
   roleMatrix: () => get('/roles'),
-  templates: () => get('/templates'),
-  audit: () => get('/audit'),
+  templates: () => get<Template[]>('/templates').then((l) => arr(l).map((x) => merge(x, 0))),
+  audit: () => get<AuditEntry[]>('/audit').then((l) => arr(l).map(audit)),
   reports: () => get<Report[]>('/reports').then((l) => arr(l).map(report)),
   trades: () => get<Trade[]>('/trades').then((l) => arr(l).map(trade)),
-  trade: (id) => get<TradeDetail>(`/trades/${enc(id)}`).then(detail),
+  trade: (id) => get<TradeDetail>(`/trades/${enc(raw(id))}`).then(detail),
   mails: () => get<Mail[]>('/mails').then((l) => arr(l).map(mail)),
-  lcs: () => get('/lcs'),
-  mis: (f) => get(`/mis${query(f)}`),
+  lcs: () => get<Lc[]>('/lcs').then((l) => arr(l).map((x) => ({ ...x, trade: tid(x.trade) }))),
+  mis: (f) => get<MisData>(`/mis${query(rawTrade(f))}`).then((d) => ({ ...d, rows: arr(d.rows).map((x) => ({ ...x, tradeId: tid(x.tradeId) })) })),
 
-  tradeAction: (id, action) => post<TradeDetail>(`/trades/${enc(id)}/actions`, action).then(detail),
+  tradeAction: (id, action) => post<TradeDetail>(`/trades/${enc(raw(id))}/actions`, keyOut(action)).then(detail),
   processMails: (ids) => post('/mails/process', { ids }),
-  updateMail: (id, p) => patch<Mail>(`/mails/${enc(id)}`, p).then(mail),
+  updateMail: (id, p) => patch<Mail>(`/mails/${enc(id)}`, rawTrade(p)).then(mail),
   upload: (file, kind, tradeId) => {
-    const fd = new FormData(); fd.append('file', file); fd.append('kind', kind); if (tradeId) fd.append('trade', tradeId);
+    const fd = new FormData(); fd.append('file', file); fd.append('kind', kind); if (tradeId) fd.append('trade', raw(tradeId));
     return post<Mail>('/uploads', fd).then(mail);
   },
   syncMailbox: () => post('/mailbox/sync'),
@@ -111,11 +156,14 @@ export const liveApi: Api = {
   removeBankTemplate: (bank, t) => del(`/masters/banks/${enc(bank)}/templates/${enc(t)}`),
   saveRule: (rule) => put(`/rules/${enc(rule.id)}`, rule),
   saveLists: (l) => put('/settings/lists', l),
-  saveTemplate: (t) => put(`/templates/${enc(t.id)}`, t),
+  saveCompany: (c) => put('/settings/company', c),
+  saveTemplate: (t) => put<Template>(`/templates/${enc(t.id)}`, merge(t, 1)).then((x) => merge(x, 0)),
   saveUser: (u) => put(`/users/${enc(u.id)}`, u),
   setAccess: (area, role, access) => put('/roles', { area, role, access }),
   saveThresholds: (t) => put('/settings/thresholds', t),
-  downloadReport: (id, filters) => post(`/reports/${enc(id)}/excel`, filters),
+  downloadReport: (id, filters) => post(`/reports/${enc(id)}/excel`, rawTrade(filters)),
   saveReportSchedule: (id, schedule) => put<Report>(`/reports/${enc(id)}/schedule`, { schedule }).then(report),
-  exportView: (view, filters) => post(`/exports/${enc(view)}`, { filters }),
+  exportView: (view, filters) => post(`/exports/${enc(view)}`, { filters: rawTrade(filters) }),
+  // The server ends the session; with Entra ID it signs out there too. Then show the sign-in page.
+  signOut: () => post<void>('/auth/logout').catch(() => undefined).then(() => { window.location.assign('/api/auth/login'); }),
 };

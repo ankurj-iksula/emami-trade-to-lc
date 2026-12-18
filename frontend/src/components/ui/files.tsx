@@ -1,10 +1,8 @@
 // Purpose: shared controls for files: pick a file to upload, and open a stored file.
-// Stored files open at /api/files/{id} in a new tab. In demo mode there are no stored files,
-// so OpenFile says so instead of opening a broken link.
+// Stored files open at /api/files/{id} in a new tab.
 import { useRef, type ReactNode } from 'react';
-import { API_MODE, fileUrl } from '@/api';
+import { fileUrl } from '@/api';
 import { Button } from './Button';
-import { notify } from './toast';
 
 /** A button that opens the file picker and hands the chosen file to onFile. */
 export function FileButton({ onFile, accept = '.pdf,.docx,.png,.jpg,.jpeg', children, variant = 'secondary', busy, disabled, size }: {
@@ -24,9 +22,6 @@ export function FileButton({ onFile, accept = '.pdf,.docx,.png,.jpg,.jpeg', chil
 export function OpenFile({ id, label, variant = 'secondary', size }: { id: string | null | undefined; label: string; variant?: 'primary' | 'secondary' | 'ghost'; size?: 'sm' | 'md' }) {
   if (!id) return null;
   return (
-    <Button variant={variant} size={size} onClick={() => {
-      if (API_MODE === 'mock') notify('Demo data has no stored files', { kind: 'info', description: 'With the live system this opens the file the mailbox received.' });
-      else window.open(fileUrl(id), '_blank', 'noopener');
-    }} icon="file">{label}</Button>
+    <Button variant={variant} size={size} onClick={() => window.open(fileUrl(id), '_blank', 'noopener')} icon="file">{label}</Button>
   );
 }

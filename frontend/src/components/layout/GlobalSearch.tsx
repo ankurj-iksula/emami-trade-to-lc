@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router';
 import { Autocomplete } from '@base-ui/react/autocomplete';
 import { useLcs, useMasters, useTrades } from '@/api';
+import { byRef } from '@/api/domain';
 import { Icon } from '../ui/Icon';
 import { Kbd } from '../ui/display';
 
@@ -15,7 +16,7 @@ function useIndex(): Hit[] {
   const m = useMasters().data;
   return useMemo(() => {
     if (!m) return [];
-    const sup = (id: string) => m.suppliers.find((s) => s.id === id);
+    const sup = (id: string) => byRef(m.suppliers, id);
     const out: Hit[] = trades.map((t) => {
       const v = m.vessels.find((x) => x.imo === t.vessel);
       return { id: 't' + t.id, kind: 'Trade', label: `${t.id} ${sup(t.supplier)?.short ?? ''}`, sub: `${t.tc}${t.contractNo ? ', ' + t.contractNo : ''}${v ? ', ' + v.name : ''}`, to: `/trades/${t.id}`, hay: [t.id, t.tc, t.contractNo, sup(t.supplier)?.name, v?.name, v?.imo].join(' ') };
@@ -43,7 +44,7 @@ export function GlobalSearch() {
     <Autocomplete.Root items={items} itemToStringValue={(h: Hit) => h.hay + ' ' + h.label} limit={8}>
       <div className="relative w-full max-w-xl">
         <Icon name="search" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-ink-500" />
-        <Autocomplete.Input ref={input} aria-label="Search trades, contracts, LC numbers, vessels and suppliers" placeholder="Find a trade, contract, LC number or vessel"
+        <Autocomplete.Input ref={input} aria-label="Search trades, contracts, LC numbers, vessels and suppliers" placeholder="Search trades, LCs, vessels"
           className="h-9 w-full rounded-md border border-line bg-surface-2 pl-9 pr-10 text-base placeholder:text-ink-500 hover:border-line-strong focus:border-brand-500 focus:bg-surface focus:outline-none focus:ring-3 focus:ring-brand-100" />
         <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 max-sm:hidden"><Kbd>/</Kbd></span>
       </div>

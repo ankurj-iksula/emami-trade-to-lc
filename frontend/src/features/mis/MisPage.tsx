@@ -4,32 +4,36 @@
 //   - the five measures of BRD section 7 for the filtered trades (Q-S6-W05-1)
 //   - views: consolidated (one row per bank tranche, Q-S6-A02-1), supplier statistics, bank-wise
 //     distribution (every bank), side-by-side comparison, each with Export to Excel of exactly what is
-//     shown (S6-A06); funding codes and confirmation costs only with financing view rights (Q-S6-A06-1)
+//     shown (S6-A06), and the measures card has its own export; funding codes and confirmation costs only with financing view rights (Q-S6-A06-1)
 //   - reports R1 to R10: Excel on demand and a schedule per report, download only (Q-S6-A07-1)
 // No PDF anywhere (S6-D01, P-M23). Bank limits are not part of the MIS (not in the BRD).
 import { useMemo, useState } from 'react';
+import { Popover } from '@base-ui/react/popover';
 import { Link, useSearchParams } from 'react-router';
-import { API_MODE, useAccess, useDownloadReport, useMasters, useMis, useReports, useSaveReportSchedule, useTrades } from '@/api';
+import { useAccess, useDownloadReport, useMasters, useMis, useReports, useSaveReportSchedule, useTrades } from '@/api';
+import { byRef } from '@/api/domain';
 import type { LcStatus, Masters, MisData, MisFilters, MisRow, Report, ReportSchedule, Stage } from '@/api/types';
 import { PageHeader } from '@/components/layout/AppShell';
-import { Button, LinkButton } from '@/components/ui/Button';
-import { Card, CardBody, CardHeader, Fact } from '@/components/ui/Card';
+import { Button, IconButton, LinkButton } from '@/components/ui/Button';
+import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Badge, Callout, Empty, ErrorState, Mono, PageSkeleton } from '@/components/ui/display';
-import { Checkbox, Field, Input, Segmented, Select } from '@/components/ui/form';
-import { Dialog } from '@/components/ui/overlay';
+import { Checkbox, DateInput, Field, Input, Segmented, Select } from '@/components/ui/form';
+import { Dialog, Tip } from '@/components/ui/overlay';
 import { TabPanel, Tabs } from '@/components/ui/Tabs';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { notify, notifyError } from '@/components/ui/toast';
 import { fmt, plural, when } from '@/lib/format';
-import { Toolbar, useUrlParam } from '@/features/admin/shared';
+import { useUrlParam } from '@/features/admin/shared';
 import { BarChart, type Datum } from './BarChart';
 import { activeFilters, useExcelExport } from './excel';
 
 const ALL = 'all';
 const STAGES: Stage[] = ['Trade confirmation', 'Contract', 'Vessel', 'Financing', 'LC'];
 const LC_STATUSES: LcStatus[] = ['Draft', 'Submitted for approval', 'Approved', 'Sent to bank', 'Issued'];
-const COUNTED_TEXT = 'LC counts and values count only LCs with status Approved, Sent to bank or Issued. Drafts and LCs waiting for approval are not counted.';
-const pctText = (n: number | null) => (n == null ? '' : `${n}%`);
+const COUNTED_TEXT = 'Counts only LCs with status Approved, Sent to bank or Issued.';
+/** A supplier with no counted LC and no shipment: shown quietly, so the active ones stand out. */
+const idle = (s: MisData['suppliers'][number]) => !s.lcCount && !s.dischargedMt && !s.onTime && !s.delayed;
+const pctText = (n: number | null) => (n == null ? '' : `${n.toFixed(2)}%`);
 const millions = (v: number) => `${(v / 1e6).toFixed(1)}M`;
 
 type FilterKey = keyof MisFilters;
@@ -39,7 +43,7 @@ const FILTER_LABEL: Record<FilterKey, string> = { trade: 'Trade', supplier: 'Sup
 /** Filter values in words, for the schedule. */
 function describe(f: Record<string, string>, m: Masters) {
   const name = (k: string, v: string) =>
-    k === 'supplier' ? m.suppliers.find((s) => s.id === v)?.name ?? v : k === 'commodity' ? ((c) => c?.code || c?.name)(m.commodities.find((c) => c.id === v)) ?? v
+    k === 'supplier' ? byRef(m.suppliers, v)?.name ?? v : k === 'commodity' ? ((c) => c?.code || c?.name)(byRef(m.commodities, v)) ?? v
       : k === 'bank' ? m.banks.find((b) => b.id === v)?.name ?? v : k === 'from' || k === 'to' ? when(v) : v;
   const parts = Object.entries(f).filter(([k]) => k in FILTER_LABEL).map(([k, v]) => `${FILTER_LABEL[k as FilterKey]}: ${name(k, v)}`);
   return parts.length ? parts.join(', ') : 'No filters, all records';
@@ -59,58 +63,81 @@ function useFilters() {
 }
 type Filters = ReturnType<typeof useFilters>;
 
+const MORE: FilterKey[] = ['commodity', 'vessel', 'stage', 'trade'];
+
+/** One row of the most used filters; the other four open in a small panel (More filters). */
 function FilterBar({ m, f }: { m: Masters; f: Filters }) {
   const trades = useTrades().data ?? [];
-  const sel = (k: FilterKey, all: string, xs: { value: string; label: string }[]) => (
-    <Field label={FILTER_LABEL[k]}>{(id) => <Select id={id} label={FILTER_LABEL[k]} value={f.values[k]} onChange={f.set(k)} options={[{ value: ALL, label: all }, ...xs]} />}</Field>
+  const sel = (k: FilterKey, all: string, xs: { value: string; label: string }[], className = 'w-full sm:w-38') => (
+    <Field label={FILTER_LABEL[k]} className={className}>{(id) => <Select id={id} label={FILTER_LABEL[k]} value={f.values[k]} onChange={f.set(k)} options={[{ value: ALL, label: all }, ...xs]} />}</Field>
   );
   const badRange = !!f.values.from && !!f.values.to && f.values.from > f.values.to;
+  const moreOn = MORE.filter((k) => f.values[k] !== ALL).length;
   return (
     <Card className="mb-6">
-      <Toolbar count={f.active ? `${plural(f.active, 'filter')} in use` : 'No filters, all records'}>
-        <h2 className="text-md font-semibold">Filters</h2>
-        {f.active > 0 && <Button variant="ghost" size="sm" icon="x" onClick={f.clear}>Clear filters</Button>}
-      </Toolbar>
-      <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="flex flex-wrap items-end gap-3 px-5 py-4">
         {sel('supplier', 'All suppliers', m.suppliers.map((s) => ({ value: s.id, label: s.name })))}
-        {sel('commodity', 'All commodities', m.commodities.map((c) => ({ value: c.id, label: c.code ? `${c.code}, ${c.name}` : c.name })))}
         {sel('bank', 'All banks', m.banks.map((b) => ({ value: b.id, label: b.name })))}
-        {sel('vessel', 'All vessels', m.vessels.map((v) => ({ value: v.name, label: v.name })))}
-        {sel('stage', 'All stages', STAGES.map((s) => ({ value: s, label: s })))}
         {sel('status', 'All LC statuses', LC_STATUSES.map((s) => ({ value: s, label: s })))}
-        {sel('trade', 'All trades', trades.map((t) => ({ value: t.id, label: `${t.id}, ${t.tc}` })))}
-        <Field label={FILTER_LABEL.from}>{(id) => <Input id={id} type="date" value={f.values.from} onChange={(e) => f.set('from')(e.target.value)} />}</Field>
-        <Field label={FILTER_LABEL.to} error={badRange ? 'The end date is before the start date.' : undefined}>{(id, d) => <Input id={id} aria-describedby={d} type="date" invalid={badRange} value={f.values.to} onChange={(e) => f.set('to')(e.target.value)} />}</Field>
-      </CardBody>
-      <p className="border-t border-line px-5 py-2.5 text-sm text-ink-500">The date range uses the date the trade confirmation email was received. Only records a user has confirmed are included.</p>
+        <Field label={FILTER_LABEL.from} className="w-full sm:w-36">{(id) => <DateInput id={id} value={f.values.from} onChange={f.set('from')} />}</Field>
+        <Field label={FILTER_LABEL.to} className="w-full sm:w-36">{(id) => <DateInput id={id} invalid={badRange} aria-describedby={badRange ? 'bad-range' : undefined} value={f.values.to} onChange={f.set('to')} />}</Field>
+        <Popover.Root>
+          <Popover.Trigger render={<Button icon="filter">{moreOn ? `More filters (${moreOn} on)` : 'More filters (4)'}</Button>} />
+          <Popover.Portal>
+            <Popover.Positioner sideOffset={8} align="end" className="z-40">
+              <Popover.Popup className="w-[min(20rem,calc(100vw-2rem))] space-y-4 rounded-lg border border-line bg-surface p-5 shadow-(--shadow-pop)">
+                <Popover.Title className="text-md font-semibold">More filters</Popover.Title>
+                {sel('commodity', 'All commodities', m.commodities.map((c) => ({ value: c.id, label: c.code ? `${c.code}, ${c.name}` : c.name })), 'w-full')}
+                {sel('vessel', 'All vessels', m.vessels.map((v) => ({ value: v.name, label: v.name })), 'w-full')}
+                {sel('stage', 'All stages', STAGES.map((s) => ({ value: s, label: s })), 'w-full')}
+                {sel('trade', 'All trades', trades.map((t) => ({ value: t.id, label: `${t.id}, ${t.tc}` })), 'w-full')}
+              </Popover.Popup>
+            </Popover.Positioner>
+          </Popover.Portal>
+        </Popover.Root>
+        <div className="ml-auto flex h-9 items-center text-sm text-ink-500" aria-live="polite">
+          {f.active > 0 ? <Button variant="ghost" size="sm" aria-label="Clear filters" onClick={f.clear}>Clear</Button> : 'All records'}
+        </div>
+      </div>
+      {badRange && <p id="bad-range" role="alert" className="px-5 pb-3 text-sm text-bad">The end date is before the start date.</p>}
+      <p className="border-t border-line px-5 py-3 text-sm text-ink-500">The date range uses the date the trade confirmation email was received. Only records a user has confirmed are included.</p>
     </Card>
   );
 }
 
 // ---- Measures --------------------------------------------------------------------------------
 
-function Measures({ d }: { d: MisData['measures'] }) {
-  const v = (x: number | null, unit: string) => (x == null ? <span className="text-ink-500">No data yet</span> : <span className="num">{x} {unit}</span>);
+type Exp = ReturnType<typeof useExcelExport>;
+/** The Excel export of one view. The label names the view, so each button reads differently to a screen reader. */
+function ExportButton({ what, onClick, busy, disabled }: { what: string; onClick: () => void; busy: boolean; disabled?: boolean }) {
+  return <Button size="sm" icon="excel" aria-label={`Export to Excel, ${what}`} busy={busy} disabled={disabled} onClick={onClick}>Export to Excel</Button>;
+}
+
+function Measures({ d, f, exp }: { d: MisData['measures']; f: Filters; exp: Exp }) {
+  const list: [string, number | null, string][] = [
+    ['TC email to trade confirmed, average', d.tcToConfirmedHours, ' hours'],
+    ['Vessel approved to LC draft approved, average', d.vesselToLcApprovedDays, ' days'],
+    ['Extracted fields that users edited', d.editedSharePct, '%'],
+    ['Differences between TC and contract', d.variancesPerTrade, ' per trade'],
+    ['Emails not linked to a trade', d.unlinkedEmails, ''],
+  ];
   return (
     <Card className="mb-6">
-      <CardHeader title="Measures" meta="For the trades in the filtered view. No targets are set." />
-      <CardBody className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <Fact label="Time from TC email to trade confirmed, average">{v(d.tcToConfirmedHours, 'hours')}</Fact>
-        <Fact label="Time from vessel approved to LC draft approved, average">{v(d.vesselToLcApprovedDays, 'days')}</Fact>
-        <Fact label="Share of extracted fields that users edited">{v(d.editedSharePct, 'percent')}</Fact>
-        <Fact label="Differences between TC and contract, per trade">{v(d.variancesPerTrade, 'per trade')}</Fact>
-        <Fact label="Emails not linked to a trade"><span className="num">{d.unlinkedEmails}</span></Fact>
-      </CardBody>
+      <CardHeader title="Measures" meta="For the trades in the filtered view"
+        actions={<ExportButton what="measures" busy={exp.busyView === 'mis-measures'} onClick={() => exp.run('mis-measures', f.filters, list.length)} />} />
+      <dl className="grid grid-cols-1 divide-line max-md:divide-y md:grid-cols-5 md:divide-x">
+        {list.map(([label, v, unit]) => (
+          <div key={label} className="flex flex-col justify-between gap-1 px-5 py-4">
+            <dt className="text-sm text-ink-600">{label}</dt>
+            <dd className={v == null ? 'text-base text-ink-500' : 'num text-xl font-semibold text-ink-950'}>{v == null ? 'No data yet' : `${v}${unit}`}</dd>
+          </div>
+        ))}
+      </dl>
     </Card>
   );
 }
 
 // ---- Views -----------------------------------------------------------------------------------
-
-type Exp = ReturnType<typeof useExcelExport>;
-function ExportButton({ onClick, busy, disabled }: { onClick: () => void; busy: boolean; disabled?: boolean }) {
-  return <Button size="sm" icon="excel" busy={busy} disabled={disabled} onClick={onClick}>Export to Excel</Button>;
-}
 
 function NoMatch({ any, onClear }: { any: boolean; onClear: () => void }) {
   return any
@@ -122,43 +149,50 @@ function NoMatch({ any, onClear }: { any: boolean; onClear: () => void }) {
 const blank = null;
 function cell<T>(v: T | null | undefined, f: (x: T) => string = String) { return v == null || v === '' ? blank : f(v); }
 const DATE_COLS = [['tcReceived', 'TC received'], ['tcConfirmed', 'TC confirmed'], ['contractConfirmed', 'Contract confirmed'], ['vesselApproved', 'Vessel approved'],
-  ['allocationApproved', 'Allocation approved'], ['lcPackApproved', 'LC draft approved'], ['lcIssued', 'LC issued']] as const;
+  ['allocationApproved', 'Allocation approved'], ['lcSubmitted', 'LC draft submitted'], ['lcPackApproved', 'LC draft approved'], ['lcSent', 'LC sent to bank'],
+  ['lcIssued', 'LC issued']] as const;
 
 function RowsView({ data, m, fin, f, exp }: { data: MisData; m: Masters; fin: boolean; f: Filters; exp: Exp }) {
   const bank = (id: string | null) => (id ? m.banks.find((b) => b.id === id)?.name ?? id : null);
-  const fromTc = <Badge tone="warn" className="ml-1">From TC</Badge>;
+  const fromTc = <span className="block text-xs text-ink-500">From TC</span>;
   return (
     <Card>
-      <CardHeader title="Consolidated view" meta={`${plural(data.rows.length, 'row')}. One row for each bank tranche; a trade with no approved allocation is one row.`}
-        actions={<ExportButton busy={exp.busyView === 'mis'} disabled={!data.rows.length} onClick={() => exp.run('mis', f.filters, data.rows.length)} />} />
+      <CardHeader title="Consolidated view" meta={`${plural(data.rows.length, 'row')}. One row for each bank tranche. Scroll sideways for more columns.`}
+        actions={<ExportButton what="consolidated view" busy={exp.busyView === 'mis'} disabled={!data.rows.length} onClick={() => exp.run('mis', f.filters, data.rows.length)} />} />
       <CardBody className="border-b border-line text-sm text-ink-600">Quantity and price marked From TC come from the trade confirmation until the contract is confirmed. Columns of later steps stay empty until those steps are approved.</CardBody>
       {data.rows.length === 0 ? <NoMatch any={f.active > 0} onClear={f.clear} /> : (
-        <Table label="Consolidated view">
-          <THead>
-            <Th>Trade ID</Th><Th>TC number</Th><Th>Contract ref</Th><Th>Supplier</Th><Th>Commodity</Th><Th num>Quantity (MT)</Th><Th num>Price (USD per MT)</Th>
+        <Table label="Consolidated view" scroll>
+          <thead className="max-md:hidden">
+            <tr className="border-b border-line bg-surface-2">
+              <th className="bg-surface-2 md:sticky md:left-0 md:z-1 md:shadow-[1px_0_0_var(--color-line)]"><span className="sr-only">Trade ID</span></th>
+              {([['Trade', 6], ['Vessel', 2], ['Financing', fin ? 4 : 2], ['LC', 4], ['Dates', DATE_COLS.length]] as const).map(([g, n]) => <th key={g} scope="colgroup" colSpan={n} className="h-8 border-l border-line px-4 text-left text-xs font-semibold text-ink-800">{g}</th>)}
+            </tr>
+            <tr className="border-b border-line bg-surface-2">
+            <Th className="bg-surface-2 md:sticky md:left-0 md:z-1 md:shadow-[1px_0_0_var(--color-line)]">Trade ID</Th><Th>TC number</Th><Th>Contract ref</Th><Th>Supplier</Th><Th>Commodity</Th><Th num>Quantity (MT)</Th><Th num>Price (USD per MT)</Th>
             <Th>Vessel</Th><Th num>Discharged (MT)</Th><Th>Bank</Th><Th num>Allocated (MT)</Th>{fin && <><Th>Funding code</Th><Th num>Confirmation cost</Th></>}
             <Th>LC number</Th><Th num>LC amount (USD)</Th><Th>LC status</Th><Th>Lifecycle stage</Th>
             {DATE_COLS.map(([k, l]) => <Th key={k}>{l}</Th>)}
-          </THead>
+            </tr>
+          </thead>
           <TBody>{data.rows.map((r: MisRow, i) => (
             <Tr key={`${r.tradeId}-${r.bank ?? i}`}>
-              <Td label="Trade ID" strong><Link to={`/trades/${r.tradeId}`} className="text-brand-700 underline"><Mono>{r.tradeId}</Mono></Link></Td>
+              <Td label="Trade ID" strong className="bg-surface md:sticky md:left-0 md:z-1 md:shadow-[1px_0_0_var(--color-line)]"><Link to={`/trades/${r.tradeId}`} className="font-medium text-brand-700 hover:underline"><Mono>{r.tradeId}</Mono></Link></Td>
               <Td label="TC number"><span className="whitespace-nowrap">{r.tcNo}</span></Td>
-              <Td label="Contract ref" className="md:whitespace-nowrap">{cell(r.contractNo)}</Td>
-              <Td label="Supplier" className="md:whitespace-nowrap">{r.supplier}{!r.supplierInMaster && <Badge tone="warn" className="ml-1">Not in master</Badge>}</Td>
-              <Td label="Commodity" className="md:whitespace-nowrap">{r.commodity}</Td>
-              <Td label="Quantity (MT)" num><span className="whitespace-nowrap">{fmt(r.qtyMt)}{r.fromTc && fromTc}</span></Td>
-              <Td label="Price (USD per MT)" num><span className="whitespace-nowrap">{fmt(r.priceUsd)}{r.fromTc && fromTc}</span></Td>
-              <Td label="Vessel" className="md:whitespace-nowrap">{cell(r.vessel)}</Td>
-              <Td label="Discharged (MT)" num>{cell(r.dischargedMt, fmt)}</Td>
-              <Td label="Bank" className="md:whitespace-nowrap">{cell(bank(r.bank))}</Td>
-              <Td label="Allocated (MT)" num>{cell(r.allocatedMt, fmt)}</Td>
-              {fin && <><Td label="Funding code" className="md:whitespace-nowrap">{cell(r.fundingCode)}</Td><Td label="Confirmation cost" num>{cell(r.confPct, (x) => pctText(x))}</Td></>}
-              <Td label="LC number" className="md:whitespace-nowrap">{cell(r.lcNo)}</Td>
-              <Td label="LC amount (USD)" num>{cell(r.lcAmountUsd, fmt)}</Td>
-              <Td label="LC status" className="md:whitespace-nowrap">{cell(r.lcStatus)}</Td>
-              <Td label="Lifecycle stage" className="md:whitespace-nowrap">{r.stage}</Td>
-              {DATE_COLS.map(([k, l]) => <Td key={k} label={l}><span className="whitespace-nowrap">{r.dates[k] ? when(r.dates[k]) : blank}</span></Td>)}
+              <Td label="Contract ref" className="max-md:empty:hidden md:whitespace-nowrap">{cell(r.contractNo)}</Td>
+              <Td label="Supplier" className="max-md:empty:hidden md:whitespace-nowrap">{r.supplier}{!r.supplierInMaster && <Badge tone="warn" className="ml-1">Not in master</Badge>}</Td>
+              <Td label="Commodity" className="max-md:empty:hidden md:whitespace-nowrap">{r.commodity}</Td>
+              <Td label="Quantity (MT)" num><span>{fmt(r.qtyMt)}{r.fromTc && fromTc}</span></Td>
+              <Td label="Price (USD per MT)" num><span>{fmt(r.priceUsd)}{r.fromTc && fromTc}</span></Td>
+              <Td label="Vessel" className="max-md:empty:hidden md:whitespace-nowrap">{cell(r.vessel)}</Td>
+              <Td label="Discharged (MT)" num className="max-md:empty:hidden">{cell(r.dischargedMt, fmt)}</Td>
+              <Td label="Bank" className="max-md:empty:hidden md:whitespace-nowrap">{cell(bank(r.bank))}</Td>
+              <Td label="Allocated (MT)" num className="max-md:empty:hidden">{cell(r.allocatedMt, fmt)}</Td>
+              {fin && <><Td label="Funding code" className="max-md:empty:hidden md:whitespace-nowrap">{cell(r.fundingCode)}</Td><Td label="Confirmation cost" num className="max-md:empty:hidden">{cell(r.confPct, (x) => pctText(x))}</Td></>}
+              <Td label="LC number" className="max-md:empty:hidden md:whitespace-nowrap">{cell(r.lcNo)}</Td>
+              <Td label="LC amount (USD)" num className="max-md:empty:hidden">{cell(r.lcAmountUsd, fmt)}</Td>
+              <Td label="LC status" className="max-md:empty:hidden md:whitespace-nowrap">{cell(r.lcStatus)}</Td>
+              <Td label="Lifecycle stage" className="max-md:empty:hidden md:whitespace-nowrap">{r.stage}</Td>
+              {DATE_COLS.map(([k, l]) => <Td key={k} label={l} className="whitespace-nowrap max-md:empty:hidden">{cell(r.dates[k], when)}</Td>)}
             </Tr>
           ))}</TBody>
         </Table>
@@ -171,25 +205,22 @@ function SuppliersView({ data, fin, f, exp }: { data: MisData; fin: boolean; f: 
   const chart: Datum[] = data.suppliers.filter((s) => s.totalUsd > 0).map((s) => ({ label: s.supplier, value: s.totalUsd, note: plural(s.lcCount, 'LC') }));
   return (
     <Card>
-      <CardHeader title="Supplier statistics" meta="Supplier Performance Report" actions={<ExportButton busy={exp.busyView === 'mis-suppliers'} disabled={!data.suppliers.length} onClick={() => exp.run('mis-suppliers', f.filters, data.suppliers.length)} />} />
-      <CardBody className="border-b border-line text-sm text-ink-600">
-        {COUNTED_TEXT} The average confirmation cost is a simple average of the counted LCs. Discharged quantity is the sum of the discharge events linked to the supplier's trades. On time means the vessel left on or before the last day of the contract shipment period; a later date is delayed. A trade with no vessel departure date is in neither count.
-      </CardBody>
+      <CardHeader title="Supplier statistics" meta={COUNTED_TEXT} actions={<><Tip content="The average confirmation cost is a simple average of the counted LCs. Discharged is the sum of the supplier's discharge events. On time means the vessel left on or before the last day of the contract shipment period. A trade with no departure date is in neither count."><IconButton size="sm" icon="info" label="How these figures are worked out" /></Tip><ExportButton what="supplier statistics" busy={exp.busyView === 'mis-suppliers'} disabled={!data.suppliers.length} onClick={() => exp.run('mis-suppliers', f.filters, data.suppliers.length)} /></>} />
       {data.suppliers.length === 0 ? <NoMatch any={f.active > 0} onClear={f.clear} /> : (<>
         <Table label="Supplier statistics">
           <THead><Th>Supplier</Th><Th num>LCs counted</Th><Th num>Total value (USD)</Th>{fin && <Th num>Average confirmation cost</Th>}<Th num>Discharged (MT)</Th><Th num>On time</Th><Th num>Delayed</Th></THead>
           <TBody>{data.suppliers.map((s) => (
-            <Tr key={s.supplier}>
-              <Td label="Supplier" strong>{s.supplier}</Td>
+            <Tr key={s.supplier} className={idle(s) ? 'text-ink-500' : undefined}>
+              <Td label="Supplier" strong className={idle(s) ? 'text-ink-500' : undefined}>{s.supplier}</Td>
               <Td label="LCs counted" num>{s.lcCount}</Td>
               <Td label="Total value (USD)" num>{fmt(s.totalUsd)}</Td>
-              {fin && <Td label="Average confirmation cost" num>{s.avgConfPct == null ? <span className="text-sm text-ink-500">No LC counted</span> : pctText(s.avgConfPct)}</Td>}
+              {fin && <Td label="Average confirmation cost" num>{s.avgConfPct == null ? 'None' : pctText(s.avgConfPct)}</Td>}
               <Td label="Discharged (MT)" num>{fmt(s.dischargedMt)}</Td>
               <Td label="On time" num>{s.onTime}</Td>
               <Td label="Delayed" num>{s.delayed}</Td>
             </Tr>))}</TBody>
         </Table>
-        {chart.length > 0 && <CardBody className="border-t border-line"><h3 className="mb-2 text-base font-medium">Total value of counted LCs by supplier, USD million</h3><BarChart data={chart} format={millions} label="Total value of counted LCs by supplier in USD million" horizontal height={Math.max(140, chart.length * 44)} /></CardBody>}
+        <CardBody className="border-t border-line">{chart.length > 1 ? <BarChart title="Total value of counted LCs by supplier, USD million" data={chart} format={millions} label="Total value of counted LCs by supplier in USD million" horizontal height={Math.max(140, chart.length * 44)} /> : <p className="text-sm text-ink-500">A chart shows here when two or more suppliers have counted LCs.</p>}</CardBody>
       </>)}
     </Card>
   );
@@ -200,20 +231,19 @@ function BanksView({ data, m, fin, f, exp }: { data: MisData; m: Masters; fin: b
   const chart: Datum[] = data.banks.filter((b) => b.lcValueUsd > 0).map((b) => ({ label: m.banks.find((x) => x.id === b.bank)?.short ?? b.bank, value: b.lcValueUsd, note: plural(b.lcCount, 'LC') }));
   return (
     <Card>
-      <CardHeader title="Bank-wise distribution" meta="Bank-wise LC Distribution Report" actions={<ExportButton busy={exp.busyView === 'mis-banks'} disabled={!data.banks.length} onClick={() => exp.run('mis-banks', f.filters, data.banks.length)} />} />
-      <CardBody className="border-b border-line text-sm text-ink-600">Every bank in the Bank Master is listed, also banks with no LC. {COUNTED_TEXT} The average confirmation cost is a simple average of the counted LCs.</CardBody>
+      <CardHeader title="Bank-wise distribution" meta={COUNTED_TEXT} actions={<><Tip content="Every bank in the Bank Master is listed, also banks with no LC. The average confirmation cost is a simple average of the counted LCs."><IconButton size="sm" icon="info" label="How these figures are worked out" /></Tip><ExportButton what="bank-wise distribution" busy={exp.busyView === 'mis-banks'} disabled={!data.banks.length} onClick={() => exp.run('mis-banks', f.filters, data.banks.length)} /></>} />
       {data.banks.length === 0 ? <NoMatch any={f.active > 0} onClear={f.clear} /> : (<>
         <Table label="Bank-wise distribution">
           <THead><Th>Bank</Th><Th num>LCs counted</Th><Th num>LC value (USD)</Th>{fin && <Th num>Average confirmation cost</Th>}</THead>
           <TBody>{data.banks.map((b) => (
-            <Tr key={b.bank}>
-              <Td label="Bank" strong>{name(b.bank)}</Td>
+            <Tr key={b.bank} className={b.lcCount ? undefined : 'text-ink-500'}>
+              <Td label="Bank" strong className={b.lcCount ? undefined : 'text-ink-500'}>{name(b.bank)}</Td>
               <Td label="LCs counted" num>{b.lcCount}</Td>
               <Td label="LC value (USD)" num>{fmt(b.lcValueUsd)}</Td>
-              {fin && <Td label="Average confirmation cost" num>{b.avgConfPct == null ? <span className="text-sm text-ink-500">No LC counted</span> : pctText(b.avgConfPct)}</Td>}
+              {fin && <Td label="Average confirmation cost" num>{b.avgConfPct == null ? 'None' : pctText(b.avgConfPct)}</Td>}
             </Tr>))}</TBody>
         </Table>
-        {chart.length > 0 && <CardBody className="border-t border-line"><h3 className="mb-2 text-base font-medium">Value of counted LCs by bank, USD million</h3><BarChart data={chart} format={millions} label="Value of counted LCs by bank in USD million" horizontal height={Math.max(140, chart.length * 44)} /></CardBody>}
+        <CardBody className="border-t border-line">{chart.length > 1 ? <BarChart title="Value of counted LCs by bank, USD million" data={chart} format={millions} label="Value of counted LCs by bank in USD million" horizontal height={Math.max(140, chart.length * 44)} /> : <p className="text-sm text-ink-500">A chart shows here when two or more banks have counted LCs.</p>}</CardBody>
       </>)}
     </Card>
   );
@@ -239,11 +269,11 @@ function CompareView({ data, m, fin, f, exp }: { data: MisData; m: Masters; fin:
   const lines: Line[] = kind === 'banks' ? [
     ['LCs counted', (id) => String(bnk(id)?.lcCount ?? 0)],
     ['LC value (USD)', (id) => fmt(bnk(id)?.lcValueUsd ?? 0)],
-    ...(fin ? [['Average confirmation cost', (id: string) => pctText(bnk(id)?.avgConfPct ?? null) || 'No LC counted'] as Line] : []),
+    ...(fin ? [['Average confirmation cost', (id: string) => pctText(bnk(id)?.avgConfPct ?? null) || 'None'] as Line] : []),
   ] : [
     ['LCs counted', (id) => String(sup(id)?.lcCount ?? 0)],
     ['Total value (USD)', (id) => fmt(sup(id)?.totalUsd ?? 0)],
-    ...(fin ? [['Average confirmation cost', (id: string) => pctText(sup(id)?.avgConfPct ?? null) || 'No LC counted'] as Line] : []),
+    ...(fin ? [['Average confirmation cost', (id: string) => pctText(sup(id)?.avgConfPct ?? null) || 'None'] as Line] : []),
     ['Discharged (MT)', (id) => fmt(sup(id)?.dischargedMt ?? 0)],
     ['On time', (id) => String(sup(id)?.onTime ?? 0)],
     ['Delayed', (id) => String(sup(id)?.delayed ?? 0)],
@@ -252,7 +282,7 @@ function CompareView({ data, m, fin, f, exp }: { data: MisData; m: Masters; fin:
   return (
     <Card>
       <CardHeader title="Side-by-side comparison" meta="The same filters apply to every column."
-        actions={<ExportButton busy={exp.busyView === 'mis-compare'} disabled={chosen.length < 2} onClick={() => exp.run('mis-compare', { ...f.filters, kind, pick: chosen.map((c) => c.id).join(',') }, lines.length)} />} />
+        actions={<ExportButton what="comparison" busy={exp.busyView === 'mis-compare'} disabled={chosen.length < 2} onClick={() => exp.run('mis-compare', { ...f.filters, kind, pick: chosen.map((c) => c.id).join(',') }, lines.length)} />} />
       <CardBody className="space-y-3 border-b border-line">
         <Segmented label="Compare" value={kind} onChange={(v) => write({ cmp: v === 'banks' ? 'banks' : '', pick: '' })} options={[{ value: 'suppliers', label: 'Suppliers' }, { value: 'banks', label: 'Banks' }]} />
         <fieldset>
@@ -268,7 +298,7 @@ function CompareView({ data, m, fin, f, exp }: { data: MisData; m: Masters; fin:
           ))}</TBody>
         </Table>
       )}
-      <p className="border-t border-line px-5 py-2.5 text-sm text-ink-500">{COUNTED_TEXT}</p>
+      <p className="border-t border-line px-5 py-3 text-sm text-ink-500">{COUNTED_TEXT}</p>
     </Card>
   );
 }
@@ -297,7 +327,7 @@ function ScheduleDialog({ report, filters, m, onClose }: { report: Report; filte
         <div className="space-y-1.5">
           <div className="text-sm font-medium text-ink-800">Filters</div>
           {report.schedule && <Checkbox checked={useNew} onChange={setUseNew} label="Use the filters set on the page now" />}
-          <p className="text-base text-ink-700">{describe(f, m)}</p>
+          <p className="text-base text-ink-800">{describe(f, m)}</p>
         </div>
       </div>
     </Dialog>
@@ -313,9 +343,9 @@ function ReportsView({ m, f }: { m: Masters; f: Filters }) {
   if (reports.isPending) return <PageSkeleton />;
   if (reports.error) return <ErrorState error={reports.error} onRetry={() => reports.refetch()} />;
   const getFile = (id: string) => dl.mutate([id, f.filters], {
-    onSuccess: (x) => { if (API_MODE === 'live') window.open(x.url, '_blank', 'noopener'); notify('Excel file ready', { description: x.fileName }); }, onError: notifyError,
+    onSuccess: (x) => { window.open(x.url, '_blank', 'noopener'); notify('Excel file ready', { description: x.fileName }); }, onError: notifyError,
   });
-  const openRun = (url: string, name: string) => { if (API_MODE === 'live') window.open(url, '_blank', 'noopener'); else notify('Demo data has no stored files', { kind: 'info', description: `With the live system this downloads ${name}.` }); };
+  const openRun = (url: string) => { window.open(url, '_blank', 'noopener'); };
   return (
     <Card>
       <CardHeader title="Reports" meta="Each report downloads as an Excel file with the filters above." />
@@ -330,7 +360,7 @@ function ReportsView({ m, f }: { m: Masters; f: Filters }) {
             <Td label="Report" strong>{r.name}<span className="block text-sm font-normal text-ink-600">{r.covers}</span></Td>
             <Td label="Schedule">{r.schedule ? <span className="text-sm">{EVERY[r.schedule.every]} at {r.schedule.at}<span className="block text-ink-500">{describe(r.schedule.filters, m)}</span></span> : <span className="text-sm text-ink-500">No schedule</span>}</Td>
             <Td label="Last runs">{r.runs.length ? (
-              <ul className="space-y-1">{r.runs.slice(0, 3).map((x) => <li key={x.at} className="text-sm"><LinkButton onClick={() => openRun(x.url, x.fileName)}>{when(x.at)}</LinkButton></li>)}</ul>
+              <ul className="space-y-1">{r.runs.slice(0, 3).map((x) => <li key={x.at} className="text-sm"><LinkButton onClick={() => openRun(x.url)}>{when(x.at)}</LinkButton></li>)}</ul>
             ) : <span className="text-sm text-ink-500">{r.schedule ? 'No run yet' : 'None'}</span>}</Td>
             <Td className="text-right">
               <div className="flex flex-wrap justify-end gap-2">
@@ -361,16 +391,15 @@ export default function MisPage() {
   const err = masters.error ?? q.error;
   if (err || !masters.data || !q.data) return <ErrorState error={err} onRetry={() => { masters.refetch(); q.refetch(); }} />;
   const m = masters.data; const data = q.data;
-  const tradesShown = new Set(data.rows.map((r) => r.tradeId)).size;
 
   return (
     <>
       <PageHeader title="MIS and reports" description="One view of every confirmed trade from trade confirmation to LC, with supplier and bank figures and Excel exports. All figures come from this system." />
       <FilterBar m={m} f={f} />
-      <Measures d={data.measures} />
-      {!fin && <div className="mb-6"><Callout tone="info">Funding codes and confirmation costs are not shown for your role.</Callout></div>}
+      <Measures d={data.measures} f={f} exp={exp} />
+      {!fin && <div className="mb-6"><Callout tone="neutral" icon="lock">Funding codes and confirmation costs are not shown for your role.</Callout></div>}
       <Tabs label="MIS views" value={view} onChange={setView} tabs={[
-        { value: 'rows', label: 'Consolidated view', count: tradesShown },
+        { value: 'rows', label: 'Consolidated view', count: data.rows.length },
         { value: 'suppliers', label: 'Suppliers' },
         { value: 'banks', label: 'Banks' },
         { value: 'compare', label: 'Compare' },

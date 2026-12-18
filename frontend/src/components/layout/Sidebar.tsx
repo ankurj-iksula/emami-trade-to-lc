@@ -2,7 +2,7 @@
 // rules and access. On screens below 1024px the same list opens as a drawer from the menu button.
 import { NavLink, useLocation } from 'react-router';
 import { Drawer } from '@base-ui/react/drawer';
-import { useMailbox, useMails, useTrades } from '@/api';
+import { useHasTeam, useMailbox, useMails, useMe, useTrades } from '@/api';
 import type { StepNo } from '@/api/types';
 import { STEP_NAMES } from '@/api/domain';
 import { cn } from '@/lib/cn';
@@ -14,7 +14,10 @@ interface Item { to: string; label: string; icon?: IconName; step?: StepNo; coun
 function useWorkspaceNav(): { title: string; items: Item[] }[] {
   const trades = useTrades().data ?? [];
   const mails = useMails().data ?? [];
+  const access = useMe().data?.access;
+  const team = useHasTeam() !== false;
   const open = (s: StepNo) => trades.filter((t) => t.current === s && t.status[s] === 'active').length;
+  if (!team) return [];
   return [
     { title: 'Work', items: [
       { to: '/', label: 'My work', icon: 'home', end: true },
@@ -23,17 +26,17 @@ function useWorkspaceNav(): { title: string; items: Item[] }[] {
     ] },
     { title: 'Queues by step', items: ([1, 2, 3, 4, 5] as StepNo[]).map((s) => ({ to: `/trades?step=${s}`, label: STEP_NAMES[s], step: s, count: open(s) })) },
     { title: 'Track and report', items: [
-      { to: '/lcs', label: 'LC register', icon: 'register' },
-      { to: '/reports', label: 'MIS and reports', icon: 'chart' },
+      ...(access?.lc !== 'none' ? [{ to: '/lcs', label: 'LC register', icon: 'register' as const }] : []),
+      ...(access?.mis !== 'none' ? [{ to: '/reports', label: 'MIS and reports', icon: 'chart' as const }] : []),
     ] },
-  ];
+  ].filter((g) => g.items.length) as { title: string; items: Item[] }[];
 }
 
 const ADMIN: { title: string; items: Item[] }[] = [
   { title: 'System', items: [{ to: '/admin', label: 'Overview', icon: 'activity', end: true }, { to: '/admin/mailbox', label: 'Mailbox and reading', icon: 'mail' }, { to: '/admin/audit', label: 'Audit log', icon: 'history' }] },
-  { title: 'Masters', items: [{ to: '/admin/suppliers', label: 'Suppliers', icon: 'box' }, { to: '/admin/banks', label: 'Banks and forms', icon: 'bank' }, { to: '/admin/vessels', label: 'Vessels', icon: 'ship' }, { to: '/admin/commodities', label: 'Commodities', icon: 'doc' }, { to: '/admin/ports', label: 'Ports', icon: 'anchor' }] },
-  { title: 'Rules and templates', items: [{ to: '/admin/rules', label: 'Vessel rules', icon: 'shield' }, { to: '/admin/templates', label: 'Email templates', icon: 'template' }] },
-  { title: 'Access', items: [{ to: '/admin/users', label: 'Users and access', icon: 'users' }] },
+  { title: 'Masters', items: [{ to: '/admin/suppliers', label: 'Suppliers', icon: 'users' }, { to: '/admin/banks', label: 'Banks and templates', icon: 'bank' }, { to: '/admin/vessels', label: 'Vessels', icon: 'ship' }, { to: '/admin/commodities', label: 'Commodities', icon: 'box' }, { to: '/admin/ports', label: 'Ports', icon: 'anchor' }] },
+  { title: 'Rules and templates', items: [{ to: '/admin/rules', label: 'Vessel checks', icon: 'shield' }, { to: '/admin/templates', label: 'Email templates and lists', icon: 'template' }] },
+  { title: 'Access', items: [{ to: '/admin/users', label: 'Users and access', icon: 'lock' }] },
 ];
 
 function NavItem({ it, onNavigate }: { it: Item; onNavigate?: () => void }) {
@@ -43,7 +46,7 @@ function NavItem({ it, onNavigate }: { it: Item; onNavigate?: () => void }) {
     <NavLink to={it.to} end={it.end} onClick={onNavigate}
       className={({ isActive }) => {
         const on = it.step != null ? stepActive : isActive && !(it.to === '/trades' && loc.search.includes('step='));
-        return cn('group flex min-h-9 items-center gap-3 rounded-md px-3 py-1.5 text-base leading-snug text-nav-text transition-colors hover:bg-nav-hover hover:text-white', on && 'bg-nav-active font-medium text-white');
+        return cn('group flex min-h-9 items-center gap-2.5 rounded-md px-3 py-1.5 text-base leading-snug text-nav-text transition-colors hover:bg-nav-hover hover:text-white', on && 'bg-nav-active font-medium text-white shadow-[inset_2px_0_0_var(--color-nav-accent)]');
       }}>
       {it.step != null
         ? <span className="grid size-5 place-items-center rounded-full border border-nav-muted text-xs font-semibold text-nav-text group-hover:border-white">{it.step}</span>
@@ -57,11 +60,13 @@ function NavItem({ it, onNavigate }: { it: Item; onNavigate?: () => void }) {
 function NavBody({ admin, onNavigate }: { admin: boolean; onNavigate?: () => void }) {
   const ws = useWorkspaceNav();
   const box = useMailbox().data;
-  const groups = admin ? ADMIN : ws;
+  const me = useMe().data;
+  const noRole = useHasTeam() === false && !me?.isAdmin;
+  const groups = noRole ? [] : admin ? ADMIN : ws;
   return (
     <div className="flex h-full flex-col bg-nav">
       <div className="flex h-16 items-center px-4"><BrandMark /></div>
-      {admin && <div className="mx-4 mb-1 rounded-md bg-white/8 px-3 py-1.5 text-xs font-semibold text-[#f3c46b]">Administration</div>}
+      {admin && <div className="mx-4 mb-1 rounded-md bg-white/8 px-3 py-1.5 text-xs font-semibold text-nav-accent">Administration</div>}
       <nav aria-label={admin ? 'Administration' : 'Workspace'} className="flex-1 overflow-y-auto px-3 pb-4">
         {groups.map((g) => (
           <div key={g.title} className="mt-5 first:mt-3">
@@ -71,9 +76,9 @@ function NavBody({ admin, onNavigate }: { admin: boolean; onNavigate?: () => voi
         ))}
       </nav>
       <div className="border-t border-white/10 px-5 py-3 text-xs leading-5 text-nav-muted">
-        {admin ? 'Every change here is written to the audit log.' : box && (<>
-          <div className="flex items-center gap-1.5"><span className={cn('size-1.5 rounded-full', box.connected ? 'bg-[#4fc48a]' : 'bg-bad')} />Trade mailbox {box.connected ? 'connected' : 'disconnected'}</div>
-          <div className="truncate">{box.address}</div><div>Last checked at {box.lastSync}</div>
+        {admin ? 'Every change here is written to the audit log.' : box && (!box.address ? <div className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-nav-muted" />No mailbox connected</div> : <>
+          <div className="flex items-center gap-1.5"><span className={cn('size-1.5 rounded-full', box.connected ? 'bg-nav-ok' : 'bg-bad')} />Trade mailbox {box.connected ? 'connected' : 'disconnected'}</div>
+          <div title={box.address}>{box.lastSync ? `Last checked ${box.lastSync.length > 5 ? box.lastSync : `at ${box.lastSync}`}` : 'Not checked yet'}</div>
         </>)}
       </div>
     </div>
@@ -81,7 +86,7 @@ function NavBody({ admin, onNavigate }: { admin: boolean; onNavigate?: () => voi
 }
 
 export function Sidebar({ admin }: { admin: boolean }) {
-  return <aside className="fixed inset-y-0 left-0 z-30 hidden w-62 lg:block"><NavBody admin={admin} /></aside>;
+  return <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 lg:block"><NavBody admin={admin} /></aside>;
 }
 
 export function MobileNav({ admin, open, onOpenChange }: { admin: boolean; open: boolean; onOpenChange: (o: boolean) => void }) {

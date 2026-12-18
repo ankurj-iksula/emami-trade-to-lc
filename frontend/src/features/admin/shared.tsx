@@ -3,14 +3,32 @@
 // Inputs: props and the current URL. Output: React elements or a downloaded file.
 // Security: CSV cells that start with = + - @ are prefixed with ' so a spreadsheet does not run them.
 import { useCallback, type ReactNode } from 'react';
+import { todayIso } from '@/lib/clock';
 import { useSearchParams } from 'react-router';
+import { useAccess } from '@/api';
 import { PageHeader } from '@/components/layout/AppShell';
+import { Card } from '@/components/ui/Card';
+import { Empty, PageSkeleton } from '@/components/ui/display';
 import { Icon } from '@/components/ui/Icon';
 import { cn } from '@/lib/cn';
 
 /** Header for an admin page, with the Admin breadcrumb. */
 export function AdminHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
   return <PageHeader title={title} description={description} actions={actions} crumbs={[{ label: 'Admin', to: '/admin' }, { label: title }]} />;
+}
+
+/** Shows an admin page only to users with view or edit rights on Admin; others see a plain sentence.
+ *  The server refuses their requests anyway (403); this keeps the screen calm. */
+export function AdminGate({ title, children }: { title: string; children: ReactNode }) {
+  const { canView, me } = useAccess('admin');
+  if (!me) return <PageSkeleton />;
+  if (canView) return <>{children}</>;
+  return (
+    <>
+      {title === 'Admin' ? <PageHeader title={title} /> : <AdminHeader title={title} />}
+      <Card><Empty icon="lock" title="You do not have access to this page">Admin pages are open to Finance and to administrators. Ask an administrator if you need access.</Empty></Card>
+    </>
+  );
 }
 
 /** One filter value kept in the URL, so Back and a shared link keep the same view. */
@@ -58,7 +76,7 @@ export function downloadCsv(fileName: string, rows: unknown[][]) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export const today = () => new Date().toISOString().slice(0, 10);
+export const today = () => todayIso();
 
 /** Simple sort helper for table columns. */
 export type SortState = { key: string; dir: 'asc' | 'desc' } | null;

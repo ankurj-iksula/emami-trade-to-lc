@@ -12,7 +12,7 @@ Where a row and an open-question default in `docs/OPEN_QUESTIONS.md` differ, the
 and the row says so. The data shapes are in `frontend/src/api/types.ts` and the calls in
 `frontend/API_CONTRACT.md`.
 
-How it was checked (17 Dec 2026, mock mode):
+How it was checked (17 Dec 2026, on test data):
 
 - `tsc` shows 0 errors and `vite build` passes.
 - 47 routes were opened at 1440 x 900 and 390 x 844. They showed no console or page errors, no sideways scroll, no non-ASCII text and no placeholder words.
@@ -22,7 +22,7 @@ How it was checked (17 Dec 2026, mock mode):
 
 | Area | Screen | Status | What the user sees |
 |---|---|---|---|
-| Roles (Q14) | Every trade step, top bar | added | Each step is editable only by the roles that own it. Other roles see "View only for your role" with who can change it. The server enforces the same rule (403). In demo mode, "Sign in as" in the top bar switches between users to show each role. |
+| Roles (Q14) | Every trade step, top bar | added | Each step is editable only by the roles that own it. Other roles see "View only for your role" with who can change it. The server enforces the same rule (403). The test setup has a "Sign in as" menu to check each role. |
 | Values not stored | Masters, MIS, steps | fixed | A value the system has no source for shows "Not recorded" or "Not found yet", never 0, empty, null or a guess. |
 | Trade not found | Trade workspace | added | "There is no trade T-xxx" with a link to all trades and a hint to use search. |
 | Trade header | Trade workspace | fixed | The header shows the TC number and who confirmed it and when. It shows the contract status: not received, received or approved. A contract-only trade says "No trade confirmation". A value not read yet shows "Not found yet". |
@@ -45,7 +45,7 @@ How it was checked (17 Dec 2026, mock mode):
 | S1-W08, S1-A05 | Step 1, header | fixed | "Confirmed by {name} at {time}"; the trade moves to the contract stage. |
 | S1-W09 | Step 2 | added | Waiting-for-contract state with "Upload contract". |
 | S1-D01 | Step 1 | fixed | The read method is shown: PDF, email body or OCR for a scanned file. |
-| S1-D02 | Demo data T-208 | fixed | Made-up values shaped like the BRD sample (CDSBO, origin written in short form, shipment worked out from a month). No client document content is in the code. |
+| S1-D02 | Test data T-208 | fixed | Made-up values shaped like the BRD sample (CDSBO, origin written in short form, shipment worked out from a month). No client document content is in the code. |
 | S1-F01 to S1-F08 | Step 1 | fixed | TC number (contract reference), commodity with its master, quantity, price, shipment from and to (marked "Worked out, not read" when taken from a month), payment, origin and destination port. Any field can show "Not found in the TC". |
 | S1-A03, P-X23 | Step 1 | fixed | Scanned files are read with OCR. An unreadable TC lets the user type the terms, marked "Entered by hand". |
 | S1-M01 | Step 1 | added | Unreadable TC state and not-English state. |
@@ -64,7 +64,7 @@ How it was checked (17 Dec 2026, mock mode):
 | S2-W08 | Step 2 | covered | Every signed-in role with view access can read it. |
 | S2-W09 | none | no UI | The confirmed terms are handed to step 5 on the server. |
 | S2-D01 | Step 2 | fixed | Scanned contracts are read with OCR, and the read method is shown. |
-| S2-D02 | Demo data T-208 | fixed | Made-up contract shaped like the BRD sample; payment "Irrevocable, confirmed LC at sight". |
+| S2-D02 | Test data T-208 | fixed | Made-up contract shaped like the BRD sample; payment "Irrevocable, confirmed LC at sight". |
 | S2-F01 to S2-F05 | Step 2 | added | Terms grouped as Trade, Quantity, Logistics, Finance and Legal. |
 | S2-A04 | Step 2 | fixed | Each difference from the TC shows its nature and size. The user accepts or rejects it, with a reason either way (Q4). Approval needs a decision on every difference. Shipment period is one combined row. |
 | S2-M01 | Step 2 | added | "Not found in the contract" per term. |
@@ -83,7 +83,7 @@ How it was checked (17 Dec 2026, mock mode):
 | S3-W06, S3-F03 | Step 3 | fixed | Insurance covers P and I, and hull and machinery. Each is flagged when missing or when it expires before the ETA, or before today when there is no ETA (Q8). |
 | S3-W08, S3-A06, S3-A07, S3-F07, S3-F08 | Step 3 timeline | fixed | Vessel events in time order with ETA, ETD, discharge quantity per event and "Discharged so far". The user accepts a port change, and closes the voyage by hand. |
 | S3-W09, P-M18 | Mailbox | fixed | A vessel email is linked by vessel name. When two trades share the vessel, it shows "Not linked. Choose a trade" with the candidate trades. |
-| S3-D02 | Demo data T-208 | fixed | A made-up vessel shaped like the BRD sample Q88: IMO number, capacity in cubic metres only, class society and P and I expiry. |
+| S3-D02 | Test data T-208 | fixed | A made-up vessel shaped like the BRD sample Q88: IMO number, capacity in cubic metres only, class society and P and I expiry. |
 | S3-F01, S3-F02 | Step 3 | fixed | Vessel name and IMO number. When the email IMO differs from the Q88, both are shown and the check uses the Q88. |
 | S3-F05 | Step 3, admin | fixed | Class is checked against the approved class society list. While the list is empty, the class is checked by hand. |
 | S3-F06 | Step 3 | fixed | Discharge port from the nomination, flagged when it differs from the contract. |
@@ -175,15 +175,14 @@ How it was checked (17 Dec 2026, mock mode):
 
 ## Not done yet, and decisions taken
 
-- **Parked shape proposals:** six additions are listed in the frontend shape notes. Each waits for the main session to agree before `types.ts` changes:
+- **Added after the first build:** these are built and work against the server:
+  - The admin page "Email templates and lists" also holds the company details (LC applicant for field 50, copy address for RFQ emails) and the list of reference rates. Step 4 uses the copy address and the rates.
   - Separate 46A and 47A supplier clause lists.
   - The bank's own text for fields 48, 71B and 78.
   - Send time and sender on an LC draft.
   - LC submitted and LC sent dates in MIS.
   - A closed financing request for a substituted vessel.
   - The list of changed values on a revision.
-  
-  Today the screens work without them: 46A is told apart by a text prefix; 48, 71B and 78 point to the bank's template; the other values appear in the audit log.
 - **Template limit:** a bank is held to 12 templates, as the scope line says. Q-S5-M01-1 treats volumes as estimates, so this limit can be lifted if Emami needs more.
 - **Defaults that overrule the audit:**
   - The allocation total is checked against the tolerance band, not for equality (Q9).

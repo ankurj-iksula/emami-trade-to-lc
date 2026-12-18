@@ -2,9 +2,9 @@
 // fields, decisions on differences, pending revisions, vessel nominations and the vessel timeline.
 // Every state the BRD needs has one trade: T-208 is the BRD sample (Northfield, 5,000 MT CDSBO, MT Aurora).
 // Scope: demo only. area123.ts copies this into its own store at start.
-import type { ContractKey } from '../domain';
-import { CONTRACT_GROUPS, CONTRACT_CLAUSES, type Q88Key, type TcKey } from '../rules/fields';
-import type { ManualLine, Nomination, StoredDoc, TcField, VarDecision, VesselEvent } from '../types';
+import type { ContractKey } from '@/api/domain';
+import { CONTRACT_GROUPS, CONTRACT_CLAUSES, type Q88Key, type TcKey } from '@/api/rules/fields';
+import type { ManualLine, Nomination, StoredDoc, TcField, VarDecision, VesselEvent } from '@/api/types';
 
 /** The group each TC field is shown in on the review screen. */
 export const TC_GROUP: Record<TcKey, string> = {
@@ -48,7 +48,7 @@ const worked = (raw: string): Partial<TcField> => ({ worked: true, raw });
 // ---- T-208: the BRD sample (Northfield Commodities SA) ---------------------------------------
 
 const tc208 = build('tc', [
-  ['tcNumber', 'TC-DEMO-0208', 99], ['tradeDate', '13 Aug 2025', 98],
+  ['tcNumber', 'NF/TC/0208/25', 99], ['tradeDate', '13 Aug 2025', 98],
   ['seller', 'Northfield Commodities SA', 97], ['buyer', 'Emami Agrotech Ltd', 99], ['broker', 'Harbour Line Brokers Pte Ltd', 96],
   ['commodity', 'CDSBO', 96], ['commodityMaster', 'cdsbo', 100, { raw: 'cdsbo' }], ['origin', 'Argentine origin', 88],
   ['quantity', '5,000 MT', 98], ['tolerance', '+/- 2%', 95], ['price', 'USD 1,168.00 per MT', 98],
@@ -56,7 +56,7 @@ const tc208 = build('tc', [
   ['destination', 'Kandla', 97], ['payment', 'LC', 94],
 ], true);
 const contract208 = build('contract', [
-  ['contractNo', '520/10000001', 97], ['beneficiaryName', 'Northfield Commodities SA', 96], ['beneficiaryAddress', '1 Test Street, 1200 Geneva, Switzerland', 91],
+  ['contractNo', '520/10000001', 97], ['beneficiaryName', 'Northfield Commodities SA', 96], ['beneficiaryAddress', '14 Quai du Mont-Blanc, 1201 Geneva, Switzerland', 91],
   ['commodity', 'Crude Degummed Soybean Oil of edible grade, in bulk', 95], ['quality', 'FOSFA 51', 93], ['origin', 'Any South American origin', 94],
   ['quantity', '5,000 MT', 98], ['tolerance', "2% more or less at seller's option", 95],
   ['loadPort', 'San Lorenzo, Argentina', 88], ['dischargePort', 'Kandla, India', 96], ['parity', 'CNF 1 safe port, 1 safe berth Kandla, India', 95],
@@ -83,7 +83,7 @@ const aurora = build('q88', [
 
 const tc218 = build('tc', [
   ['tcNumber', 'EMA-TC-AUG25-218', 97], ['tradeDate', '20 Aug 2025', 95],
-  ['seller', 'Bunge Singapore Pte Ltd', 96], ['buyer', 'Emami Agrotech Ltd', 98], ['broker', 'Direct, no broker', 90],
+  ['seller', 'Bayline Singapore Pte Ltd', 96], ['buyer', 'Emami Agrotech Ltd', 98], ['broker', 'Direct, no broker', 90],
   ['commodity', 'CDSBO', 95], ['commodityMaster', '', 0, { raw: 'cdsbo' }], ['origin', 'Brazil', 93],
   ['quantity', '6,000 MT', 93, { bodyValue: '6,500 MT' }], ['tolerance', '+/- 2%', 91],
   ['price', 'USD 1,165.00 per MT', 71, { raw: 'USD 1,165 / 1,156 PMT, amended by hand' }],
@@ -99,13 +99,13 @@ const tc211 = build('tc', (['tcNumber', 'tradeDate', 'seller', 'buyer', 'commodi
 // ---- T-214: contract received with differences, and a revised TC waiting -------------------
 
 const tc214 = build('tc', [
-  ['tcNumber', 'EMA-TC-AUG25-214', 98], ['tradeDate', '19 Aug 2025', 98], ['seller', 'Avere Commodities SA', 97], ['buyer', 'Emami Agrotech Ltd', 99],
+  ['tcNumber', 'EMA-TC-AUG25-214', 98], ['tradeDate', '19 Aug 2025', 98], ['seller', 'Averna Commodities SA', 97], ['buyer', 'Emami Agrotech Ltd', 99],
   ['broker', 'Direct, no broker', 92], ['commodity', 'RBD Palm Olein IV 56', 95], ['commodityMaster', 'rbdpl', 100, { raw: 'rbdpl' }], ['quality', 'PORAM', 92],
   ['origin', 'Malaysia', 96], ['quantity', '3,500 MT', 98], ['tolerance', '+/- 2%', 96], ['price', 'USD 1,020.00 per MT', 98],
   ['shipmentFrom', '15 Sep 2025', 96], ['shipmentTo', '15 Oct 2025', 96], ['destination', 'Haldia', 97], ['payment', 'LC, usance 120 days', 95],
 ], true);
 const contract214 = build('contract', [
-  ['contractNo', 'AVC-25-0914', 98], ['beneficiaryName', 'Avere Commodities SA', 97], ['beneficiaryAddress', '', 0],
+  ['contractNo', 'AVC-25-0914', 98], ['beneficiaryName', 'Averna Commodities SA', 97], ['beneficiaryAddress', '', 0],
   ['commodity', 'RBD Palm Olein IV 56', 96], ['quality', 'PORAM standard specification', 90], ['origin', 'Malaysia and/or Indonesia', 93],
   ['quantity', '3,500 MT', 98], ['tolerance', "5% more or less at seller's option", 94],
   ['loadPort', 'Port Klang or Pasir Gudang, Malaysia', 89], ['dischargePort', 'Haldia, India', 96], ['parity', 'CNF 1 safe port Haldia, India', 94],
@@ -119,7 +119,7 @@ const contract214 = build('contract', [
 // ---- T-441: contract only, no TC; each line is reviewed on its own -------------------------
 
 const contract441 = build('contract', [
-  ['contractNo', 'BCS-25-IDN-CPO-441', 96], ['beneficiaryName', 'Bunge Singapore Pte Ltd', 95], ['beneficiaryAddress', '', 0],
+  ['contractNo', 'BCS-25-IDN-CPO-441', 96], ['beneficiaryName', 'Bayline Singapore Pte Ltd', 95], ['beneficiaryAddress', '', 0],
   ['commodity', 'Crude Palm Oil (CPO)', 94], ['quality', 'PORAM standard, FFA max 5%', 89], ['origin', 'Indonesia', 92],
   ['quantity', '6,000 MT', 97], ['tolerance', '+/- 2% at seller option', 92], ['price', 'USD 985.00 per MT, amended by hand', 72],
   ['parity', 'CNF Kandla, India', 96], ['payment', 'Irrevocable LC at sight, 100%', 93],
@@ -139,8 +139,8 @@ const contractPlain = (no: string, seller: string, com: string, origin: string, 
     ['price', price, 98], ['payment', pay, 94], ['lcForm', 'Irrevocable', 90], ['advisingBank', '', 0], ['expiryRule', '21 days after the bill of lading date', 88],
     ['expiryPlace', 'India', 85], ['lcAmountTolerance', 'Includes the tolerance', 86], ['arbitration', 'FOSFA rules, London', 93], ['law', 'English law', 92]], checked);
 
-const stena = (contractRef: string, received: string): TcField[] => build('q88', [
-  ['vesselName', 'MT Stena Polaris', 97], ['imo', '9412366', 98], ['emailImo', '9412368', 96], ['flag', 'Comoros', 95], ['built', '2010', 96], ['dwt', '49,990', 78],
+const polaris = (contractRef: string, received: string): TcField[] => build('q88', [
+  ['vesselName', 'MT Star Polaris', 97], ['imo', '9412366', 98], ['emailImo', '9412368', 96], ['flag', 'Comoros', 95], ['built', '2010', 96], ['dwt', '49,990', 78],
   ['capacityCbm', '54,100', 94], ['capacityMt', '', 0], ['classSociety', 'Lloyds Register', 93],
   ['piClub', 'Skuld', 95], ['piExpiry', '27 Feb 2026', 92], ['hmInsurer', '', 0], ['hmExpiry', '', 0],
   ['demurrage', '', 0], ['dischargePort', 'Kandla', 96], ['contractRef', contractRef, 90], ['eta', received, 94],
@@ -156,8 +156,8 @@ const noQ88 = (name: string, emailImo: string, ref: string, port: string, eta: s
 export const seed: Record<string, Seed123> = {
   'T-208': {
     docs: [
-      doc('att-1', 'trade_confirmation', 'TC-DEMO-0208.pdf', 'pdf', '13 Aug 2025 09:12', 'eml-1'),
-      doc('att-11', 'trade_confirmation', 'TC-DEMO-0208.pdf', 'pdf', '15 Aug 2025 10:02', 'eml-11'),
+      doc('att-1', 'trade_confirmation', 'NF-TC-0208-25.pdf', 'pdf', '13 Aug 2025 09:12', 'eml-1'),
+      doc('att-11', 'trade_confirmation', 'NF-TC-0208-25.pdf', 'pdf', '15 Aug 2025 10:02', 'eml-11'),
       doc('att-8', 'sales_contract', '520-10000001_Northfield_contract.pdf', 'pdf', '18 Aug 2025 11:30', 'eml-8', true),
       doc('att-9', 'q88', 'Q88_Aurora.docx', 'docx', '19 Aug 2025 09:40', 'eml-9'),
     ],
@@ -207,16 +207,16 @@ export const seed: Record<string, Seed123> = {
   },
   'T-223': {
     docs: [
-      doc('att-15', 'trade_confirmation', 'SI25-VIT-EAL-AUG-223.pdf', 'body', '12 Aug 2025 09:55', null),
-      doc('att-16', 'sales_contract', 'VIT-SC-77120.pdf', 'pdf', '13 Aug 2025 10:10', null),
-      doc('att-5', 'q88', 'Q88_Stena_Polaris.pdf', 'pdf', '20 Aug 2025 12:02', 'eml-5'),
-      doc('att-13', 'sales_contract', 'VIT-SC-77120_REV1.pdf', 'pdf', '21 Aug 2025 09:05', 'eml-13'),
+      doc('att-15', 'trade_confirmation', 'SI25-VER-EAL-AUG-223.pdf', 'body', '12 Aug 2025 09:55', null),
+      doc('att-16', 'sales_contract', 'VER-SC-77120.pdf', 'pdf', '13 Aug 2025 10:10', null),
+      doc('att-5', 'q88', 'Q88_Star_Polaris.pdf', 'pdf', '20 Aug 2025 12:02', 'eml-5'),
+      doc('att-13', 'sales_contract', 'VER-SC-77120_REV1.pdf', 'pdf', '21 Aug 2025 09:05', 'eml-13'),
     ],
-    tc: tcPlain('SI25-VIT-EAL-AUG-223', 'Viterra BV', 'CDSBO', 'cdsbo', 'Argentina', '4,000 MT', 'USD 1,170.00 per MT', '01 Sep 2025', '30 Sep 2025', 'Kandla', 'LC, usance 180 days'),
-    contract: contractPlain('VIT-SC-77120', 'Viterra BV', 'CDSBO', 'Argentina', '4,000 MT', 'USD 1,170.00 per MT', '01 Sep 2025', '30 Sep 2025', 'Kandla', 'LC, usance 180 days'),
+    tc: tcPlain('SI25-VER-EAL-AUG-223', 'Verdania BV', 'CDSBO', 'cdsbo', 'Argentina', '4,000 MT', 'USD 1,170.00 per MT', '01 Sep 2025', '30 Sep 2025', 'Kandla', 'LC, usance 180 days'),
+    contract: contractPlain('VER-SC-77120', 'Verdania BV', 'CDSBO', 'Argentina', '4,000 MT', 'USD 1,170.00 per MT', '01 Sep 2025', '30 Sep 2025', 'Kandla', 'LC, usance 180 days'),
     revision: { kind: 'contract', mailId: 'eml-13', receivedAt: '21 Aug 2025 09:05', values: { latestShipment: '15 Oct 2025' } },
-    nominations: [{ id: 'nom-2', receivedAt: '20 Aug 2025 08:30', q88Doc: 'att-5', linkState: 'auto', status: 'pending', fields: stena('Ref Ctr VIT-SC-77120', '12 Sep 2025') }],
-    events: [{ id: 'ev-6', t: '20 Aug 2025 08:30', from: 'execution@viterra.example', what: 'Vessel nomination: MT Stena Polaris for 4,000 MT CDSBO to Kandla', kind: 'nomination', mailId: 'eml-4' }],
+    nominations: [{ id: 'nom-2', receivedAt: '20 Aug 2025 08:30', q88Doc: 'att-5', linkState: 'auto', status: 'pending', fields: polaris('Ref Ctr VER-SC-77120', '12 Sep 2025') }],
+    events: [{ id: 'ev-6', t: '20 Aug 2025 08:30', from: 'execution@verdania.example', what: 'Vessel nomination: MT Star Polaris for 4,000 MT CDSBO to Kandla', kind: 'nomination', mailId: 'eml-4' }],
   },
   'T-216': {
     docs: [
@@ -224,48 +224,48 @@ export const seed: Record<string, Seed123> = {
       doc('att-18', 'sales_contract', 'CIS-25-30188.pdf', 'pdf', '09 Aug 2025 09:20', null),
       doc('att-19', 'q88', 'Q88_Bow_Pioneer.pdf', 'pdf', '10 Aug 2025 14:00', null),
     ],
-    tc: tcPlain('SI25-CAR-EAL-AUG-216', 'Cargill International SA', 'CDSBO', 'cdsbo', 'Brazil', '4,200 MT', 'USD 1,176.00 per MT', '01 Aug 2025', '31 Aug 2025', 'Kandla', 'LC, usance 180 days'),
-    contract: contractPlain('CIS-25-30188', 'Cargill International SA', 'CDSBO', 'Brazil', '4,200 MT', 'USD 1,176.00 per MT', '01 Aug 2025', '31 Aug 2025', 'Kandla', 'LC, usance 180 days'),
+    tc: tcPlain('SI25-CAR-EAL-AUG-216', 'Carrow International SA', 'CDSBO', 'cdsbo', 'Brazil', '4,200 MT', 'USD 1,176.00 per MT', '01 Aug 2025', '31 Aug 2025', 'Kandla', 'LC, usance 180 days'),
+    contract: contractPlain('CIS-25-30188', 'Carrow International SA', 'CDSBO', 'Brazil', '4,200 MT', 'USD 1,176.00 per MT', '01 Aug 2025', '31 Aug 2025', 'Kandla', 'LC, usance 180 days'),
     nominations: [{ id: 'nom-3', receivedAt: '10 Aug 2025 14:00', q88Doc: 'att-19', linkState: 'confirmed', status: 'approved', decidedBy: 'Trade User', decidedAt: '11 Aug 2025 12:30', fields: build('q88', [
-      ['vesselName', 'MT Bow Pioneer', 98], ['imo', '9612503', 99], ['emailImo', '9612503', 97], ['flag', 'Norway', 96], ['built', '2013', 97], ['dwt', '43,000', 95],
+      ['vesselName', 'MT Blue Pioneer', 98], ['imo', '9612503', 99], ['emailImo', '9612503', 97], ['flag', 'Norway', 96], ['built', '2013', 97], ['dwt', '43,000', 95],
       ['capacityCbm', '47,600', 95], ['capacityMt', '43,000', 92], ['classSociety', 'DNV', 97], ['piClub', 'Gard P and I', 96], ['piExpiry', '27 Feb 2026', 95],
       ['hmInsurer', 'Hull underwriters, Oslo', 90], ['hmExpiry', '31 Dec 2025', 91], ['demurrage', 'USD 21,000 per day', 88],
       ['dischargePort', 'Kandla', 97], ['contractRef', 'Ref Ctr CIS-25-30188', 94], ['eta', '13 Aug 2025', 93]], true) }],
     accepted: { class: 'DNV is an IACS member.', age: 'Built 2013. Checked by hand.', demurrage: 'USD 21,000 per day is in line with the market. Checked by hand.' },
     events: [
-      { id: 'ev-7', t: '10 Aug 2025 14:00', from: 'execution@cargill.example', what: 'Vessel nomination: MT Bow Pioneer for 4,200 MT CDSBO to Kandla', kind: 'nomination' },
-      { id: 'ev-8', t: '18 Aug 2025 07:30', from: 'execution@cargill.example', what: 'ETD Paranagua 18 Aug 2025', kind: 'etd' },
+      { id: 'ev-7', t: '10 Aug 2025 14:00', from: 'execution@carrow.example', what: 'Vessel nomination: MT Blue Pioneer for 4,200 MT CDSBO to Kandla', kind: 'nomination' },
+      { id: 'ev-8', t: '18 Aug 2025 07:30', from: 'execution@carrow.example', what: 'ETD Paranagua 18 Aug 2025', kind: 'etd' },
       { id: 'ev-9', t: '21 Aug 2025 15:10', from: 'agency@kandlaship.example', what: 'ETA Kandla 10 Sep 2025 06:00', kind: 'eta' },
-      { id: 'ev-10', t: '22 Aug 2025 09:15', from: 'execution@cargill.example', what: 'The owners advise a change of discharge port to Haldia', kind: 'portChange', port: 'Haldia', accepted: false, mailId: 'eml-21' },
+      { id: 'ev-10', t: '22 Aug 2025 09:15', from: 'execution@carrow.example', what: 'The owners advise a change of discharge port to Haldia', kind: 'portChange', port: 'Haldia', accepted: false, mailId: 'eml-21' },
     ],
   },
   'T-226': {
     docs: [
-      doc('att-20', 'trade_confirmation', 'SI25-MEW-EAL-AUG-226.pdf', 'pdf', '11 Aug 2025 10:40', null),
+      doc('att-20', 'trade_confirmation', 'SI25-MER-EAL-AUG-226.pdf', 'pdf', '11 Aug 2025 10:40', null),
       doc('att-21', 'sales_contract', 'MOS-25-CPO-1180.pdf', 'pdf', '12 Aug 2025 15:05', null),
       doc('att-6', 'q88', 'Q88_FSL_Hamburg.pdf', 'pdf', '19 Aug 2025 13:15', 'eml-15'),
     ],
-    tc: tcPlain('SI25-MEW-EAL-AUG-226', 'Mewah Oils Sdn Bhd', 'CPO', 'cpo', 'Malaysia', '5,000 MT', 'USD 990.00 per MT', '01 Sep 2025', '30 Sep 2025', 'Haldia', 'LC at sight'),
-    contract: contractPlain('MOS-25-CPO-1180', 'Mewah Oils Sdn Bhd', 'CPO', 'Malaysia', '5,000 MT', 'USD 990.00 per MT', '01 Sep 2025', '30 Sep 2025', 'Haldia', 'LC at sight'),
+    tc: tcPlain('SI25-MER-EAL-AUG-226', 'Meranti Oils Sdn Bhd', 'CPO', 'cpo', 'Malaysia', '5,000 MT', 'USD 990.00 per MT', '01 Sep 2025', '30 Sep 2025', 'Haldia', 'LC at sight'),
+    contract: contractPlain('MOS-25-CPO-1180', 'Meranti Oils Sdn Bhd', 'CPO', 'Malaysia', '5,000 MT', 'USD 990.00 per MT', '01 Sep 2025', '30 Sep 2025', 'Haldia', 'LC at sight'),
     nominations: [
       { id: 'nom-4', receivedAt: '19 Aug 2025 13:15', q88Doc: 'att-6', linkState: 'confirmed', status: 'notAccepted', decidedBy: 'Trade Approver', decidedAt: '20 Aug 2025 10:05',
         reason: 'The last cargoes include a cargo Emami does not accept. The seller was asked for a substitute by phone.', fields: build('q88', [
-          ['vesselName', 'MT FSL Hamburg', 97], ['imo', '9512384', 98], ['emailImo', '9512384', 95], ['flag', 'Liberia', 96], ['built', '2011', 96], ['dwt', '50,200', 94],
+          ['vesselName', 'MT Elbe Hamburg', 97], ['imo', '9512384', 98], ['emailImo', '9512384', 95], ['flag', 'Liberia', 96], ['built', '2011', 96], ['dwt', '50,200', 94],
           ['capacityCbm', '53,800', 95], ['capacityMt', '', 0], ['classSociety', 'ABS', 96], ['piClub', 'UK P and I', 95], ['piExpiry', '27 Feb 2026', 94],
           ['hmInsurer', 'Hull underwriters, London', 89], ['hmExpiry', '15 Mar 2026', 90], ['demurrage', '', 0], ['dischargePort', 'Haldia', 96], ['contractRef', 'MOS-25-CPO-1180', 93], ['eta', '05 Sep 2025', 92]], true) },
-      { id: 'nom-5', receivedAt: '22 Aug 2025 11:20', q88Doc: null, linkState: 'auto', status: 'pending', fields: noQ88('MT Histria Tiger', '9719627', 'MOS-25-CPO-1180', 'Haldia', '08 Sep 2025') },
+      { id: 'nom-5', receivedAt: '22 Aug 2025 11:20', q88Doc: null, linkState: 'auto', status: 'pending', fields: noQ88('MT Istria Tiger', '9719627', 'MOS-25-CPO-1180', 'Haldia', '08 Sep 2025') },
     ],
     events: [
-      { id: 'ev-11', t: '19 Aug 2025 13:15', from: 'shipping@mewah.example', what: 'Vessel nomination: MT FSL Hamburg for 5,000 MT CPO to Haldia', kind: 'nomination', mailId: 'eml-15' },
-      { id: 'ev-12', t: '22 Aug 2025 11:20', from: 'shipping@mewah.example', what: 'Substitute vessel nomination: MT Histria Tiger for 5,000 MT CPO to Haldia', kind: 'nomination', mailId: 'eml-16' },
+      { id: 'ev-11', t: '19 Aug 2025 13:15', from: 'shipping@meranti.example', what: 'Vessel nomination: MT Elbe Hamburg for 5,000 MT CPO to Haldia', kind: 'nomination', mailId: 'eml-15' },
+      { id: 'ev-12', t: '22 Aug 2025 11:20', from: 'shipping@meranti.example', what: 'Substitute vessel nomination: MT Istria Tiger for 5,000 MT CPO to Haldia', kind: 'nomination', mailId: 'eml-16' },
     ],
   },
   'T-229': {
     docs: [doc('att-22', 'trade_confirmation', 'SI25-GSD-EAL-SEP-229.pdf', 'pdf', '19 Aug 2025 15:20', null)],
     tc: tcPlain('SI25-GSD-EAL-SEP-229', 'Green Seed Trading DMCC', 'Crude Sunflower Oil', 'sfo', 'Ukraine', '3,000 MT', 'USD 1,120.00 per MT', '01 Sep 2025', '30 Sep 2025', 'Kandla', 'LC, usance 90 days'),
     contract: [],
-    nominations: [{ id: 'nom-6', receivedAt: '21 Aug 2025 14:00', q88Doc: null, linkState: 'auto', status: 'pending', fields: noQ88('MT Stena Polaris', '9412366', 'SI25-GSD-EAL-SEP-229', 'Kandla', '12 Sep 2025') }],
-    events: [{ id: 'ev-13', t: '21 Aug 2025 14:00', from: 'shipping@greenseed.example', what: 'Vessel nomination: MT Stena Polaris, 3,000 MT Crude Sunflower Oil loaded with another cargo', kind: 'nomination', mailId: 'eml-14' }],
+    nominations: [{ id: 'nom-6', receivedAt: '21 Aug 2025 14:00', q88Doc: null, linkState: 'auto', status: 'pending', fields: noQ88('MT Star Polaris', '9412366', 'SI25-GSD-EAL-SEP-229', 'Kandla', '12 Sep 2025') }],
+    events: [{ id: 'ev-13', t: '21 Aug 2025 14:00', from: 'shipping@greenseed.example', what: 'Vessel nomination: MT Star Polaris, 3,000 MT Crude Sunflower Oil loaded with another cargo', kind: 'nomination', mailId: 'eml-14' }],
   },
 };
 
@@ -292,7 +292,7 @@ export const mailEvents: Record<string, Omit<VesselEvent, 'id' | 'mailId'>> = {
 
 /** What the demo extraction reads from a contract uploaded by hand with no trade (a contract-only trade). */
 export const uploadedContract = (fileName: string): TcField[] => build('contract', [
-  ['contractNo', fileName.replace(/\.[a-z0-9]+$/i, '').toUpperCase().slice(0, 24), 80], ['beneficiaryName', 'Cofco International', 93], ['beneficiaryAddress', '', 0],
+  ['contractNo', fileName.replace(/\.[a-z0-9]+$/i, '').toUpperCase().slice(0, 24), 80], ['beneficiaryName', 'Corvina International', 93], ['beneficiaryAddress', '', 0],
   ['commodity', 'Crude Sunflower Oil', 92], ['quality', 'FOSFA standard', 84], ['origin', 'Russia', 90], ['quantity', '3,000 MT', 95], ['tolerance', '+/- 5% at seller option', 88],
   ['parity', 'CNF Krishnapatnam, India', 91], ['payment', 'Irrevocable LC, usance 120 days', 89], ['price', 'USD 1,118.00 per MT', 93],
   ['loadPort', 'Novorossiysk, Russia', 86], ['dischargePort', 'Krishnapatnam, India', 94], ['shipmentFrom', '01 Oct 2025', 92], ['latestShipment', '31 Oct 2025', 92],

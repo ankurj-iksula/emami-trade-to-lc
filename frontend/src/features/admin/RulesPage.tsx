@@ -55,19 +55,19 @@ function RuleRow({ rule, canEdit }: { rule: Rule; canEdit: boolean }) {
         <p className="mt-1 text-base text-ink-600">{ruleText(draft.limit != null && Number.isNaN(draft.limit) ? { ...draft, limit: null } : draft)}</p>
         {hasLimit(rule) && canEdit && (
           <div className="mt-3 flex flex-wrap items-end gap-3">
-            <label className="text-sm font-medium text-ink-800">{UNIT[rule.id] ?? 'Limit'}
-              <Input type="number" inputMode="numeric" className="num mt-1 w-32" placeholder="Not set" value={draft.limit == null || Number.isNaN(draft.limit) ? '' : String(draft.limit)} invalid={!!err}
+            <label className="flex flex-col gap-1.5 text-sm font-medium text-ink-800">{UNIT[rule.id] ?? 'Limit'}
+              <Input type="number" inputMode="numeric" className="num w-32" placeholder="Not set" value={draft.limit == null || Number.isNaN(draft.limit) ? '' : String(draft.limit)} invalid={!!err}
                 onChange={(e) => setDraft({ ...draft, limit: e.target.value === '' ? null : Number(e.target.value) })} />
             </label>
             {dirty && <>
-              <Button variant="primary" size="sm" icon="save" busy={save.isPending} disabled={!!err} onClick={() => commit(draft, rule)}>Save limit</Button>
               <Button size="sm" variant="ghost" onClick={() => setDraft(rule)}>Discard</Button>
+              <Button variant="primary" size="sm" icon="save" busy={save.isPending} disabled={!!err} onClick={() => commit(draft, rule)}>Save limit</Button>
             </>}
             {!dirty && rule.limit != null && <Button size="sm" variant="ghost" onClick={() => { const next = { ...draft, limit: null }; setDraft(next); commit(next, rule); }}>Clear the limit</Button>}
           </div>
         )}
         {hasLimit(rule) && !canEdit && <p className="mt-2 text-sm text-ink-600">{UNIT[rule.id] ?? 'Limit'}: {rule.limit ?? 'not set'}</p>}
-        {err && dirty && <p className="mt-1.5 text-sm text-bad">{err}</p>}
+        {err && dirty && <p className="mt-2 text-sm text-bad">{err}</p>}
       </div>
     </li>
   );
@@ -88,8 +88,8 @@ function ClassSocieties({ lists, canEdit }: { lists: Lists; canEdit: boolean }) 
   return (
     <Card>
       <CardHeader title="Approved class societies" meta={list.length ? `${list.length} on the list` : 'The list is empty'} />
-      <div className="space-y-3 px-5 py-4">
-        {list.length === 0 && <Callout tone="neutral">While the list is empty, the class line of every vessel is checked by hand.</Callout>}
+      <div className="space-y-4 px-5 py-4">
+        {list.length === 0 && <p className="text-base text-ink-600">While the list is empty, the class line of every vessel is checked by hand.</p>}
         {list.length > 0 && (
           <ul className="flex flex-wrap gap-2">
             {list.map((c) => (
@@ -100,8 +100,8 @@ function ClassSocieties({ lists, canEdit }: { lists: Lists; canEdit: boolean }) 
           </ul>
         )}
         {canEdit && <div className="flex flex-wrap items-end gap-2">
-          <label className="min-w-0 flex-1 basis-60 text-sm font-medium text-ink-800">Add a class society
-            <Input className="mt-1" placeholder="For example Bureau Veritas" value={text} invalid={!!name && dup} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
+          <label className="flex min-w-0 flex-1 basis-60 flex-col gap-1.5 text-sm font-medium text-ink-800">Add a class society
+            <Input placeholder="For example Bureau Veritas" value={text} invalid={!!name && dup} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && add()} />
           </label>
           <Button icon="plus" busy={save.isPending} disabled={!name || dup} onClick={add}>Add</Button>
         </div>}
@@ -122,8 +122,9 @@ export default function RulesPage() {
   return (
     <>
       <AdminHeader title="Vessel checks" description="The checks a nominated vessel goes through in step 3. A line that is flagged or checked by hand needs a reason before the vessel can be approved." />
-      {off > 0 && <div className="mb-4"><Callout tone="warn" title={`${off} ${off === 1 ? 'check is' : 'checks are'} switched off`}>Vessels are not checked on these lines. Each change is recorded in the audit log.</Callout></div>}
-      <div className="space-y-5">
+      <div className="space-y-6">
+        {!canEdit && <Callout tone="neutral" icon="lock">View only. An administrator changes the vessel checks.</Callout>}
+        {off > 0 && <Callout tone="warn" title={`${off} ${off === 1 ? 'check is' : 'checks are'} switched off`}>Vessels are not checked on these lines. Each change is recorded in the audit log.</Callout>}
         <Card>
           <CardHeader title="Checks" meta={`${data.length - off} of ${data.length} on`} />
           <ul className="divide-y divide-line">{data.map((r) => <RuleRow key={r.id + String(r.on) + String(r.limit) + String(r.max)} rule={r} canEdit={canEdit} />)}</ul>

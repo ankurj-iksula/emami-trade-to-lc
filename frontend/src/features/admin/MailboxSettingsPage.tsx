@@ -2,14 +2,15 @@
 // Inputs: mailbox settings. Output: a manual sync, and saved thresholds (audit logged, undoable).
 // Errors: thresholds must be whole numbers from 50 to 100 with medium below high.
 import { useState } from 'react';
-import { useMailbox, useSaveThresholds, useSyncMailbox } from '@/api';
+import { useAccess, useMailbox, useSaveThresholds, useSyncMailbox } from '@/api';
 import type { MailboxSettings, Thresholds } from '@/api/types';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardFooter, CardHeader, Fact } from '@/components/ui/Card';
-import { ErrorState, Mono, PageSkeleton, StateText } from '@/components/ui/display';
+import { ErrorState, PageSkeleton, StateText } from '@/components/ui/display';
 import { Field, Input } from '@/components/ui/form';
 import { notify, notifyError } from '@/components/ui/toast';
-import { AdminHeader } from './shared';
+import { when } from '@/lib/format';
+import { AdminGate, AdminHeader } from './shared';
 
 function thresholdError(t: Thresholds) {
   for (const v of [t.high, t.medium]) if (!Number.isInteger(v) || v < 50 || v > 100) return 'Use whole numbers from 50 to 100.';
@@ -24,7 +25,7 @@ function Bands({ t }: { t: Thresholds }) {
     <div aria-hidden="true">
       <div className="flex h-3 overflow-hidden rounded-full">
         <div className="bg-bad/80" style={{ width: `${lo}%` }} />
-        <div className="bg-[#c27a00]/80" style={{ width: `${hi - lo}%` }} />
+        <div className="bg-warn-dot/80" style={{ width: `${hi - lo}%` }} />
         <div className="bg-ok/80" style={{ width: `${100 - hi}%` }} />
       </div>
       <div className="num relative mt-1 h-4 text-xs text-ink-500">
@@ -38,6 +39,7 @@ function Bands({ t }: { t: Thresholds }) {
 }
 
 function ThresholdsCard({ s }: { s: MailboxSettings }) {
+  const { canEdit } = useAccess('admin');
   const [t, setT] = useState(s.thresholds);
   const save = useSaveThresholds();
   const err = thresholdError(t);
@@ -53,10 +55,10 @@ function ThresholdsCard({ s }: { s: MailboxSettings }) {
       <CardBody className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="High confidence from (%)" error={err && dirty ? err : undefined} hint="At or above this, the value is green. It still needs a tick.">
-            {(id, d) => <Input id={id} aria-describedby={d} type="number" inputMode="numeric" className="num" value={Number.isNaN(t.high) ? '' : String(t.high)} invalid={!!err && dirty} onChange={(e) => setT({ ...t, high: num(e.target.value) })} />}
+            {(id, d) => <Input id={id} aria-describedby={d} type="number" inputMode="numeric" className="num" value={Number.isNaN(t.high) ? '' : String(t.high)} invalid={!!err && dirty} readOnly={!canEdit} onChange={(e) => setT({ ...t, high: num(e.target.value) })} />}
           </Field>
           <Field label="Medium confidence from (%)" hint="Between the two, the value is amber and should be read against the document.">
-            {(id, d) => <Input id={id} aria-describedby={d} type="number" inputMode="numeric" className="num" value={Number.isNaN(t.medium) ? '' : String(t.medium)} invalid={!!err && dirty} onChange={(e) => setT({ ...t, medium: num(e.target.value) })} />}
+            {(id, d) => <Input id={id} aria-describedby={d} type="number" inputMode="numeric" className="num" value={Number.isNaN(t.medium) ? '' : String(t.medium)} invalid={!!err && dirty} readOnly={!canEdit} onChange={(e) => setT({ ...t, medium: num(e.target.value) })} />}
           </Field>
         </div>
         <Bands t={t} />
@@ -68,34 +70,41 @@ function ThresholdsCard({ s }: { s: MailboxSettings }) {
       </CardBody>
       <CardFooter>
         <span className="text-sm text-ink-500">{dirty ? 'Unsaved changes' : `Saved: high ${s.thresholds.high}%, medium ${s.thresholds.medium}%`}</span>
-        <div className="ml-auto flex gap-2">
-          <Button disabled={!dirty} onClick={() => setT(s.thresholds)}>Discard</Button>
-          <Button variant="primary" icon="save" disabled={!dirty || !!err} busy={save.isPending} onClick={submit}>Save thresholds</Button>
-        </div>
+        {canEdit && (
+          <div className="ml-auto flex gap-2">
+            <Button disabled={!dirty} onClick={() => setT(s.thresholds)}>Discard</Button>
+            <Button variant="primary" icon="save" disabled={!dirty || !!err} busy={save.isPending} onClick={submit}>Save thresholds</Button>
+          </div>
+        )}
       </CardFooter>
     </Card>
   );
 }
 
 export default function MailboxSettingsPage() {
+  return <AdminGate title="Mailbox and reading"><MailboxSettingsPageBody /></AdminGate>;
+}
+
+function MailboxSettingsPageBody() {
   const { data, isPending, error, refetch } = useMailbox();
+  const { canEdit } = useAccess('admin');
   const sync = useSyncMailbox();
   if (isPending) return <PageSkeleton />;
   if (error) return <ErrorState error={error} onRetry={() => refetch()} />;
   return (
     <>
       <AdminHeader title="Mailbox and reading" description="The shared mailbox the system reads, and how confident the reader must be before a value is shown as ready." />
-      <div className="grid gap-4 xl:grid-cols-[2fr_3fr]">
+      <div className="grid items-start gap-6 xl:grid-cols-[2fr_3fr]">
         <Card>
-          <CardHeader title="Mailbox" actions={
-            <Button size="sm" icon="refresh" busy={sync.isPending} onClick={() => sync.mutate([], { onSuccess: (m) => notify('Mailbox synced', { description: `Last sync ${m.lastSync}.` }), onError: notifyError })}>Sync now</Button>} />
+          <CardHeader title="Mailbox" actions={canEdit &&
+            <Button size="sm" icon="refresh" busy={sync.isPending} onClick={() => sync.mutate([], { onSuccess: (m) => notify('Mailbox synced', m.lastSync ? { description: `Last sync ${when(m.lastSync)}.` } : undefined), onError: notifyError })}>Sync now</Button>} />
           <CardBody className="space-y-3">
             <div className="flex flex-wrap items-center gap-3">
-              <Mono className="min-w-0 break-all text-md">{data.address}</Mono>
-              <StateText tone={data.connected ? 'ok' : 'bad'}>{data.connected ? 'Connected' : 'Not connected'}</StateText>
+              <span className="min-w-0 break-all text-md font-medium max-sm:text-base">{data.address || 'No mailbox connected'}</span>
+              {data.address && <StateText tone={data.connected ? 'ok' : 'bad'}>{data.connected ? 'Connected' : 'Not connected'}</StateText>}
             </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Fact label="Last sync">{data.lastSync}</Fact>
+            <div className="grid grid-cols-2 gap-x-6 gap-y-4">
+              <Fact label="Last sync">{data.lastSync ? when(data.lastSync) : 'Not checked yet'}</Fact>
               <Fact label="Emails read this week"><span className="num">{data.emailsThisWeek}</span></Fact>
             </div>
             <p className="text-sm text-ink-600">The system reads this mailbox through Microsoft 365 on a schedule. Sync now reads it at once. The connection itself is set up on the server, not on this page.</p>

@@ -1,5 +1,5 @@
 // Purpose: the data shapes the screens read and write. The Django REST API returns these
-// same shapes (see API_CONTRACT.md); the mock adapter builds them from demo data.
+// same shapes (see API_CONTRACT.md).
 // Scope: types only, no logic. Every field traces to a BRD row or an open-question default
 // (docs/brd, docs/OPEN_QUESTIONS.md). A value the build has no source for is null, and the
 // screens show it as "Not recorded" or "Not found", never as a guess.
@@ -20,17 +20,26 @@ export interface Me {
 export interface Thresholds { high: number; medium: number }
 export interface MailboxSettings { address: string; lastSync: string; connected: boolean; emailsThisWeek: number; thresholds: Thresholds }
 /** Admin lists that start empty; empty means "check by hand" (Q8, Q-S5-F18-1). */
-export interface Lists { classSocieties: string[]; oglStatuses: string[] }
+export interface Lists { classSocieties: string[]; oglStatuses: string[]; referenceRates: string[] }
+/** Company values set by an administrator (D27). mailDomain is a server setting, shown only. */
+export interface Company { applicant: string; rfqCc: string; mailDomain: string }
 
 export interface Supplier {
   id: Id; name: string; short: string; country: string; banks: Id[]; lcType: string | null;
+  /** For reference only; field 59 of the LC comes from the contract. */
+  address?: string;
   trades: number; status: 'Active' | 'Draft';
-  /** Standard clauses: 46A documents required and 47A additional conditions (Q-S5-A05-2). */
+  /** Standard clauses: 46A documents required and 47A additional conditions together (Q-S5-A05-2). */
   clauses: string[];
+  /** MT 700 field 46A, documents required. */
+  documents: string[];
+  /** MT 700 field 47A, additional conditions. */
+  conditions: string[];
 }
 export type TemplateKind = 'form' | 'annexure' | 'fema' | 'ogl' | 'insurance' | 'undertaking' | 'covering' | 'stamp' | 'other';
 /** One Word template in a bank's document set (10 to 12 per bank, P-M04). */
 export interface BankTemplate { id: Id; name: string; kind: TemplateKind; fileName: string; updatedAt: string }
+export interface BankText { presentation: string; charges: string; instructions: string }
 export interface Bank {
   id: Id; name: string; short: string; swift: string; branch: string | null; email: string;
   role: 'Issuing' | 'Reimbursing' | 'Confirming';
@@ -40,9 +49,11 @@ export interface Bank {
   templates: BankTemplate[];
   /** Not in the BRD; kept for the master only. Always shown as information, never a check. */
   limitM: number | null; usedM: number | null;
+  /** The bank's own wording for MT 700 fields 48 (presentation period), 71B (charges) and 78 (instructions to the bank). Empty text means not set. */
+  bankText: BankText;
 }
 export interface Commodity { id: Id; code: string; hs: string | null; name: string; origins: string | null; spec: string | null }
-export interface Port { id: Id; name: string; country: string; type: 'Load' | 'Discharge'; draft: number | null; isps: boolean | null }
+export interface Port { id: Id; name: string; country: string; type: 'Load' | 'Discharge' | 'Load and discharge'; draft: number | null; isps: boolean | null }
 export interface Vessel {
   imo: string; name: string; flag: string; built: number | null; dwt: number | null; tankCbm: number | null; draft: number | null;
   cls: string | null; inClass: boolean | null; pi: string | null; piIG: boolean | null; coating: string | null; isps: boolean | null; sanctions: string | null;
@@ -145,11 +156,15 @@ export interface Quote {
   qtyChanged?: boolean;
 }
 export type RfqState = 'none' | 'sent' | 'received' | 'failed';
+/** One value a revised TC or contract changes. */
+export interface RevisionChange { key: string; label: string; from: string | null; to: string | null }
 export interface Financing {
   id: Id; contractNo: string | null; vessel: string | null; createdAt: string;
   banks: Id[]; alloc: Record<Id, number>;
   /** open: Treasury works on it; submitted: waits for a second user; approved: LC drafts may be made (Q-S4-A06-1). */
-  status: 'open' | 'submitted' | 'approved';
+  /** closed: the request was replaced, for example by a substituted vessel; commands on it are refused (Q-S4-M04-1). */
+  status: 'open' | 'submitted' | 'approved' | 'closed';
+  closedReason?: string | null; closedAt?: string | null;
   preparedBy?: string; submittedAt?: string; approvedBy?: string; approvedAt?: string; returnReason?: string | null;
   rfq: Record<Id, RfqState>; rfqSentAt: Record<Id, string>; rfqMail: Record<Id, Id>;
   quotes: Record<Id, Quote | null>;
@@ -173,7 +188,7 @@ export interface Declarations {
 }
 export interface Pack {
   id: Id; bank: Id; state: PackState;
-  /** Live mode: the MT 700 fields as the server builds and checks them, in MT 700 order. The mock builds them in the browser. */
+  /** The MT 700 fields as the server builds and checks them, in MT 700 order. */
   swift?: SwiftField[];
   /** Live mode, drafts only: why submit would be refused right now, as full sentences. */
   problems?: string[];
@@ -185,6 +200,8 @@ export interface Pack {
   generatedAt?: string; preparedBy?: string; submittedBy?: string; submittedAt?: string;
   decidedBy?: string; decidedAt?: string; returnReason?: string | null; holdReason?: string | null;
   lcNo?: string | null; issuedOn?: string | null;
+  /** When the approved pack was emailed to the bank, and by whom. */
+  sentAt?: string | null; sentBy?: string | null;
 }
 /** sc: confirmed contract; mst: master data; fin: approved allocation; calc: worked out; tpl: bank template; user: typed on the draft. */
 export type SourceTag = 'sc' | 'mst' | 'fin' | 'calc' | 'tpl' | 'user';
@@ -204,7 +221,8 @@ export interface SwiftField {
 
 export interface Trade {
   id: Id; tc: string; supplier: Id; broker: string; brokerEmail: string; commodity: Id;
-  qty: number; tol: number; price: number; origin: string; basis: string; shipment: string; payment: string;
+  /** null until the value is read from the TC or the contract; the screens then say "Not found yet". */
+  qty: number | null; tol: number | null; price: number | null; origin: string; basis: string; shipment: string; payment: string;
   contractNo?: string | null; vessel?: string | null; loadPort?: Id | null; port: Id; eta?: string | null;
   /** Date the TC email was received, as shown. */
   received: string;
@@ -225,7 +243,7 @@ export interface TradeDetail extends Trade {
   noTc: boolean;
   compare: CompareRow[]; manualLines: ManualLine[];
   /** A revised TC or contract arrived after confirmation; it never replaces the current one on its own (Q1, Q5). */
-  pendingRevision?: { kind: 'tc' | 'contract'; mailId: Id; receivedAt: string } | null;
+  pendingRevision?: { kind: 'tc' | 'contract'; mailId: Id; receivedAt: string; changes?: RevisionChange[] } | null;
   nominations: Nomination[];
   checks: CheckResult[];
   /** Reason given for each flagged or check-by-hand line the user accepts (Q-S3-A05-1). */
@@ -233,6 +251,8 @@ export interface TradeDetail extends Trade {
   vesselEmails: VesselEvent[];
   voyageClosed?: boolean;
   financing?: Financing | null;
+  /** Earlier requests that were closed, newest first (Q-S4-M04-1). */
+  closedFinancing?: Financing[];
   packs: Pack[];
   log: AuditEntry[];
 }
@@ -282,7 +302,7 @@ export interface MisRow {
   lcNo: string | null; lcAmountUsd: number | null; lcStatus: LcStatus | null; stage: Stage;
   dates: {
     tcReceived: string | null; tcConfirmed: string | null; contractConfirmed: string | null; vesselApproved: string | null;
-    allocationApproved: string | null; lcPackApproved: string | null; lcIssued: string | null;
+    allocationApproved: string | null; lcSubmitted: string | null; lcPackApproved: string | null; lcSent: string | null; lcIssued: string | null;
   };
 }
 /** Counts LCs with status Approved, Sent to bank or Issued only (Q-S6-A03-1). */
@@ -295,7 +315,7 @@ export interface MisMeasures {
 }
 export interface MisData { rows: MisRow[]; suppliers: SupplierStat[]; banks: BankStat[]; measures: MisMeasures }
 export interface MisFilters { trade?: string; supplier?: string; commodity?: string; bank?: string; vessel?: string; stage?: string; status?: string; from?: string; to?: string }
-export type ExportView = 'trades' | 'allocation' | 'pack' | 'lcs' | 'audit' | 'mis' | 'mis-suppliers' | 'mis-banks' | 'mis-compare';
+export type ExportView = 'trades' | 'allocation' | 'pack' | 'lcs' | 'audit' | 'mis' | 'mis-suppliers' | 'mis-banks' | 'mis-compare' | 'mis-measures';
 
 export interface Masters {
   suppliers: Supplier[]; banks: Bank[]; commodities: Commodity[]; ports: Port[]; vessels: Vessel[];

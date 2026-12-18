@@ -1,7 +1,7 @@
 // Purpose: small pieces shared by the Step 5 panels: the draft's field list worked out from the
 // trade detail (same rule as the server), status tones, the source chip and the Excel download.
 import { useMemo } from 'react';
-import { API_MODE } from '@/api';
+import { byRef } from '@/api/domain';
 import { swiftFields, termsFromFields, SOURCE_LABEL, type VesselRef } from '@/api/rules/lc';
 import type { Pack, PackState, SourceTag, SwiftField, TradeDetail, Tone } from '@/api/types';
 import { notify } from '@/components/ui/toast';
@@ -18,8 +18,8 @@ export function approvedVesselOf(t: TradeDetail): VesselRef | null {
 export function useFields(pack: Pack): SwiftField[] {
   const { t, m } = useWork();
   return useMemo(() => {
-    const bank = m.banks.find((b) => b.id === pack.bank);
-    const supplier = m.suppliers.find((s) => s.id === t.supplier);
+    const bank = byRef(m.banks, pack.bank);
+    const supplier = byRef(m.suppliers, t.supplier);
     if (pack.swift?.length) return pack.swift; // live mode: the server's own list, the one it checks on submit
     if (!bank || !supplier) return [];
     return swiftFields({ terms: termsFromFields(t.contractFields), contractNo: t.contractNo ?? null, pack, bank, supplier, banks: m.banks, vessel: approvedVesselOf(t) });
@@ -33,20 +33,22 @@ export function useExpiryRule(): string | null {
   return f && f.found !== false && f.value?.trim() ? f.value.trim() : null;
 }
 
+/** One tone per meaning (polish rule R6): only an issued LC is done; everything before it is in progress. */
 export const STATE_TONE: Record<PackState, Tone> = {
-  draft: 'neutral', submitted: 'info', approved: 'ok', sent: 'info', issued: 'ok', onHold: 'warn', cancelled: 'neutral',
+  draft: 'neutral', submitted: 'info', approved: 'info', sent: 'info', issued: 'ok', onHold: 'warn', cancelled: 'neutral',
 };
 
-const SOURCE_CLS: Record<SourceTag, string> = {
-  sc: 'text-tag-sc border-tag-sc/30 bg-tag-sc/8', mst: 'text-tag-mst border-tag-mst/30 bg-tag-mst/8', fin: 'text-tag-fin border-tag-fin/30 bg-tag-fin/8',
-  calc: 'text-tag-calc border-tag-calc/30 bg-tag-calc/8', tpl: 'text-tag-cfg border-tag-cfg/30 bg-tag-cfg/8', user: 'text-ink-600 border-line bg-surface-2',
-};
+/** Where a value comes from. One quiet style for every source; only a value typed on the draft is
+ *  marked, because the approver should look at it. */
 export function SourceChip({ source }: { source: SourceTag }) {
-  return <span className={cn('inline-flex h-6 items-center whitespace-nowrap rounded-md border px-2 text-xs font-medium', SOURCE_CLS[source])}>{SOURCE_LABEL[source]}</span>;
+  return (
+    <span className={cn('inline-flex h-6 items-center whitespace-nowrap rounded-md border px-2 text-xs font-medium',
+      source === 'user' ? 'border-warn-line bg-warn-soft text-warn' : 'border-line bg-surface-2 text-ink-600')}>{SOURCE_LABEL[source]}</span>
+  );
 }
 
-/** Hands an exported Excel file to the browser (live) and confirms it. */
+/** Hands an exported Excel file to the browser and confirms it. */
 export function exported(r: { fileName: string; url: string }) {
-  if (API_MODE === 'live') window.location.assign(r.url);
+  window.location.assign(r.url);
   notify('Excel file ready', { description: r.fileName });
 }

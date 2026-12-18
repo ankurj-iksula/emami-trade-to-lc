@@ -4,10 +4,15 @@ import type { ComponentProps, ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { Icon } from './Icon';
 
-export function Table({ children, className, label }: { children: ReactNode; className?: string; label: string }) {
+/** scroll: for a wide table that must scroll sideways. The first column stays in place and a fade
+ *  on the right edge shows that more columns follow. */
+export function Table({ children, className, label, scroll }: { children: ReactNode; className?: string; label: string; scroll?: boolean }) {
+  const table = <table aria-label={label} className={cn('w-full border-collapse text-left text-base max-md:block', scroll && 'table-scroll', className)}>{children}</table>;
+  if (!scroll) return <div className="overflow-x-auto max-md:overflow-visible">{table}</div>;
   return (
-    <div className="overflow-x-auto max-md:overflow-visible">
-      <table aria-label={label} className={cn('w-full border-collapse text-left text-base max-md:block', className)}>{children}</table>
+    <div className="relative">
+      <div className="overflow-x-auto max-md:overflow-visible">{table}</div>
+      <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-surface to-transparent max-md:hidden" />
     </div>
   );
 }
@@ -17,13 +22,13 @@ export function THead({ children }: { children: ReactNode }) {
 }
 
 export function Th({ children, num, className, sort, onSort }: { children?: ReactNode; num?: boolean; className?: string; sort?: 'asc' | 'desc' | null; onSort?: () => void }) {
-  const base = cn('h-10 whitespace-nowrap px-4 text-sm font-medium text-ink-600', num && 'text-right', className);
+  const base = cn('h-10 whitespace-nowrap px-4 text-sm font-medium text-ink-600 first:pl-5 last:pr-5', num && 'text-right', className);
   if (!onSort) return <th scope="col" className={base}>{children}</th>;
   return (
     <th scope="col" className={base} aria-sort={sort === 'asc' ? 'ascending' : sort === 'desc' ? 'descending' : 'none'}>
-      <button type="button" onClick={onSort} className={cn('inline-flex items-center gap-1 rounded-sm hover:text-ink-950', num && 'flex-row-reverse')}>
+      <button type="button" onClick={onSort} className={cn('group inline-flex items-center gap-1 rounded-sm hover:text-ink-950', sort && 'text-ink-950')}>
         {children}
-        <Icon name="chevron-down" className={cn('size-3.5 transition-transform', !sort && 'opacity-30', sort === 'asc' && 'rotate-180')} />
+        <Icon name="chevron-down" className={cn('size-3.5 transition-transform', !sort && 'opacity-0 group-hover:opacity-60 group-focus-visible:opacity-60', sort === 'asc' && 'rotate-180')} />
       </button>
     </th>
   );
@@ -42,7 +47,7 @@ export function Tr({ children, tone, onClick, className, ...rest }: ComponentPro
   return (
     <tr {...rest} onClick={onClick}
       className={cn('border-b border-line last:border-b-0 max-md:block max-md:rounded-lg max-md:border max-md:p-3 max-md:last:border-b',
-        tone === 'warn' && 'bg-warn-soft/60', tone === 'bad' && 'bg-bad-soft/60', tone === 'ok' && 'bg-ok-soft/50', tone === 'selected' && 'bg-brand-50',
+        tone === 'warn' && 'bg-warn-soft/40', tone === 'bad' && 'bg-bad-soft/60', tone === 'ok' && 'bg-ok-soft/50', tone === 'selected' && 'bg-brand-50',
         onClick && 'cursor-pointer hover:bg-surface-2', className)}>
       {children}
     </tr>
@@ -52,8 +57,8 @@ export function Tr({ children, tone, onClick, className, ...rest }: ComponentPro
 export function Td({ children, label, num, className, strong, colSpan }: { children?: ReactNode; label?: string; num?: boolean; className?: string; strong?: boolean; colSpan?: number }) {
   return (
     <td colSpan={colSpan} data-label={label}
-      className={cn('px-4 py-3 align-top', num && 'num text-right', strong && 'font-medium text-ink-950',
-        'max-md:flex max-md:gap-3 max-md:px-0 max-md:py-1 max-md:text-left max-md:before:w-32 max-md:before:shrink-0 max-md:before:text-sm max-md:before:text-ink-500 max-md:before:content-[attr(data-label)]', className)}>
+      className={cn('px-4 py-3 align-top first:pl-5 last:pr-5', num && 'num whitespace-nowrap text-right', strong && 'font-medium text-ink-950',
+        'max-md:flex max-md:gap-3 max-md:px-0 max-md:py-1 max-md:first:pl-0 max-md:last:pr-0 max-md:text-left max-md:before:w-28 max-md:before:shrink-0 max-md:before:text-sm max-md:before:text-ink-500 max-md:before:content-[attr(data-label)]', className)}>
       {children}
     </td>
   );

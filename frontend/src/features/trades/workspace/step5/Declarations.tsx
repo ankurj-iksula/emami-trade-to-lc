@@ -14,7 +14,7 @@ import { notifyError } from '@/components/ui/toast';
 import { usd } from '@/lib/format';
 import { useWork } from '../context';
 
-const Done = ({ ok }: { ok: boolean }) => <StateText tone={ok ? 'ok' : 'warn'}>{ok ? 'Done' : 'Missing'}</StateText>;
+const Done = ({ ok }: { ok: boolean }) => <StateText tone={ok ? 'ok' : 'bad'}>{ok ? 'Done' : 'Missing'}</StateText>;
 
 function Row({ title, ok, children }: { title: string; ok: boolean; children: React.ReactNode }) {
   return (
@@ -54,11 +54,14 @@ function Ogl({ pack, editable }: { pack: Pack; editable: boolean }) {
   );
 }
 
+/** A number with separators, as typed values show once the field loses focus. */
+const group = (n: number) => n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+
 function Insurance({ pack, editable }: { pack: Pack; editable: boolean }) {
   const { act, busy } = useWork();
   const cur = pack.declarations.insuranceValue;
-  const [text, setText] = useState(cur == null ? '' : String(cur));
-  const n = Number(text);
+  const [text, setText] = useState(cur == null ? '' : group(cur));
+  const n = Number(text.replace(/,/g, ''));
   const bad = text.trim() !== '' && (!Number.isFinite(n) || n <= 0);
   return (
     <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_14rem]">
@@ -66,7 +69,8 @@ function Insurance({ pack, editable }: { pack: Pack; editable: boolean }) {
         <Field label="Insurance value in USD" hint="Enter the value from the insurance declaration. The system does not work it out." error={bad ? 'Enter a number above zero.' : undefined}>
           {(id, d) => (
             <div className="flex flex-wrap gap-2">
-              <Input id={id} aria-describedby={d} inputMode="decimal" className="num min-w-0 max-w-56 flex-1" invalid={bad} value={text} onChange={(e) => setText(e.target.value.replace(/[^0-9.]/g, ''))} />
+              <Input id={id} aria-describedby={d} inputMode="decimal" className="num min-w-0 max-w-56 flex-1" invalid={bad} value={text} onChange={(e) => setText(e.target.value.replace(/[^0-9.,]/g, ''))}
+                onBlur={() => { if (text.trim() && !bad) setText(group(n)); }} />
               <Button busy={busy} disabled={bad || (text.trim() === '' ? cur == null : n === cur)}
                 onClick={() => act({ type: 'setDeclaration', bank: pack.bank, key: 'insuranceValue', value: text.trim() === '' ? null : n }, 'Insurance value saved')}>Save</Button>
             </div>

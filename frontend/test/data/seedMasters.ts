@@ -1,26 +1,32 @@
 // Purpose: demo master data for the mock adapter (suppliers, banks, commodities, ports,
 // vessels, rules, users, roles, templates, audit). Live mode reads these from the API instead.
-import type { AuditEntry, Bank, BankTemplate, Commodity, Lists, MailboxSettings, Port, Report, RoleMatrix, Rule, Supplier, Template, User, Vessel } from '../types';
+import type { AuditEntry, Bank, BankTemplate, Commodity, Company, Lists, MailboxSettings, Port, Report, RoleMatrix, Rule, Supplier, Template, User, Vessel } from '@/api/types';
 
 /** The demo user signed in at start. The user menu can switch to any demo user (mock only). */
 export const meId = 'u1';
 /** Admin lists start empty; empty means check by hand (Q8, Q-S5-F18-1). */
-export const lists: Lists = { classSocieties: [], oglStatuses: [] };
+export const lists: Lists = { classSocieties: [], oglStatuses: [], referenceRates: ['LIBOR', 'SOFR', 'Term-SOFR'] };
+export const company: Company = { applicant: 'Emami Agrotech Ltd\nKolkata, India', rfqCc: '', mailDomain: 'emamiagrotech.example' };
 export const mailbox: MailboxSettings = { address: 'trade.automation@emamiagrotech.example', lastSync: '10:32', connected: true, emailsThisWeek: 7, thresholds: { high: 90, medium: 80 } };
 
 const s = (id: string, name: string, short: string, country: string, banks: string[], lcType: string, trades: number, clauses: string[], status: Supplier['status'] = 'Active'): Supplier =>
-  ({ id, name, short, country, banks, lcType, trades, status, clauses });
+  ({ id, name, short, country, banks, lcType, trades, status, clauses, ...splitDemo(clauses) });
+/** Demo split of the clause list: certificates and bills of lading are documents (46A); the rest are conditions (47A). */
+function splitDemo(clauses: string[]) {
+  const isDoc = (c: string) => /B\/L|certificate|surveyor/i.test(c);
+  return { documents: clauses.filter(isDoc), conditions: clauses.filter((c) => !isDoc(c)) };
+}
 export const suppliers: Supplier[] = [
-  s('adm', 'Northfield Commodities SA', 'Northfield', 'Switzerland', ['ubi', 'ib', 'cbi'], 'Usance 180 days BL', 12, ['FOSFA 51 cl.2 and FOSFA 54 quality clause', 'Tank cleanliness clause (epoxy or stainless steel)', 'Surveyor: Cotecna or Intertek', 'B/L to order of the issuing bank', 'Beneficiary certificate (Northfield Geneva format)']),
-  s('avere', 'Avere Commodities SA', 'Avere', 'Switzerland', ['hdfc', 'axis'], 'Usance 120 days BL', 8, ['PORAM quality clause', 'Surveyor: SGS', 'B/L to order of the issuing bank', 'Beneficiary certificate']),
-  s('viterra', 'Viterra BV', 'Viterra', 'Netherlands', ['icici', 'ubi'], 'Usance 180 days BL', 6, ['FOSFA 51 quality clause', 'Tank cleanliness clause', 'Surveyor: Intertek', 'B/L to order of the issuing bank', 'Beneficiary certificate', 'Weight final at load port']),
-  s('mewah', 'Mewah Oils Sdn Bhd', 'Mewah', 'Malaysia', ['axis', 'hdfc', 'indusind'], 'UPAS 90 days', 5, ['PORAM quality clause', 'Surveyor: SGS', 'B/L to order of the issuing bank', 'Beneficiary certificate']),
-  s('golden', 'Golden Agri International', 'Golden Agri', 'Singapore', ['dbs', 'hdfc'], 'Sight', 4, ['PORAM quality clause', 'Surveyor: SGS', 'B/L to order of the issuing bank']),
-  s('cargill', 'Cargill International SA', 'Cargill', 'Switzerland', ['citi', 'hdfc'], 'Usance 180 days BL', 4, ['FOSFA 51 quality clause', 'Tank cleanliness clause', 'Surveyor: Cotecna', 'B/L to order of the issuing bank', 'Beneficiary certificate']),
+  s('northfield', 'Northfield Commodities SA', 'Northfield', 'Switzerland', ['ubi', 'ib', 'cbi'], 'Usance 180 days BL', 12, ['FOSFA 51 cl.2 and FOSFA 54 quality clause', 'Tank cleanliness clause (epoxy or stainless steel)', 'Surveyor: Cotecna or Intertek', 'B/L to order of the issuing bank', 'Beneficiary certificate (Northfield Geneva format)']),
+  s('averna', 'Averna Commodities SA', 'Averna', 'Switzerland', ['hdfc', 'axis'], 'Usance 120 days BL', 8, ['PORAM quality clause', 'Surveyor: SGS', 'B/L to order of the issuing bank', 'Beneficiary certificate']),
+  s('verdania', 'Verdania BV', 'Verdania', 'Netherlands', ['icici', 'ubi'], 'Usance 180 days BL', 6, ['FOSFA 51 quality clause', 'Tank cleanliness clause', 'Surveyor: Intertek', 'B/L to order of the issuing bank', 'Beneficiary certificate', 'Weight final at load port']),
+  s('meranti', 'Meranti Oils Sdn Bhd', 'Meranti', 'Malaysia', ['axis', 'hdfc', 'indusind'], 'UPAS 90 days', 5, ['PORAM quality clause', 'Surveyor: SGS', 'B/L to order of the issuing bank', 'Beneficiary certificate']),
+  s('golden', 'Golden Acre International', 'Golden Acre', 'Singapore', ['dbs', 'hdfc'], 'Sight', 4, ['PORAM quality clause', 'Surveyor: SGS', 'B/L to order of the issuing bank']),
+  s('carrow', 'Carrow International SA', 'Carrow', 'Switzerland', ['citi', 'hdfc'], 'Usance 180 days BL', 4, ['FOSFA 51 quality clause', 'Tank cleanliness clause', 'Surveyor: Cotecna', 'B/L to order of the issuing bank', 'Beneficiary certificate']),
   s('greenseed', 'Green Seed Trading DMCC', 'Green Seed', 'UAE', ['rbl', 'idfc'], 'Usance 90 days BL', 3, ['FOSFA quality clause', 'Surveyor: Intertek', 'B/L to order of the issuing bank']),
-  s('bunge', 'Bunge Singapore Pte Ltd', 'Bunge', 'Singapore', ['ubi', 'axis'], 'Sight', 2, ['PORAM quality clause', 'Surveyor: SGS', 'B/L to order of the issuing bank', 'Beneficiary certificate']),
-  s('cofco', 'Cofco International', 'Cofco', 'Switzerland', ['hsbc', 'icici'], 'Usance 120 days BL', 2, ['FOSFA 51 quality clause', 'Surveyor: Intertek'], 'Draft'),
-  s('iffco', 'IFFCO Singapore', 'IFFCO', 'Singapore', ['sbi', 'hdfc'], 'Sight', 1, [], 'Draft'),
+  s('bayline', 'Bayline Singapore Pte Ltd', 'Bayline', 'Singapore', ['ubi', 'axis'], 'Sight', 2, ['PORAM quality clause', 'Surveyor: SGS', 'B/L to order of the issuing bank', 'Beneficiary certificate']),
+  s('corvina', 'Corvina International', 'Corvina', 'Switzerland', ['hsbc', 'icici'], 'Usance 120 days BL', 2, ['FOSFA 51 quality clause', 'Surveyor: Intertek'], 'Draft'),
+  s('ibexa', 'Ibexa Singapore', 'Ibexa', 'Singapore', ['sbi', 'hdfc'], 'Sight', 1, [], 'Draft'),
 ];
 
 /** A demo document set for a bank: the form, Annexure I, declarations and letters (10 to 12 templates, P-M04). */
@@ -30,26 +36,33 @@ const DOC_SET: [string, BankTemplate['kind']][] = [
   ['Covering letter', 'covering'], ['Stamp paper text', 'stamp'], ['Beneficiary details sheet', 'other'], ['Import declaration (goods)', 'other'],
 ];
 const docSet = (bank: string, n: number, short: string): BankTemplate[] =>
-  DOC_SET.slice(0, n).map(([name, kind], i) => ({ id: `${bank}-t${i + 1}`, name, kind, fileName: `${short}_${name.replace(/[^A-Za-z0-9]+/g, '_')}.docx`, updatedAt: '02 Dec 2026' }));
+  DOC_SET.slice(0, n).map(([name, kind], i) => ({ id: `${bank}-t${i + 1}`, name, kind, fileName: `${short}_${name.replace(/[^A-Za-z0-9]+/g, '_')}.docx`, updatedAt: '11 Aug 2025' }));
 /** n: how many templates the bank has loaded (0 means none yet). rfq: whether its RFQ template is set. */
 const b = (id: string, name: string, short: string, swift: string, branch: string, email: string, n: number, rfq: boolean, limitM: number | null, usedM: number | null, role: Bank['role'] = 'Issuing'): Bank =>
-  ({ id, name, short, swift, branch, email, role, rfqTemplateId: rfq ? 'rfq' : null, templates: docSet(id, n, short), limitM, usedM });
+  ({ id, name, short, swift, branch, email, role, rfqTemplateId: rfq ? 'rfq' : null, templates: docSet(id, n, short), limitM, usedM, bankText: n ? BANK_TEXT : NO_TEXT });
+/** Demo wording for MT 700 fields 48, 71B and 78, set for the banks whose templates are loaded. */
+const BANK_TEXT = {
+  presentation: 'Documents must be presented within 21 days after the date of shipment, but within the validity of the credit.',
+  charges: 'All bank charges outside India are for the account of the beneficiary.',
+  instructions: 'On receipt of documents that comply with the credit, we will pay as instructed by the presenting bank.',
+};
+const NO_TEXT = { presentation: '', charges: '', instructions: '' };
 export const banks: Bank[] = [
-  b('ubi', 'Union Bank of India', 'UBI', 'UBININBB', 'Industrial Finance Branch, Kolkata', 'trade@unionbankofindia.example', 10, true, 50, 18.5),
-  b('ib', 'Indian Bank', 'IB', 'IDIBINBB', 'India Exchange Place, Kolkata', 'trade@indianbank.example', 10, true, 30, 8.5),
-  b('cbi', 'Central Bank of India', 'CBI', 'CBININBB', 'N.S. Road, Kolkata', 'trade@centralbank.example', 10, true, 25, 5.6),
-  b('axis', 'Axis Bank', 'Axis', 'AXISINBB', 'Park Street, Kolkata', 'trade.fin@axisbank.example', 10, true, 40, 0),
-  b('hdfc', 'HDFC Bank', 'HDFC', 'HDFCINBB', 'Camac Street, Kolkata', 'trade@hdfcbank.example', 10, true, 60, 0),
-  b('icici', 'ICICI Bank', 'ICICI', 'ICICINBB', 'JBS Haldane, Kolkata', 'tradeops@icicibank.example', 10, true, 55, 0),
-  b('citi', 'Citi India', 'Citi', 'CITIINBB', 'Camac Street, Kolkata', 'tradesvc.in@citi.example', 0, true, 40, 0),
-  b('bob', 'Bank of Baroda', 'BOB', 'BARBINBB', 'Kolkata', 'trade@bankofbaroda.example', 10, true, 20, 12.1),
-  b('idfc', 'IDFC First Bank', 'IDFC', 'IDFBINBB', 'Kolkata', 'tradefin@idfcfirstbank.example', 0, true, 15, 3.7),
-  b('indusind', 'IndusInd Bank', 'IndusInd', 'INDBINBB', 'Park Mansions, Kolkata', 'trade.fin@indusind.example', 0, false, 15, 0),
-  b('dbs', 'DBS Bank India', 'DBS', 'DBSSINBB', 'Park Avenue, Kolkata', 'trade.in@dbs.example', 0, true, 20, 0),
-  b('rbl', 'RBL Bank', 'RBL', 'RATNINBB', 'Park Street, Kolkata', 'trade.finance@rblbank.example', 0, true, 8, 0),
-  b('hsbc', 'HSBC India', 'HSBC', 'HSBCINBB', 'Stephen Court, Kolkata', 'tradein@hsbc.example', 0, true, 30, 0),
-  b('sbi', 'State Bank of India, London', 'SBI London', 'SBINGB2L', '15 King Street, London', 'trade1.sbiuk@statebank.example', 0, false, 0, 0, 'Reimbursing'),
-  b('zkb', 'Zurcher Kantonalbank', 'ZKB', 'ZKBKCHZZ80A', 'Zurich', 'trade@zkb.example', 0, false, 0, 0, 'Confirming'),
+  b('ubi', 'Union Bank of India', 'UBI', 'TESTIN14', 'Industrial Finance Branch, Kolkata', 'trade@unionbankofindia.example', 10, true, 50, 18.5),
+  b('ib', 'Indian Bank', 'IB', 'TESTIN10', 'India Exchange Place, Kolkata', 'trade@indianbank.example', 10, true, 30, 8.5),
+  b('cbi', 'Central Bank of India', 'CBI', 'TESTIN03', 'N.S. Road, Kolkata', 'trade@centralbank.example', 10, true, 25, 5.6),
+  b('axis', 'Axis Bank', 'Axis', 'TESTIN01', 'Park Street, Kolkata', 'trade.fin@axisbank.example', 10, true, 40, 0),
+  b('hdfc', 'HDFC Bank', 'HDFC', 'TESTIN06', 'Camac Street, Kolkata', 'trade@hdfcbank.example', 10, true, 60, 0),
+  b('icici', 'ICICI Bank', 'ICICI', 'TESTIN08', 'JBS Haldane, Kolkata', 'tradeops@icicibank.example', 10, true, 55, 0),
+  b('citi', 'Citi India', 'Citi', 'TESTIN04', 'Camac Street, Kolkata', 'tradesvc.in@citi.example', 0, true, 40, 0),
+  b('bob', 'Bank of Baroda', 'BOB', 'TESTIN02', 'Kolkata', 'trade@bankofbaroda.example', 10, true, 20, 12.1),
+  b('idfc', 'IDFC First Bank', 'IDFC', 'TESTIN09', 'Kolkata', 'tradefin@idfcfirstbank.example', 0, true, 15, 3.7),
+  b('indusind', 'IndusInd Bank', 'IndusInd', 'TESTIN11', 'Park Mansions, Kolkata', 'trade.fin@indusind.example', 0, false, 15, 0),
+  b('dbs', 'DBS Bank India', 'DBS', 'TESTIN05', 'Park Avenue, Kolkata', 'trade.in@dbs.example', 0, true, 20, 0),
+  b('rbl', 'RBL Bank', 'RBL', 'TESTIN12', 'Park Street, Kolkata', 'trade.finance@rblbank.example', 0, true, 8, 0),
+  b('hsbc', 'HSBC India', 'HSBC', 'TESTIN07', 'Stephen Court, Kolkata', 'tradein@hsbc.example', 0, true, 30, 0),
+  b('sbi', 'State Bank of India, London', 'SBI London', 'TESTGB13', '15 King Street, London', 'trade1.sbiuk@statebank.example', 0, false, 0, 0, 'Reimbursing'),
+  b('zkb', 'Zurcher Kantonalbank', 'ZKB', 'TESTCH15', 'Zurich', 'trade@zkb.example', 0, false, 0, 0, 'Confirming'),
 ];
 
 export const commodities: Commodity[] = [
@@ -73,10 +86,10 @@ const v = (imo: string, name: string, flag: string, built: number, dwt: number, 
   ({ imo, name, flag, built, dwt, tankCbm, draft, cls, inClass: true, pi, piIG: true, coating, isps: true, sanctions: 'Clear', last3, cleanLast3: true, owner, priorNames, drydock, piCover: 'USD 1 bn', sire, tradesWithEmami, pump, loa, heating: 'Yes', extra: [] });
 export const vessels: Vessel[] = [
   v('9100009', 'MT Aurora', 'Croatia', 2004, 47201, 48650, 12.6, 'Bureau Veritas', 'Gard', 'Epoxy', ['Soy oil', 'Palm oil', 'Sunflower oil'], 'Aurora Tankers Ltd', 'Ex Aurora Star (2018)', 'Mar 2024', '22 Feb 2025', 3, '3,500 MT per hour', '183.0 / 32.2 m'),
-  v('9412366', 'MT Stena Polaris', 'Comoros', 2010, 49990, 54100, 10.2, 'Lloyds Register', 'Skuld', 'Stainless steel', ['Palm oil', 'Palm olein', 'Soy oil'], 'Stena Bulk AB', 'None', 'Aug 2023', '14 Jan 2025', 5, '3,000 MT per hour', '183.2 / 32.2 m'),
-  v('9512384', 'MT FSL Hamburg', 'Liberia', 2011, 50200, 53800, 11.0, 'ABS', 'UK P&I', 'Epoxy', ['Palm oil', 'Soy oil', 'Palm oil'], 'FSL Asset Management', 'None', 'Nov 2023', '09 Mar 2025', 2, '3,200 MT per hour', '183.0 / 32.2 m'),
-  v('9612503', 'MT Bow Pioneer', 'Norway', 2013, 43000, 47600, 10.5, 'DNV', 'Gard', 'Stainless steel', ['Soy oil', 'Sunflower oil', 'Palm oil'], 'Odfjell SE', 'None', 'Apr 2024', '02 Apr 2025', 4, '2,800 MT per hour', '182.8 / 32.2 m'),
-  v('9719627', 'MT Histria Tiger', 'Romania', 2016, 52300, 56200, 11.8, 'RINA', 'American Club', 'Epoxy', ['Palm oil', 'Palm oil', 'Soy oil'], 'Histria Shipmanagement', 'None', 'Jun 2024', '18 Apr 2025', 1, '3,300 MT per hour', '183.0 / 32.2 m'),
+  v('9412366', 'MT Star Polaris', 'Comoros', 2010, 49990, 54100, 10.2, 'Lloyds Register', 'Skuld', 'Stainless steel', ['Palm oil', 'Palm olein', 'Soy oil'], 'Polaris Tankers Ltd', 'None', 'Aug 2023', '14 Jan 2025', 5, '3,000 MT per hour', '183.2 / 32.2 m'),
+  v('9512384', 'MT Elbe Hamburg', 'Liberia', 2011, 50200, 53800, 11.0, 'ABS', 'UK P&I', 'Epoxy', ['Palm oil', 'Soy oil', 'Palm oil'], 'Elbe Ship Management', 'None', 'Nov 2023', '09 Mar 2025', 2, '3,200 MT per hour', '183.0 / 32.2 m'),
+  v('9612503', 'MT Blue Pioneer', 'Norway', 2013, 43000, 47600, 10.5, 'DNV', 'Gard', 'Stainless steel', ['Soy oil', 'Sunflower oil', 'Palm oil'], 'Pioneer Tankers AS', 'None', 'Apr 2024', '02 Apr 2025', 4, '2,800 MT per hour', '182.8 / 32.2 m'),
+  v('9719627', 'MT Istria Tiger', 'Romania', 2016, 52300, 56200, 11.8, 'RINA', 'American Club', 'Epoxy', ['Palm oil', 'Palm oil', 'Soy oil'], 'Istria Shipmanagement', 'None', 'Jun 2024', '18 Apr 2025', 1, '3,300 MT per hour', '183.0 / 32.2 m'),
 ];
 
 export const rules: Rule[] = [
@@ -89,12 +102,12 @@ export const rules: Rule[] = [
 ]
 
 export const users: User[] = [
-  { id: 'u1', name: 'Trade User', email: 'trade.user@emamiagrotech.example', role: 'Trade', title: 'AVP Trade', last: '17 Dec 2026, 09:32', active: true },
-  { id: 'u2', name: 'Treasury User', email: 'treasury.user@emamiagrotech.example', role: 'Treasury', title: 'Treasury Manager', last: '17 Dec 2026, 08:15', active: true },
-  { id: 'u3', name: 'Trade Approver', email: 'trade.approver@emamiagrotech.example', role: 'Import and export', title: 'AVP Import/Export', last: '16 Dec 2026, 18:44', active: true },
-  { id: 'u4', name: 'Treasury Team', email: 'treasury@emamiagrotech.example', role: 'Treasury', title: 'Treasury', last: '17 Dec 2026, 10:01', active: true },
-  { id: 'u6', name: 'Finance User', email: 'finance.user@emamiagrotech.example', role: 'Finance', title: 'VP Finance', last: '17 Dec 2026, 09:05', active: true },
-  { id: 'u5', name: 'Audit', email: 'audit@emamiagrotech.example', role: 'Audit (read only)', title: 'Internal audit', last: '15 Dec 2026, 14:22', active: true },
+  { id: 'u1', name: 'Trade User', email: 'trade.user@emamiagrotech.example', role: 'Trade', title: 'AVP Trade', last: '26 Aug 2025, 09:32', active: true },
+  { id: 'u2', name: 'Treasury User', email: 'treasury.user@emamiagrotech.example', role: 'Treasury', title: 'Treasury Manager', last: '26 Aug 2025, 08:15', active: true },
+  { id: 'u3', name: 'Trade Approver', email: 'trade.approver@emamiagrotech.example', role: 'Import and export', title: 'AVP Import/Export', last: '25 Aug 2025, 18:44', active: true },
+  { id: 'u4', name: 'Treasury Team', email: 'treasury@emamiagrotech.example', role: 'Treasury', title: 'Treasury', last: '26 Aug 2025, 10:01', active: true },
+  { id: 'u6', name: 'Finance User', email: 'finance.user@emamiagrotech.example', role: 'Finance', title: 'VP Finance', last: '26 Aug 2025, 09:05', active: true },
+  { id: 'u5', name: 'Audit', email: 'audit@emamiagrotech.example', role: 'Audit (read only)', title: 'Internal audit', last: '24 Aug 2025, 14:22', active: true },
 ];
 
 export const roleMatrix: RoleMatrix = {
@@ -118,13 +131,13 @@ export const templates: Template[] = [
 ];
 
 export const audit: AuditEntry[] = [
-  { t: '17 Dec 2026 10:32', who: 'System', what: 'Mailbox sync: 7 new emails classified', ref: 'Mailbox' },
-  { t: '17 Dec 2026 09:15', who: 'Treasury User', what: 'Approved bank allocation 2,000 / 1,500 / 1,500 MT', ref: 'T-208' },
-  { t: '17 Dec 2026 08:50', who: 'Treasury Team', what: 'Submitted bank allocation for approval', ref: 'T-208' },
-  { t: '16 Dec 2026 18:02', who: 'Trade Approver', what: 'Approved vessel MT Aurora; class accepted by hand: Bureau Veritas, IACS member', ref: 'T-208' },
-  { t: '16 Dec 2026 16:40', who: 'Trade User', what: 'Accepted origin variance: contract origin wider than TC', ref: 'T-208' },
-  { t: '16 Dec 2026 11:20', who: 'Treasury User', what: 'Changed confidence thresholds to 90 and 80', ref: 'Admin' },
-  { t: '15 Dec 2026 14:22', who: 'Audit', what: 'Exported R9 Audit trail to Excel', ref: 'MIS' },
+  { t: '26 Aug 2025 10:32', who: 'System', what: 'Mailbox sync: 7 new emails classified', ref: 'Mailbox' },
+  { t: '26 Aug 2025 09:15', who: 'Treasury User', what: 'Approved bank allocation 2,000 / 1,500 / 1,500 MT', ref: 'T-208' },
+  { t: '26 Aug 2025 08:50', who: 'Treasury Team', what: 'Submitted bank allocation for approval', ref: 'T-208' },
+  { t: '25 Aug 2025 18:02', who: 'Trade Approver', what: 'Approved vessel MT Aurora; class accepted by hand: Bureau Veritas, IACS member', ref: 'T-208' },
+  { t: '25 Aug 2025 16:40', who: 'Trade User', what: 'Accepted origin variance: contract origin wider than TC', ref: 'T-208' },
+  { t: '25 Aug 2025 11:20', who: 'Treasury User', what: 'Changed confidence thresholds to 90 and 80', ref: 'Admin' },
+  { t: '24 Aug 2025 14:22', who: 'Audit', what: 'Exported R9 Audit trail to Excel', ref: 'MIS' },
 ];
 
 export const reports: Report[] = [

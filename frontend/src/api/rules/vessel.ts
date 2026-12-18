@@ -3,7 +3,7 @@
 // starts empty; while a limit is empty the line says "Check by hand". The system never converts units
 // or guesses a value: a value it cannot judge is "Check by hand" and a missing value is flagged.
 // Scope: BRD S3-W05, S3-W06, S3-F02 to S3-F05, S3-A04; defaults Q7, Q8, Q-S3-A04-1, Q-S3-F03-1, Q-S3-F04-1.
-// Pure functions; the mock uses them and the backend owns the real rule.
+// Pure functions; the test data uses them and the backend owns the real rule.
 import type { CheckResult, Lists, Rule } from '../types';
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];

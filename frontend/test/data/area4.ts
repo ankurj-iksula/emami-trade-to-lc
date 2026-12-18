@@ -8,13 +8,16 @@
 //   - quote values are proposals Treasury confirms or edits; each edit keeps the value in the reply (Q-S4-A04-2)
 //   - no approval with a missing quote, a missing funding code or a passed validity date (Q-S4-F03-1, Q-S4-F08-1)
 //   - a different user approves (Q-S4-A06-1); reopening puts LC drafts on hold (Q-S4-A07-1)
+//   - a substituted vessel closes the request and starts a new one; the closed request is kept read
+//     only and every command on it is refused (Q-S4-M04-1)
 // Errors: ApiError with a sentence the user can act on (400 for bad input, 409 for a rule).
-import { ApiError } from '../contract';
-import { qtyBand } from '../domain';
-import type { AuditEntry, Bank, Financing, Mail, Quote, QuoteKey, TradeDetail } from '../types';
-import { approvedVessel } from './area123';
+import { ApiError } from '@/api/contract';
+import { todayIso } from '@/lib/clock';
+import { qtyBand } from '@/api/domain';
+import type { AuditEntry, Bank, Financing, Mail, Quote, QuoteKey, TradeDetail } from '@/api/types';
+import { detail123 } from './area123';
 import { holdPacks, packsOf } from './area5';
-import { financing as seed, financingAudit } from './seedFinancing';
+import { closedFinancing as closedSeed, financing as seed, financingAudit } from './seedFinancing';
 import { advance, db, find, log, me, nowStamp, type Handlers } from './state';
 
 const clone = <T,>(v: T): T => structuredClone(v);
@@ -29,9 +32,11 @@ export const QUOTE_LABEL: Record<QuoteKey, string> = {
 // ---- Store ---------------------------------------------------------------------------------
 
 let store: Record<string, Financing> | null = null;
+/** Closed earlier requests for each trade, newest first. */
+let closedStore: Record<string, Financing[]> = {};
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-/** '17 Dec 2026 09:15' as a sortable number; 0 when it cannot be read. */
+/** '26 Aug 2025 09:15' as a sortable number; 0 when it cannot be read. */
 function stampValue(s: string) {
   const m = /^(\d{1,2}) (\w{3}) (\d{4})(?: (\d{2}):(\d{2}))?/.exec(s);
   if (!m) return 0;
@@ -78,6 +83,7 @@ function linkDemoMails(id: string, f: Financing) {
 function S(): Record<string, Financing> {
   if (store) return store;
   store = clone(seed);
+  closedStore = clone(closedSeed);
   for (const [id, f] of Object.entries(store)) { if (find.trade(id)) linkDemoMails(id, f); }
   for (const e of financingAudit) if (find.trade(e.ref)) placeAudit(clone(e));
   return store;
@@ -92,39 +98,73 @@ function rfqMail(id: string, bank: Bank, at: string, email: { subject: string; b
 
 // ---- Exports used by the other areas ------------------------------------------------------
 
-/** The step 4 part of a trade's detail. */
-export function detail4(id: string): Pick<TradeDetail, 'financing'> {
+/** The step 4 part of a trade's detail: the current request and the closed earlier ones, newest first. */
+export function detail4(id: string): Pick<TradeDetail, 'financing' | 'closedFinancing'> {
   const f = S()[id];
-  return { financing: f ? clone(f) : null };
+  return { financing: f ? clone(f) : null, closedFinancing: clone(closedStore[id] ?? []) };
 }
 /** The trade's financing request, if one exists. */
 export function financingOf(id: string): Financing | undefined { return S()[id]; }
 
-/** Creates the financing request when the vessel is approved (Q-S4-A01-1), logged as System. One per contract and vessel. */
+/** The vessel approved last on the trade. A substitute is a new nomination, so the newest approved one counts. */
+function approvedNow(id: string): { name: string | null; imo: string | null } {
+  const n = [...detail123(id).nominations].reverse().find((x) => x.status === 'approved');
+  const t = find.trade(id);
+  return { name: n?.vesselName || find.vessel(t?.vessel)?.name || null, imo: n?.imo ?? t?.vessel ?? null };
+}
+/** For MIS: name of the vessel approved last on the trade, or null before step 3 is approved. */
+export function currentVessel(id: string): string | null {
+  return find.trade(id)?.status[3] === 'done' ? approvedNow(id).name : null;
+}
+/** IMO number of the vessel each current request was made for, when known. */
+const requestImo: Record<string, string | null> = {};
+const sameVessel = (f: Financing, v: { name: string | null; imo: string | null }) => {
+  const imo = requestImo[f.id] ?? (f.vessel ? db.vessels.find((x) => x.name.toLowerCase() === f.vessel!.toLowerCase())?.imo ?? null : null);
+  if (imo && v.imo) return imo.replace(/\D/g, '') === v.imo.replace(/\D/g, '');
+  return (f.vessel ?? '').trim().toLowerCase() === (v.name ?? '').trim().toLowerCase();
+};
+
+/**
+ * Creates the financing request when the vessel is approved (Q-S4-A01-1), logged as System. One per
+ * contract and vessel: approving the same vessel again makes no second request. When a different vessel
+ * is approved after a request exists, the old request is closed with the reason and kept read only,
+ * and a new request is made for the new vessel (Q-S4-M04-1).
+ */
 export function createFinancing(id: string): void {
   const t = find.trade(id);
   if (!t) return;
-  const vessel = approvedVessel(id)?.name ?? find.vessel(t.vessel)?.name ?? null;
-  // One request per contract and vessel: approving the same vessel again makes no second request.
-  if (S()[id]) return;
-  S()[id] = {
-    id: `FR-${id.replace(/^T-/, '')}`, contractNo: t.contractNo ?? null, vessel, createdAt: nowStamp(),
+  const v = approvedNow(id);
+  const old = S()[id];
+  if (old && sameVessel(old, v)) return;
+  const closed = closedStore[id] ?? [];
+  if (old) {
+    const at = nowStamp();
+    Object.assign(old, { status: 'closed', closedReason: `Vessel substituted: ${old.vessel ?? 'the earlier vessel'} replaced by ${v.name ?? 'the new vessel'}`, closedAt: at } satisfies Partial<Financing>);
+    closedStore[id] = [old, ...closed];
+    log(`Financing request closed. ${old.closedReason}`, id, undefined, 'System');
+  }
+  const base = `FR-${id.replace(/^T-/, '')}`;
+  const count = (closedStore[id] ?? []).length;
+  const f: Financing = {
+    id: count ? `${base}-${count + 1}` : base, contractNo: t.contractNo ?? null, vessel: v.name, createdAt: nowStamp(),
     banks: [], alloc: {}, status: 'open', returnReason: null, rfq: {}, rfqSentAt: {}, rfqMail: {}, quotes: {},
   };
-  log(`Financing request created for contract ${t.contractNo ?? 'not recorded'}, vessel ${vessel ?? 'not recorded'}`, id, undefined, 'System');
+  S()[id] = f;
+  requestImo[f.id] = v.imo;
+  log(`Financing request created for contract ${t.contractNo ?? 'not recorded'}, vessel ${v.name ?? 'not recorded'}`, id, undefined, 'System');
 }
 
 /** Puts the financing request back to open after an earlier step is reopened. */
 export function reopenFinancing(id: string, _reason: string): void {
   const f = S()[id];
-  if (!f || f.status === 'open') return;
+  if (!f || f.status === 'open' || f.status === 'closed') return;
   f.status = 'open';
   f.approvedBy = undefined; f.approvedAt = undefined; f.submittedAt = undefined; f.preparedBy = undefined; f.returnReason = null;
 }
 
 // ---- Rules ---------------------------------------------------------------------------------
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => todayIso();
 export const isExpired = (q: Quote | null | undefined) => !!q?.validUntil && q.validUntil < today();
 const bankName = (b: string) => find.bank(b)?.name ?? b;
 
@@ -149,6 +189,7 @@ export function allocationProblems(id: string, f: Financing): string[] {
 function open(id: string) {
   const f = S()[id];
   if (!f) throw new ApiError('There is no financing request for this trade yet. It is made when the vessel is approved.', 409);
+  if (f.status === 'closed') throw new ApiError(`This financing request is closed and cannot be changed${f.closedReason ? ` (${f.closedReason})` : ''}. Work on the current request instead.`, 409);
   return f;
 }
 function editable(id: string) {
@@ -212,7 +253,7 @@ export const h4: Partial<Handlers> = {
     const qty = f.alloc[bank.id] ?? 0;
     f.banks = f.banks.filter((b) => b !== bank.id);
     delete f.alloc[bank.id]; delete f.rfq[bank.id]; delete f.quotes[bank.id]; delete f.rfqSentAt[bank.id]; delete f.rfqMail[bank.id];
-    log(`Removed ${bank.name} from the allocation`, id, { field: `${bank.name} allocated quantity (MT)`, from: String(qty), to: null });
+    log(`Removed ${bank.name} from the allocation`, id, { field: `${bank.name} allocated quantity (MT)`, from: fmt(qty), to: null });
   },
   setAllocation: (id, a) => {
     const f = editable(id);
@@ -223,7 +264,7 @@ export const h4: Partial<Handlers> = {
     f.alloc[bank.id] = a.qty;
     const q = f.quotes[bank.id];
     if (q && f.rfq[bank.id] !== 'none') q.qtyChanged = true;
-    log(`Changed the allocation for ${bank.name}`, id, { field: `${bank.name} allocated quantity (MT)`, from: String(from), to: String(a.qty) });
+    log(`Changed the allocation for ${bank.name}`, id, { field: `${bank.name} allocated quantity (MT)`, from: fmt(from), to: fmt(a.qty) });
   },
   sendRfq: (id, a) => {
     const f = editable(id);

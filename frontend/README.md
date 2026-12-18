@@ -24,17 +24,14 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. By default the screens run on demo data in the browser.
+Open http://localhost:5173 with the Django backend running on port 8000. To use another backend
+address, copy `.env.example` to `.env` and change `VITE_BACKEND_URL`.
 
-To use the Django backend, copy `.env.example` to `.env` and set:
-
-```
-VITE_API_MODE=live
-VITE_BACKEND_URL=http://localhost:8000
-```
-
-The dev server forwards `/api` to the backend, so the session cookie and CSRF token work as in
+The app holds no demo data: it starts empty and shows what the server sends. The dev server forwards `/api` to the backend, so the session cookie and CSRF token work as in
 production. Every endpoint and payload is listed in `API_CONTRACT.md`.
+
+To check the screens without a backend, run `npm run dev:test`. It starts the same screens on the
+test data in `test/`, with a "Sign in as" menu. The build never includes that folder.
 
 Other commands: `npm run typecheck`, `npm run build` (output in `dist/`), `npm run preview`.
 
@@ -52,7 +49,8 @@ the same way. When the policy allows the native binaries, the override can be re
 | `src/styles/theme.css` | Design tokens. Change Emami's brand colours here and only here |
 | `src/components/ui` | The UI kit: Button, Card, form controls, Tabs, Table, Dialog, Drawer, Menu, Toast, badges, states |
 | `src/components/layout` | App shell: sidebar, top bar with search and notifications, page header, sticky action bar |
-| `src/api` | `types.ts` (data shapes), `contract.ts` (the API and the trade actions), `live.ts`, `mock/`, `index.ts` (query hooks) |
+| `src/api` | `types.ts` (data shapes), `contract.ts` (the API and the trade actions), `live.ts`, `index.ts` (query hooks) |
+| `test` | Test data and the entry for `npm run dev:test`. Not part of the app or its build |
 | `src/features/home` | My work |
 | `src/features/mailbox` | Mailbox with reading pane |
 | `src/features/trades` | Trade list, step queues and the trade workspace (`workspace/Step1` to `Step5`, `Timeline`) |

@@ -9,6 +9,8 @@ import { cn } from '@/lib/cn';
 export type FieldKind = 'text' | 'number' | 'select' | 'switch' | 'textarea' | 'lines' | 'multi';
 export interface FieldDef<T> {
   key: keyof T & string; label: string; kind?: FieldKind; options?: Option[]; required?: boolean;
+  /** Text for a multi field without options: says which master to fill first. */
+  none?: string;
   hint?: ReactNode; readOnly?: boolean; wide?: boolean; min?: number; max?: number;
   validate?: (value: unknown, row: T) => string | undefined;
 }
@@ -44,6 +46,33 @@ export function MasterForm<T>({ fields, draft, setDraft, errors }: { fields: Fie
   );
 }
 
+/** The record as plain text, for users who may view the masters but not change them. */
+export function MasterView<T>({ fields, draft }: { fields: FieldDef<T>[]; draft: Draft }) {
+  const text = (f: FieldDef<T>): ReactNode => {
+    const v = draft[f.key];
+    if (f.kind === 'switch') return v ? 'Yes' : 'No';
+    if (f.kind === 'select') return f.options?.find((o) => o.value === String(v ?? ''))?.label ?? (v ? String(v) : null);
+    if (f.kind === 'multi') return ((v as string[] | undefined) ?? []).map((x) => f.options?.find((o) => o.value === x)?.label ?? x).join(', ') || null;
+    if (f.kind === 'lines') { const l = ((v as string[] | undefined) ?? []).filter((x) => x.trim()); return l.length ? <ol className="list-decimal space-y-0.5 pl-5">{l.map((x, i) => <li key={i}>{x}</li>)}</ol> : null; }
+    if (f.kind === 'number') return typeof v === 'number' && !Number.isNaN(v) ? String(v) : null;
+    return typeof v === 'string' && v.trim() ? v : null;
+  };
+  return (
+    <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+      {fields.map((f) => {
+        const wide = f.wide || f.kind === 'textarea' || f.kind === 'lines' || f.kind === 'multi';
+        const t = text(f);
+        return (
+          <div key={f.key} className={cn('min-w-0', wide && 'sm:col-span-2')}>
+            <dt className="text-sm text-ink-500">{f.label}</dt>
+            <dd className={cn('mt-0.5 whitespace-pre-line break-words text-base', t == null && 'text-ink-500')}>{t ?? 'Not recorded'}</dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
+}
+
 function FieldControl<T>({ f, value, onChange, error }: { f: FieldDef<T>; value: unknown; onChange: (v: unknown) => void; error?: string }) {
   const kind = f.kind ?? 'text';
   const wide = f.wide || kind === 'textarea' || kind === 'lines' || kind === 'multi';
@@ -61,13 +90,14 @@ function FieldControl<T>({ f, value, onChange, error }: { f: FieldDef<T>; value:
             <Checkbox key={o.value} label={o.label} checked={list.includes(o.value)}
               onChange={(c) => onChange(c ? [...list, o.value] : list.filter((x) => x !== o.value))} />
           ))}
+          {!f.options?.length && <p className="col-span-full text-sm text-ink-600">{f.none ?? 'Nothing to choose from yet.'}</p>}
         </div>
         {error && <p className="mt-1.5 text-sm text-bad">{error}</p>}
       </fieldset>
     );
   }
   return (
-    <Field label={f.label + (f.required ? '' : ' (optional)')} hint={f.hint} error={error} className={cn(wide && 'sm:col-span-2')}>
+    <Field label={f.label + (f.required || f.readOnly || kind === 'select' ? '' : ' (optional)')} hint={f.hint} error={error} className={cn(wide && 'sm:col-span-2')}>
       {(id, d) => {
         if (kind === 'select') return <Select id={id} value={String(value ?? '')} onChange={onChange} options={f.options ?? []} label={f.label} />;
         if (kind === 'textarea') return <Textarea id={id} aria-describedby={d} value={String(value ?? '')} invalid={!!error} readOnly={f.readOnly} onChange={(e) => onChange(e.target.value)} />;

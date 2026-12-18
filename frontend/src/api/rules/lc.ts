@@ -1,9 +1,10 @@
-// Purpose: the LC draft rules shared by the mock adapter and the Step 5 screen: the MT 700 field
+// Purpose: the LC draft rules shared by the Step 5 screen and the test data: the MT 700 field
 // list of one draft (each value with its source), the document list from the issuing bank's own
 // template set, what is still missing before submit, the amount in words and the LC register row.
 // Pure functions, no side effects. The backend owns the real rules; these follow the same defaults:
 // - values come from the confirmed contract, master data, the approved allocation or the bank
 //   template, and a required field with no source shows "To fill" (S5-W04, Q-S5-A05-2);
+// - 46A and 47A come from the supplier's two clause lists; 48, 71B and 78 from the bank's own text;
 // - quantity, price, LC amount, currency, issuing bank, funding code and confirmation cost are
 //   locked on the draft (Q-S5-A08-1);
 // - the expiry date is entered by the user, the contract's expiry rule is shown beside it (Q-S5-F12-1);
@@ -99,8 +100,9 @@ export function termsFromFields(fields: TcField[]): Terms {
   return Object.fromEntries(fields.map((f) => [f.key, f.found === false || !f.value?.trim() ? null : f.value.trim()])) as Terms;
 }
 
-/** The supplier clauses split into documents required (46A) and additional conditions (47A).
- *  A clause line that starts with "46A" goes into 46A; every other line goes into 47A. */
+/** Splits an old single clause list into documents required (46A) and additional conditions (47A).
+ *  Used only for a supplier whose two lists are both empty: a line that starts with "46A" goes into
+ *  46A, every other line goes into 47A. */
 export function splitClauses(clauses: string[]): { docs: string[]; conditions: string[] } {
   const docs: string[] = [], conditions: string[] = [];
   for (const raw of clauses) {
@@ -112,6 +114,23 @@ export function splitClauses(clauses: string[]): { docs: string[]; conditions: s
   }
   return { docs, conditions: conditions.filter(Boolean) };
 }
+
+const clean = (lines: string[] | null | undefined) => (lines ?? []).map((x) => x.trim()).filter(Boolean);
+
+/** The supplier's 46A documents required and 47A additional conditions, from the Supplier Master.
+ *  The two separate lists win; the old joined clause list is read only when both are empty. */
+export function supplierClauses(s: Pick<Supplier, 'clauses' | 'documents' | 'conditions'>): { docs: string[]; conditions: string[] } {
+  const docs = clean(s.documents), conditions = clean(s.conditions);
+  if (docs.length || conditions.length) return { docs, conditions };
+  return splitClauses(clean(s.clauses));
+}
+/** Whether the supplier has any standard clause. LC drafts cannot be made without one (Q-S5-F22-1). */
+export function hasClauses(s: Pick<Supplier, 'clauses' | 'documents' | 'conditions'> | null | undefined): boolean {
+  if (!s) return false;
+  const c = supplierClauses(s);
+  return c.docs.length + c.conditions.length > 0;
+}
+
 const numbered = (lines: string[]) => lines.map((l, i) => `${i + 1}. ${l}`).join('\n');
 
 // ---- MT 700 fields -------------------------------------------------------------------------
@@ -128,16 +147,16 @@ export interface SwiftCtx {
 export function swiftFields({ terms, contractNo, pack, bank, supplier, banks, vessel }: SwiftCtx): SwiftField[] {
   const T = (k: ContractKey) => terms[k]?.trim() || '';
   const price = pack.qty ? pack.amount / pack.qty : 0;
-  const clauses = splitClauses(supplier.clauses);
+  const clauses = supplierClauses(supplier);
   const nominated = T('advisingBank');
   const nominatedBank = nominated ? banks.find((b) => nominated.toLowerCase().includes(b.name.toLowerCase()) || (!!b.swift && nominated.toUpperCase().includes(b.swift))) : undefined;
-  // Fields 48, 71B and 78 are fixed text in the bank's Annexure I template (Q-S5-A05-2).
-  const tpl = bank.templates.find((t) => t.kind === 'annexure') ?? null;
-  const fromTpl = (tag: string) => (tpl ? `As written in the ${bank.short} template "${tpl.name}", field ${tag}` : '');
+  // Fields 48, 71B and 78 are the issuing bank's own wording, kept in the Bank Master.
+  const bankText = (k: keyof Bank['bankText']) => bank.bankText?.[k]?.trim() ?? '';
+  const noText = `${bank.short} has no text for this field in the Bank Master. Ask the admin to add it (Admin, Banks and templates), or type it here.`;
   const goods = T('commodity')
     ? `${pack.qty.toLocaleString('en-US')} MT ${T('commodity')}${T('quality') ? `, ${T('quality')}` : ''}, at USD ${money(price)} per MT${T('parity') ? ` ${T('parity')}` : ''}${T('origin') ? `. Origin: ${T('origin')}` : ''}.`
     : '';
-  const F = (key: string, tag: string, label: string, value: string, source: SourceTag, o: { locked?: boolean; required?: boolean } = {}): SwiftField =>
+  const F = (key: string, tag: string, label: string, value: string, source: SourceTag, o: { locked?: boolean; required?: boolean; hint?: string } = {}): SwiftField =>
     ({ key, tag, label, value, source, ...o });
   const req = { required: true };
   const lock = { locked: true, required: true };
@@ -170,13 +189,13 @@ export function swiftFields({ terms, contractNo, pack, bank, supplier, banks, ve
     F('vessel', '', 'Vessel name and IMO number', vessel ? `${vessel.name}${vessel.imo ? `, IMO ${vessel.imo}` : ''}` : '', 'mst'),
     F('documentsRequired', '46A', 'Documents required', numbered(clauses.docs), 'mst', req),
     F('additionalConditions', '47A', 'Additional conditions', numbered(clauses.conditions), 'mst', req),
-    F('presentation', '48', 'Period for presentation', fromTpl('48'), 'tpl', req),
+    F('presentation', '48', 'Period for presentation', bankText('presentation'), 'mst', { required: true, ...(bankText('presentation') ? {} : { hint: noText }) }),
     F('confirmation', '49', 'Confirmation instructions', '', 'user', req),
     F('reimbursingBank', '53D', 'Reimbursing bank', '', 'user'),
     F('adviseThrough', '57D', 'Advise through bank', nominated, 'sc'),
-    F('charges', '71B', 'Charges', fromTpl('71B'), 'tpl', req),
+    F('charges', '71B', 'Charges', bankText('charges'), 'mst', { required: true, ...(bankText('charges') ? {} : { hint: noText }) }),
     F('senderInfo', '72', 'Sender to receiver information', '', 'user'),
-    F('instructions', '78', 'Instructions to the paying, accepting or negotiating bank', fromTpl('78'), 'tpl', req),
+    F('instructions', '78', 'Instructions to the paying, accepting or negotiating bank', bankText('instructions'), 'mst', { required: true, ...(bankText('instructions') ? {} : { hint: noText }) }),
     F('fundingCode', '', 'Funding code', pack.fundingCode ?? '', 'fin', lock),
     F('confirmationCost', '', 'Confirmation cost', pack.confPct != null ? `${pack.confPct.toFixed(2)}% per year` : '', 'fin', lock),
   ];
@@ -185,7 +204,9 @@ export function swiftFields({ terms, contractNo, pack, bank, supplier, banks, ve
     const e = pack.edits[d.key];
     if (d.locked || d.key === 'expiryDate' || e == null) return d;
     const differs = d.source === 'sc' && !!d.value && e.trim() !== d.value;
-    return { ...d, value: e, edited: true, ...(differs ? { contractValue: d.value } : {}) };
+    const { hint: _unused, ...rest } = d; // the "no text in the master" hint no longer applies once typed
+    void _unused;
+    return { ...rest, value: e, edited: true, ...(differs ? { contractValue: d.value } : {}) };
   });
 }
 
@@ -232,10 +253,11 @@ export function docStates(pack: Pack, fields: SwiftField[]): PackDoc[] {
 }
 
 /** Why a document is or is not ready, in words the user can act on. */
-export function docNote(doc: PackDoc, bankShort: string): string {
+export function docNote(doc: PackDoc, bankShort: string, made = true): string {
   if (doc.state === 'byHand') return `${bankShort} has no stamp paper template. Arrange the stamp paper by hand.`;
   if (doc.state === 'ready') return doc.templateId ? `Filled from the ${bankShort} template.` : 'Attached by the user.';
   if (doc.templateId == null) return 'Attach the current policy copy under Declarations.';
+  if (!made) return 'Not generated yet.';
   const why: Partial<Record<TemplateKind, string>> = {
     fema: 'Complete the FEMA declaration under Declarations.', ogl: 'Set the OGL status under Declarations.', insurance: 'Enter the insurance value under Declarations.',
     form: 'Some LC fields are still to fill.', annexure: 'Some LC fields are still to fill.',

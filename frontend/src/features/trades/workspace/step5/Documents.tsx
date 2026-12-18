@@ -13,17 +13,17 @@ import { Icon } from '@/components/ui/Icon';
 import { plural, when } from '@/lib/format';
 import { useLookups, useWork } from '../context';
 
-const STATE = { ready: { tone: 'ok', label: 'Ready' }, missing: { tone: 'warn', label: 'Missing' }, byHand: { tone: 'neutral', label: 'Arranged by hand' } } as const;
+const STATE = { ready: { tone: 'ok', label: 'Ready' }, missing: { tone: 'bad', label: 'Missing' }, byHand: { tone: 'neutral', label: 'Arranged by hand' } } as const;
 
-function DocRow({ doc, bankShort }: { doc: PackDoc; bankShort: string }) {
+function DocRow({ doc, bankShort, made }: { doc: PackDoc; bankShort: string; made: boolean }) {
   const s = STATE[doc.state];
   return (
     <li className="border-b border-line px-5 py-3 last:border-b-0">
       <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
         <Icon name="file" className="mt-0.5 text-ink-500" />
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2"><span className="text-base font-medium">{doc.name}</span><Badge tone={s.tone}>{s.label}</Badge></div>
-          <div className="text-sm text-ink-600">{doc.templateId ? `${TEMPLATE_KIND[doc.kind]}. ` : ''}{docNote(doc, bankShort)}</div>
+          <div className="flex flex-wrap items-center gap-2"><span className="text-base font-medium">{doc.name}</span>{doc.state === 'ready' ? <span className="text-sm text-ink-500">{s.label}</span> : <Badge tone={s.tone}>{s.label}</Badge>}</div>
+          <div className="text-sm text-ink-600">{doc.templateId ? `${TEMPLATE_KIND[doc.kind]}. ` : ''}{docNote(doc, bankShort, made)}</div>
           {doc.enclosures && (
             <div className="mt-2 text-sm">
               <div className="font-medium text-ink-800">Enclosures listed in the letter ({doc.enclosures.length})</div>
@@ -31,7 +31,7 @@ function DocRow({ doc, bankShort }: { doc: PackDoc; bankShort: string }) {
             </div>
           )}
         </div>
-        <div className="flex flex-wrap gap-1.5 max-md:basis-full max-md:pl-7">
+        <div className="flex flex-wrap gap-2 max-md:basis-full max-md:pl-7">
           <OpenFile id={doc.pdfFileId} label="Open PDF" size="sm" variant="ghost" />
           <OpenFile id={doc.wordFileId} label="Download Word" size="sm" />
           {doc.templateId && <OpenFile id={doc.pdfFileId} label="Download PDF" size="sm" />}
@@ -45,16 +45,17 @@ export function DocumentsTab({ pack, editable }: { pack: Pack; editable: boolean
   const { act, busy } = useWork();
   const b = useLookups().bank(pack.bank);
   const templates = pack.docs.filter((d) => d.templateId).length;
+  const made = !!pack.generatedAt;
   const ready = pack.docs.filter((d) => d.state === 'ready').length;
   return (
     <Card>
       <CardHeader level={3} title={`${b?.short ?? 'Bank'} document set`}
-        meta={`${ready} of ${plural(pack.docs.length, 'document')} ready. ${plural(templates, 'template')} filled, last on ${when(pack.generatedAt)}.`}
-        actions={editable ? <Button size="sm" icon="refresh" busy={busy} onClick={() => act({ type: 'generatePack', bank: pack.bank }, 'Documents generated again', { description: "The bank's current templates are used." })}>Generate again with current templates</Button> : undefined} />
+        meta={`${ready} of ${plural(pack.docs.length, 'document')} ready. ${made ? `${plural(templates, 'template')} filled, last on ${when(pack.generatedAt)}.` : 'The documents are not generated yet.'}`}
+        actions={editable ? <Button size="sm" icon={made ? 'refresh' : 'file'} variant={made ? 'secondary' : 'primary'} busy={busy} onClick={() => act({ type: 'generatePack', bank: pack.bank }, made ? 'Documents generated again' : 'Documents generated', { description: "The bank's current templates are used." })}>{made ? 'Generate again with current templates' : 'Generate documents'}</Button> : undefined} />
       {pack.docs.length === 0
-        ? <Empty icon="file" title="No documents yet">The documents are generated from the bank's templates when the LC draft is made.</Empty>
-        : <ul>{pack.docs.map((d) => <DocRow key={d.templateId ?? d.name} doc={d} bankShort={b?.short ?? 'The bank'} />)}</ul>}
-      <p className="border-t border-line px-5 py-3 text-sm text-ink-500">Documents are produced unsigned, for signature by hand. Word and PDF copies carry the same values.</p>
+        ? <Empty icon="file" title="No documents yet">This bank has no document templates yet. An administrator adds them on the Banks and templates page.</Empty>
+        : <ul>{pack.docs.map((d) => <DocRow key={d.templateId ?? d.name} doc={d} bankShort={b?.short ?? 'The bank'} made={made} />)}</ul>}
+      <p className="border-t border-line px-5 py-3 text-sm text-ink-500">Documents are produced unsigned, for signature by hand.{pack.docs.some((d) => d.wordFileId && d.pdfFileId) && ' Word and PDF copies carry the same values.'}</p>
     </Card>
   );
 }

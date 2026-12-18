@@ -7,7 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useMails } from '@/api';
 import { fieldLabel } from '@/api/rules/fields';
 import type { EmailDraft, FieldDoc, StoredDoc, TcField } from '@/api/types';
-import { Button, IconButton } from '@/components/ui/Button';
+import { Button, IconButton, LinkButton } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Badge, Callout, Confidence, StateText } from '@/components/ui/display';
 import { Field, Input, Segmented, Select, Textarea } from '@/components/ui/form';
@@ -38,13 +38,13 @@ export function EmailDrawer({ open, onOpenChange, title, draft, send, sendLabel 
       footer={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="primary" icon="send" busy={busy} onClick={go}>{sendLabel}</Button></>}>
       <div className="space-y-4">
         <Field label="To" error={tried && toBad ? 'Enter one valid email address.' : undefined}>{(id, x) => <Input id={id} aria-describedby={x} invalid={tried && toBad} value={d.to} onChange={(e) => setD({ ...d, to: e.target.value })} />}</Field>
-        <Field label="Copy to" hint="Separate addresses with commas." error={tried && ccBad ? 'One of these addresses is not valid.' : undefined}>{(id, x) => <Input id={id} aria-describedby={x} invalid={tried && ccBad} value={d.cc} onChange={(e) => setD({ ...d, cc: e.target.value })} />}</Field>
+        <Field label="Copy to" error={tried && ccBad ? 'One of these addresses is not valid.' : undefined}>{(id, x) => <Input id={id} aria-describedby={x} invalid={tried && ccBad} placeholder="Optional. Separate addresses with commas." value={d.cc} onChange={(e) => setD({ ...d, cc: e.target.value })} />}</Field>
         <Field label="Subject" error={tried && !d.subject.trim() ? 'Enter a subject.' : undefined}>{(id) => <Input id={id} value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} />}</Field>
-        <Field label="Message">{(id) => <Textarea id={id} rows={10} value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })} />}</Field>
+        <Field label="Message">{(id) => <Textarea id={id} rows={14} value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })} />}</Field>
         {d.attachments.length > 0 && (
           <div>
-            <div className="mb-1.5 text-sm font-medium text-ink-800">Attachments</div>
-            <ul className="space-y-1.5">{d.attachments.map((a) => <li key={a} className="flex items-center gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-sm"><Icon name="file" className="text-ink-500" />{a}</li>)}</ul>
+            <div className="mb-1.5 text-sm font-medium text-ink-800">Attachments ({d.attachments.length})</div>
+            <ul className="divide-y divide-line overflow-hidden rounded-md border border-line bg-surface-2">{d.attachments.map((a) => <li key={a} className="flex min-w-0 items-center gap-2 px-3 py-1.5 text-sm"><Icon name="file" className="shrink-0 text-ink-500" /><span className="min-w-0 truncate">{a}</span></li>)}</ul>
           </div>
         )}
       </div>
@@ -74,7 +74,7 @@ interface RowProps {
   /** Extra line under the value. */
   extra?: ReactNode;
   /** Text for an empty value and the line under it, when "Not found" does not fit (a choice from a master). */
-  empty?: { text: string; hint: string };
+  empty?: { text: string; hint?: string };
 }
 
 /** One extracted field: value, confidence, not found state, how it was read, and the user's actions. */
@@ -89,53 +89,67 @@ export function FieldRow({ doc, f, editable, required, display = (v) => v, edito
     setEdit(null);
   };
   const diffOpen = f.bodyValue != null && !f.checked;
+  const blocking = !!required && !f.value && !f.manual;
+  const checkedMark = <span className="inline-flex h-8 items-center gap-1 text-sm font-medium text-ok"><Icon name="check" />Checked</span>;
   return (
-    <li className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-b border-line px-5 py-3 last:border-b-0 sm:grid-cols-[11rem_minmax(0,1fr)_auto]', !f.checked && 'bg-warn-soft/40')}>
-      <div className="text-sm text-ink-600 max-sm:col-span-2">{label}{required && <span className="text-ink-500"> (required)</span>}</div>
+    <li data-open={!f.checked || undefined} className={cn('grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-1.5 border-b border-line px-5 py-3 last:border-b-0 sm:grid-cols-[11rem_minmax(0,1fr)_3.5rem_2rem_10rem] sm:items-start',
+      blocking ? 'bg-bad-soft/60' : diffOpen && 'bg-warn-soft/40')}>
+      <div className="flex min-w-0 items-start gap-2 pt-0.5 text-sm text-ink-600">
+        <span aria-hidden="true" className={cn('mt-1.5 size-1.5 shrink-0 rounded-full', f.checked ? 'bg-transparent max-sm:hidden' : 'bg-warn-dot')} />
+        <span className="min-w-0">
+          {label}{!f.checked && <span className="sr-only"> (to check)</span>}
+          {blocking && <span className="block text-xs font-medium text-bad">Required</span>}
+        </span>
+      </div>
       {edit != null ? (
-        <div className="flex min-w-0 flex-wrap gap-2 max-sm:col-span-2">
+        <div className="flex min-w-0 flex-wrap gap-2">
           <div className="min-w-0 flex-1 basis-48">
             {editor ? editor(edit, setEdit) : <Input autoFocus aria-label={`Value for ${label}`} value={edit} onChange={(e) => setEdit(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void save(); if (e.key === 'Escape') setEdit(null); }} />}
           </div>
-          <Button size="sm" variant="primary" busy={busy} disabled={!edit.trim()} onClick={() => void save()}>Save</Button>
           <Button size="sm" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button>
+          <Button size="sm" busy={busy} disabled={!edit.trim()} onClick={() => void save()}>Save</Button>
         </div>
       ) : (
         <div className="min-w-0">
           {f.value ? <div className="break-words text-base font-medium text-ink-950">{display(f.value)}</div>
             : <StateText tone={required ? 'bad' : 'warn'}>{empty?.text ?? `Not found in the ${DOC_NAME[doc]}`}</StateText>}
-          <div className="mt-1 flex flex-wrap items-center gap-1.5">
-            {f.manual && <Badge tone="info" icon="edit">Entered by hand</Badge>}
+          {(f.manual || f.worked) && <div className="mt-1 flex flex-wrap items-center gap-2">
+            {f.manual && <Badge tone="neutral" icon="edit">Entered by hand</Badge>}
             {f.worked && <Badge tone="warn">Worked out, not read</Badge>}
-          </div>
-          {f.worked && f.raw && <div className="mt-0.5 text-sm text-ink-600">Worked out from &quot;{f.raw}&quot; in the {DOC_NAME[doc]}. Check the date.</div>}
-          {f.edited && <div className="mt-0.5 text-sm text-ink-500">Changed from <span className="line-through">{f.original ? display(f.original) : 'empty'}</span>{f.editedBy && <> by {f.editedBy}{f.editedAt && <>, {when(f.editedAt)}</>}</>}</div>}
-          {f.manual && !f.edited && f.editedBy && <div className="mt-0.5 text-sm text-ink-500">Typed by {f.editedBy}{f.editedAt && <>, {when(f.editedAt)}</>}</div>}
-          {f.raw && !f.worked && !f.edited && doc !== 'tc' && <div className="mt-0.5 text-sm text-ink-500">Read as: {f.raw}</div>}
-          {f.raw && !f.worked && !f.edited && doc === 'tc' && f.key !== 'commodityMaster' && <div className="mt-0.5 text-sm text-ink-500">Read as: {f.raw}</div>}
-          {!f.value && !f.manual && <div className="mt-0.5 text-sm text-ink-600">{empty ? empty.hint : required ? 'Type it from the original document. You cannot confirm without it.' : editable ? 'Type it if the document gives it, or confirm that it is not there.' : 'The document does not give it.'}</div>}
+          </div>}
+          {f.worked && f.raw && <div className="mt-1 text-sm text-ink-600">Worked out from &quot;{f.raw}&quot; in the {DOC_NAME[doc]}. Check the date.</div>}
+          {f.edited && <div className="mt-1 text-sm text-ink-500">Changed from <span className="line-through">{f.original ? display(f.original) : 'empty'}</span>{f.editedBy && <> by {f.editedBy}{f.editedAt && <>, {when(f.editedAt)}</>}</>}</div>}
+          {f.manual && !f.edited && f.editedBy && <div className="mt-1 text-sm text-ink-500">Typed by {f.editedBy}{f.editedAt && <>, {when(f.editedAt)}</>}</div>}
+          {f.raw && !f.worked && !f.edited && !(doc === 'tc' && f.key === 'commodityMaster') && <div className="mt-1 text-sm text-ink-500">Read as: {f.raw}</div>}
+          {!f.value && !f.manual && <div className="mt-1 text-sm text-ink-600">{empty ? empty.hint : required ? 'Type it from the original document. You cannot confirm without it.' : editable ? 'Type it if the document gives it, or confirm that it is not there.' : 'The document does not give it.'}</div>}
           {f.bodyValue != null && (diffOpen ? (
-            <div className="mt-2 rounded-md border border-warn-line bg-warn-soft px-3 py-2 text-sm text-ink-800">
-              <div>The email body and the PDF differ. PDF: <strong>{display(f.original)}</strong>. Email body: <strong>{display(f.bodyValue)}</strong>.</div>
-              <div className="mt-0.5">The PDF value is used until you pick one.</div>
+            <div className="mt-2 text-sm text-ink-800">
+              <StateText tone="warn">The email body and the PDF differ</StateText>
+              <dl className="mt-1.5 grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-3 gap-y-1">
+                <dt className="text-ink-500">PDF</dt><dd className="font-medium text-ink-950">{display(f.original)}</dd>
+                <dt className="text-ink-500">Email body</dt><dd className="font-medium text-ink-950">{display(f.bodyValue)}</dd>
+              </dl>
+              <p className="mt-1.5 text-ink-600">The PDF value is used until you pick one.</p>
               {editable && <div className="mt-2 flex flex-wrap gap-2">
                 <Button size="sm" onClick={() => act({ type: 'pickValue', doc, key: f.key, from: 'pdf' }, `PDF value used for ${label}`)}>Use the PDF value</Button>
                 <Button size="sm" onClick={() => act({ type: 'pickValue', doc, key: f.key, from: 'body' }, `Email body value used for ${label}`)}>Use the email body value</Button>
               </div>}
             </div>
-          ) : <div className="mt-0.5 text-sm text-ink-500">The email body said {display(f.bodyValue)}. The PDF said {display(f.original)}. {f.value === f.bodyValue ? 'The email body value is used.' : 'The PDF value is used.'}</div>)}
+          ) : <div className="mt-1 text-sm text-ink-500">The email body said {display(f.bodyValue)}. The PDF said {display(f.original)}. {f.value === f.bodyValue ? 'The email body value is used.' : 'The PDF value is used.'}</div>)}
           {extra}
         </div>
       )}
-      <div className={cn('flex flex-wrap items-center justify-end gap-1.5 justify-self-end', !f.value && edit == null && 'max-sm:col-span-2 max-sm:justify-self-start')}>
-        {f.found && <Confidence value={f.confidence} thresholds={th} />}
-        {editable && edit == null && (<>
-          {f.edited || f.manual ? <IconButton size="sm" icon="undo" label={`Undo change to ${label}`} onClick={() => act({ type: 'revertField', doc, key: f.key }, `${label} restored`)} />
-            : <IconButton size="sm" icon="edit" label={f.value ? `Edit ${label}` : `Type ${label}`} onClick={() => setEdit(f.value)} />}
-          {f.checked ? <span className="inline-flex h-8 items-center gap-1 px-2 text-sm font-medium text-ok"><Icon name="check" />Checked</span>
-            : !diffOpen && (f.value || !required) && <Button size="sm" variant="ok" icon="check" onClick={() => act({ type: 'checkField', doc, key: f.key })}>{f.value ? 'Check' : 'Not in the document'}</Button>}
-        </>)}
-        {!editable && f.checked && <span className="inline-flex h-8 items-center gap-1 px-2 text-sm font-medium text-ok"><Icon name="check" />Checked</span>}
+      <div className="flex flex-wrap items-center justify-end gap-2 sm:contents">
+        <div className="flex h-8 items-center sm:justify-self-end">{f.found && <Confidence value={f.confidence} thresholds={th} checked={f.checked} />}</div>
+        <div className="flex h-8 items-center sm:justify-self-center">
+          {editable && edit == null && (f.edited || f.manual
+            ? <IconButton size="sm" icon="undo" label={`Undo change to ${label}`} onClick={() => act({ type: 'revertField', doc, key: f.key }, `${label} restored`)} />
+            : <IconButton size="sm" icon="edit" label={f.value ? `Edit ${label}` : `Type ${label}`} onClick={() => setEdit(f.value)} />)}
+        </div>
+        <div className="flex h-8 items-center sm:justify-self-end">
+          {f.checked ? checkedMark
+            : editable && edit == null && !diffOpen && (f.value || !required) && <Button size="sm" onClick={() => act({ type: 'checkField', doc, key: f.key })}><Icon name="check" className="text-ok" />{f.value ? 'Check' : 'Not in the document'}</Button>}
+        </div>
       </div>
     </li>
   );
@@ -153,7 +167,7 @@ export function FieldCard({ title, doc, fields, editable, order, row, actions, m
   const groups = [...new Set([...(order ?? []), ...fields.map((f) => f.group)])].filter((g) => fields.some((f) => f.group === g));
   return (
     <Card>
-      <CardHeader level={3} title={title} meta={meta ?? <>{fields.length - open.length} of {fields.length} checked{notFound > 0 && <>, {notFound} not found</>}</>}
+      <CardHeader level={3} title={title} meta={meta ?? <span className="inline-flex flex-wrap items-center gap-2 text-ink-600">{fields.length - open.length} of {fields.length} checked{notFound > 0 && <Badge tone="warn">{notFound} not found</Badge>}</span>}
         actions={<>{actions}<Segmented label={`${title}: which fields`} value={show} onChange={setShow} options={[{ value: 'all', label: 'All' }, { value: 'open', label: 'To check', count: open.length }]} /></>} />
       {list.length === 0 ? <div className="flex items-center gap-2 px-5 py-6 text-base text-ok"><Icon name="check" />Every field is checked.</div> :
         groups.map((g) => {
@@ -183,31 +197,66 @@ export function RevisionBanner({ kind }: { kind: 'tc' | 'contract' }) {
   const mail = mails.find((m) => m.id === r.mailId);
   const what = kind === 'tc' ? 'TC' : 'contract';
   const step = kind === 'tc' ? 1 : 2;
+  const changes = r.changes ?? [];
+  const n = changes.length;
+  const summary = n ? `It changes ${n} ${n === 1 ? 'term' : 'terms'}: ${changes.map((c) => c.label).join(', ')}.` : '';
   return (
-    <div className="mb-5">
-      <Callout tone="warn" title={`A revised ${what} arrived on ${when(r.receivedAt)}`}
-        action={canEdit && <div className="flex flex-wrap gap-2">
-          <Button onClick={() => confirm({ title: `Ignore the revised ${what}?`, body: `The current ${what} stays as it is. The revised one is kept in the mailbox.`, confirm: 'Ignore it', reasonLabel: 'Why are you ignoring it?' }, (reason) => act({ type: 'decideRevision', accept: false, reason }, `Revised ${what} ignored`))}>Ignore</Button>
-          <Button variant="primary" onClick={() => confirm({ title: `Accept the revised ${what}?`, body: `Its values replace the current ones. Step ${step} and every later step open again and must be approved again. Nothing already sent to a bank is recalled.`, confirm: 'Accept and reopen', reasonLabel: 'Why are you accepting it?' }, (reason) => act({ type: 'decideRevision', accept: true, reason }, `Revised ${what} accepted. Step ${step} is open again.`))}>Accept the revision</Button>
-        </div>}>
-        <p>It is held next to the current {what} and does not replace it on its own.</p>
-        {mail && <p className="mt-1 text-sm text-ink-600">Email: {mail.subject}. {mail.body.split('\n').filter(Boolean).slice(1, 2).join(' ')}</p>}
-      </Callout>
+    <div data-open>
+    <Callout tone="warn" title={`A revised ${what} arrived on ${when(r.receivedAt)}`}>
+      <p>It is held next to the current {what}. It does not replace the current {what} until you accept it.</p>
+      {n > 0 ? (
+        <ul className="mt-2 space-y-1" aria-label={`Changes in the revised ${what}`}>
+          {changes.map((c) => (
+            <li key={c.key} className="grid gap-x-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+              <span className="text-ink-600">{c.label}</span>
+              <span className="min-w-0 break-words">{c.from ?? 'Not found yet'}, now <strong className="font-semibold text-ink-950">{c.to ?? 'not found'}</strong></span>
+            </li>
+          ))}
+        </ul>
+      ) : mail ? (
+        <p className="mt-2 text-sm text-ink-600">The email says: {mail.body.split('\n').filter(Boolean).slice(1, 2).join(' ') || mail.subject}</p>
+      ) : null}
+      {mail && n > 0 && <p className="mt-2 text-sm text-ink-600">From the email: {mail.subject}</p>}
+      {canEdit && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button variant="danger" onClick={() => confirm({ title: `Reject the revised ${what}?`, body: `The current ${what} stays as it is. The revised ${what} is kept in the mailbox. ${summary}`.trim(), confirm: 'Reject the revision', reasonLabel: 'Why are you rejecting it?', danger: true }, (reason) => act({ type: 'decideRevision', accept: false, reason }, `Revised ${what} rejected. The current ${what} stays.`))}>Reject the revision</Button>
+          <Button variant="primary" onClick={() => confirm({ title: `Accept the revised ${what}?`, body: `${summary} The revised values replace the current ones. Step ${step} and every later step open again and must be approved again. Nothing already sent to a bank is recalled.`.trim(), confirm: 'Accept and reopen', reasonLabel: 'Why are you accepting it?' }, (reason) => act({ type: 'decideRevision', accept: true, reason }, `Revised ${what} accepted. Step ${step} is open again.`))}>Accept the revision</Button>
+        </div>
+      )}
+    </Callout>
     </div>
+  );
+}
+
+/** The ActionBar status while a step cannot be approved: one reason in full, or a count of reasons
+ *  with a link to the first row still open. The full list stays readable on hover and for screen readers. */
+export function BlockerStatus({ items, what }: { items: string[]; what: string }) {
+  if (items.length === 1) return <>{items[0]}</>;
+  const show = () => {
+    const el = document.querySelector<HTMLElement>('[data-open]');
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  return (
+    <span title={items.join(' ')}>
+      {items.length} things to fix before you {what}. <LinkButton onClick={show}>Show</LinkButton>
+      <span className="sr-only"> {items.join(' ')}</span>
+    </span>
   );
 }
 
 /** The stored source document with how it was read and a button that opens the original. */
 export function SourceDoc({ d, openLabel, extra }: { d: StoredDoc; openLabel: string; extra?: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-line bg-surface px-4 py-3">
-      <span className="grid size-9 shrink-0 place-items-center rounded-md bg-surface-3 text-ink-600"><Icon name="file" /></span>
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-base font-medium">{d.source === 'body' ? 'Terms in the email body' : d.fileName}</div>
-        <div className="text-sm text-ink-600">{readMethod(d)}. Received {when(d.receivedAt)}.</div>
-        {extra}
+    <Card className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:gap-4">
+      <div className="flex min-w-0 items-start gap-4 sm:flex-1 sm:items-center">
+        <span className="grid size-9 shrink-0 place-items-center rounded-md bg-surface-3 text-ink-600"><Icon name="file" /></span>
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-base font-medium" title={d.source === 'body' ? undefined : d.fileName}>{d.source === 'body' ? 'Terms in the email body' : d.fileName}</div>
+          <div className="text-sm text-ink-600">{readMethod(d)}. Received {when(d.receivedAt)}.</div>
+          {extra}
+        </div>
       </div>
-      {d.source !== 'body' && <OpenFileButton id={d.id} label={openLabel} />}
-    </div>
+      {d.source !== 'body' && <div className="grid sm:block"><OpenFileButton id={d.id} label={openLabel} /></div>}
+    </Card>
   );
 }

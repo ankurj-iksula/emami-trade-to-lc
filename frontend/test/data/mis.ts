@@ -11,10 +11,12 @@
 //   - on time: vessel ETD on or before the last day of the shipment period (Q15)
 //   - the date range filter uses the date the TC email was received (Q-S6-F17-1)
 //   - funding codes and confirmation costs only for users who may view financing (Q-S6-A06-1)
-import { ApiError } from '../contract';
-import type { BankStat, Financing, LcStatus, MisData, MisFilters, MisRow, Pack, PackState, Report, ReportSchedule, Stage, StepNo, SupplierStat } from '../types';
-import { approvedVessel, dischargedMt, fieldStats, varianceCount, vesselEtd } from './area123';
-import { financingOf } from './area4';
+//   - LC dates in lifecycle order: submitted for approval, approved, sent to the bank, issued; each
+//     from the LC draft (step 5), empty until the draft reaches that state
+import { ApiError } from '@/api/contract';
+import type { BankStat, Financing, LcStatus, MisData, MisFilters, MisRow, Pack, PackState, Report, ReportSchedule, Stage, StepNo, SupplierStat } from '@/api/types';
+import { dischargedMt, fieldStats, varianceCount, vesselEtd } from './area123';
+import { currentVessel, financingOf } from './area4';
 import { packsOf } from './area5';
 import { db, find, log, me } from './state';
 
@@ -26,9 +28,11 @@ const PACK_STATUS: Record<PackState, LcStatus | null> = {
 export const COUNTED: LcStatus[] = ['Approved', 'Sent to bank', 'Issued'];
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-/** Reads '17 Dec 2026', '17 Dec 2026 09:15' or '2026-12-17' as a time in ms; null when it cannot. */
+/** Reads '26 Aug 2025', '26 Aug 2025 09:15' or '2025-08-26' as a time in ms; null when it cannot. */
 function when(s: string | null | undefined): number | null {
   if (!s) return null;
+  // The server's form with a time and an offset, for example 2026-03-04T09:30+05:30.
+  if (/^\d{4}-\d{2}-\d{2}T\d/.test(s)) { const n = Date.parse(s); return Number.isNaN(n) ? null : n; }
   const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
   if (iso) return Date.UTC(+iso[1], +iso[2] - 1, +iso[3]);
   const m = /(\d{1,2}) ([A-Za-z]{3})[a-z]* (\d{4})(?:,? (\d{1,2}):(\d{2}))?/.exec(s);
@@ -72,8 +76,8 @@ function allRows(): MisRow[] {
     const base: Omit<MisRow, 'bank' | 'allocatedMt' | 'fundingCode' | 'confPct' | 'lcNo' | 'lcAmountUsd' | 'lcStatus'> = {
       tradeId: t.id, tcNo: t.tc, contractNo: contractOk ? t.contractNo ?? null : null,
       supplier: sup?.name ?? t.supplier, supplierInMaster: !!sup, commodity: com?.name ?? t.commodity,
-      qtyMt: t.qty, priceUsd: t.price, fromTc: !contractOk,
-      vessel: vesselOk ? approvedVessel(t.id)?.name ?? find.vessel(t.vessel)?.name ?? null : null,
+      qtyMt: t.qty ?? 0, priceUsd: t.price ?? 0, fromTc: !contractOk,
+      vessel: vesselOk ? currentVessel(t.id) : null,
       dischargedMt: vesselOk ? dischargedMt(t.id) : null,
       stage: STAGE[t.current],
       dates: {
@@ -82,7 +86,7 @@ function allRows(): MisRow[] {
         contractConfirmed: stepDate(t.id, 2, /contract approved|approved the contract|approved contract/i),
         vesselApproved: stepDate(t.id, 3, /vessel approved|approved vessel|approved the vessel/i),
         allocationApproved: approved ? f!.approvedAt ?? null : null,
-        lcPackApproved: null, lcIssued: null,
+        lcSubmitted: null, lcPackApproved: null, lcSent: null, lcIssued: null,
       },
     };
     if (!approved || !f!.banks.length) {
@@ -95,10 +99,18 @@ function allRows(): MisRow[] {
       const lc = db.lcs.find((l) => l.trade === t.id && l.bank === b);
       const status = p ? PACK_STATUS[p.state] : lc?.status ?? null;
       const packOk = p && (p.state === 'approved' || p.state === 'sent' || p.state === 'issued');
+      const submitted = p && (p.state === 'submitted' || packOk);
+      const sent = p && (p.state === 'sent' || p.state === 'issued');
       rows.push({
         ...base, bank: b, allocatedMt: f!.alloc[b] ?? null, fundingCode: q?.fundingCode ?? null, confPct: q?.confPct ?? null,
         lcNo: p?.lcNo ?? lc?.no ?? null, lcAmountUsd: p ? p.amount : lc ? lc.amount : null, lcStatus: status,
-        dates: { ...base.dates, lcPackApproved: packOk ? p!.decidedAt ?? null : null, lcIssued: p?.issuedOn ?? lc?.issued ?? null },
+        dates: {
+          ...base.dates,
+          lcSubmitted: submitted ? p!.submittedAt ?? null : null,
+          lcPackApproved: packOk ? p!.decidedAt ?? null : null,
+          lcSent: sent ? p!.sentAt ?? null : null,
+          lcIssued: p?.issuedOn ?? lc?.issued ?? null,
+        },
       });
     }
   }

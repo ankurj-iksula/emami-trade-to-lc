@@ -6,3 +6,6 @@ dist/
 .env.*
 Dockerfile
 .dockerignore
+# Test data and its config; the image never holds them.
+test/
+vite.test.config.ts

@@ -2,8 +2,8 @@
 // commands live in the area modules; this file holds the ones that work on any step, checks the
 // user's role first, and sends each command to its handler.
 // Errors: throws ApiError with a user-readable message when a rule or the role blocks the command.
-import { ApiError, type TradeAction } from '../contract';
-import type { Area, StepNo } from '../types';
+import { ApiError, type TradeAction } from '@/api/contract';
+import type { Area, StepNo } from '@/api/types';
 import { assertReady123, h123 } from './area123';
 import { createFinancing, h4, reopenFinancing } from './area4';
 import { h5, holdPacks, packsOf } from './area5';

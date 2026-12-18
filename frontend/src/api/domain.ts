@@ -1,7 +1,7 @@
 // Purpose: pure business rules shared by every area (step names, allocation band, next action
-// text). Vessel checks are in rules/vessel.ts and LC fields in rules/lc.ts. The backend owns the real rules; the mock adapter uses these, and the
+// text). Vessel checks are in rules/vessel.ts and LC fields in rules/lc.ts. The backend owns the real rules; the test data uses these, and the
 // screens use the small display helpers. No side effects.
-import type { StepNo, Trade } from './types';
+import type { Access, Area, MailType, StepNo, Trade } from './types';
 
 export const STEP_NAMES: Record<StepNo | 6, string> = {
   1: 'Trade confirmation', 2: 'Sales contract', 3: 'Vessel and compliance', 4: 'Financing', 5: 'LC application', 6: 'Timeline',
@@ -15,11 +15,13 @@ export const NEXT_ACTION: Record<StepNo, string> = {
   5: 'Prepare, approve and send the LC drafts',
 };
 
-export const tradeValue = (t: Pick<Trade, 'qty' | 'price'>) => t.qty * t.price;
+/** Quantity times price; 0 while either is not read, so a total counts only known values. */
+export const tradeValue = (t: Pick<Trade, 'qty' | 'price'>) => (t.qty ?? 0) * (t.price ?? 0);
 
 /** Allowed quantity band for a trade: contract quantity plus or minus tolerance. */
 export function qtyBand(t: Pick<Trade, 'qty' | 'tol'>) {
-  return { lo: Math.round(t.qty * (1 - t.tol / 100)), hi: Math.round(t.qty * (1 + t.tol / 100)) };
+  const qty = t.qty ?? 0, tol = t.tol ?? 0;
+  return { lo: Math.round(qty * (1 - tol / 100)), hi: Math.round(qty * (1 + tol / 100)) };
 }
 
 export const OUT_OF_SYSTEM: Record<StepNo, string> = {
@@ -45,3 +47,13 @@ export const CONTRACT_KEYS = {
   lcAmountTolerance: 'LC amount and tolerance', arbitration: 'Arbitration', law: 'Governing law',
 } as const;
 export type ContractKey = keyof typeof CONTRACT_KEYS;
+
+/** The master row a trade refers to: by id, or by name when a document's text was not linked to an id. */
+export const byRef = <T extends { id: string; name: string }>(list: T[], ref: string | null | undefined): T | undefined =>
+  list.find((x) => x.id === ref) ?? (ref ? list.find((x) => x.name.toLowerCase() === ref.trim().toLowerCase()) : undefined);
+
+/** Who may link or re-type an email: mailbox editors, and the team that works on the email's step
+ *  (Treasury for a bank quote). */
+const MAIL_AREA: Partial<Record<MailType, Area>> = { tc: 'trade', sc: 'trade', vn: 'vessel', q88: 'vessel', vu: 'vessel', quote: 'financing', lc: 'lc' };
+export const mayChangeMail = (type: MailType, access: Partial<Record<Area, Access>> | undefined) =>
+  access?.mailbox === 'edit' || access?.[MAIL_AREA[type] ?? 'mailbox'] === 'edit';

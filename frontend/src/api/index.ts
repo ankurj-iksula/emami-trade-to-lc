@@ -1,17 +1,14 @@
-// Purpose: picks the adapter (VITE_API_MODE=mock or live) and exposes TanStack Query hooks.
-// Every screen reads through these hooks, so switching to the live backend changes no screen code.
+// Purpose: the TanStack Query hooks. Every screen reads and writes through these hooks.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Api, MailPatch, MasterKind, MasterRow, TradeAction } from './contract';
-import { liveApi } from './live';
-import { mockApi } from './mock/adapter';
-import type { Access, Area, DocumentKind, ExportView, Lists, MisFilters, ReportSchedule, Rule, Template, Thresholds, User } from './types';
+import type { MailPatch, MasterKind, MasterRow, TradeAction } from './contract';
+import { api } from '@/api/adapter';
+import type { Access, Area, Company, DocumentKind, ExportView, Lists, MisFilters, ReportSchedule, Rule, Template, Thresholds, User } from './types';
 
-export const api: Api = import.meta.env.VITE_API_MODE === 'live' ? liveApi : mockApi;
-export const API_MODE = import.meta.env.VITE_API_MODE === 'live' ? 'live' : 'mock';
+export { api };
 
 export const keys = {
   me: ['me'], mailbox: ['mailbox'], masters: ['masters'], rules: ['rules'], users: ['users'], roles: ['roles'],
-  templates: ['templates'], audit: ['audit'], reports: ['reports'], trades: ['trades'], mails: ['mails'], lcs: ['lcs'], lists: ['lists'],
+  templates: ['templates'], audit: ['audit'], reports: ['reports'], trades: ['trades'], mails: ['mails'], lcs: ['lcs'], lists: ['lists'], company: ['company'],
   trade: (id: string) => ['trade', id], mis: (f: MisFilters) => ['mis', f],
 } as const;
 
@@ -33,10 +30,28 @@ export const useAudit = () => {
   return { ...useQuery({ queryKey: keys.audit, queryFn: api.audit, enabled: allowed }), allowed };
 };
 export const useReports = () => useQuery({ queryKey: keys.reports, queryFn: api.reports, staleTime: Infinity });
-export const useTrades = () => useQuery({ queryKey: keys.trades, queryFn: api.trades });
+/** True when the user works on trades. An administrator without a team role, such as the first one on
+ *  a new server, sees only the Admin pages. Undefined while the user is loading. */
+export const useHasTeam = () => {
+  const me = useMe().data;
+  return me && (['mailbox', 'trade', 'vessel', 'financing', 'lc', 'mis'] as Area[]).some((a) => me.access[a] !== 'none');
+};
+/** GET /trades and GET /mails answer only for users with a team role; for the others the lists are empty. */
+export const useTrades = () => {
+  const team = useHasTeam();
+  return useQuery({ queryKey: team === false ? [...keys.trades, 'none'] : keys.trades, queryFn: () => (team ? api.trades() : Promise.resolve([])), enabled: team != null });
+};
 export const useTrade = (id: string) => useQuery({ queryKey: keys.trade(id), queryFn: () => api.trade(id), retry: false });
-export const useMails = () => useQuery({ queryKey: keys.mails, queryFn: api.mails });
-export const useLcs = () => useQuery({ queryKey: keys.lcs, queryFn: api.lcs });
+export const useMails = () => {
+  const team = useHasTeam();
+  return useQuery({ queryKey: team === false ? [...keys.mails, 'none'] : keys.mails, queryFn: () => (team ? api.mails() : Promise.resolve([])), enabled: team != null });
+};
+/** GET /lcs answers only for roles that may see LCs; for the others the list is simply empty. */
+export const useLcs = () => {
+  const a = useMe().data?.access.lc;
+  return useQuery({ queryKey: [...keys.lcs, a === 'none'], queryFn: () => (a === 'none' ? Promise.resolve([]) : api.lcs()), enabled: a != null });
+};
+export const useCompany = () => useQuery({ queryKey: keys.company, queryFn: api.company, staleTime: 60_000 });
 export const useLists = () => useQuery({ queryKey: keys.lists, queryFn: api.lists, staleTime: 60_000 });
 export const useMis = (f: MisFilters) => useQuery({ queryKey: keys.mis(f), queryFn: () => api.mis(f), placeholderData: (prev) => prev });
 
@@ -80,6 +95,7 @@ export const useExportView = () => useSave((v: ExportView, f: Record<string, str
 export const useUpdateMail = () => useSave((id: string, p: MailPatch) => api.updateMail(id, p), [keys.mails, keys.trades, ['trade']]);
 export const useUpload = () => useSave((f: File, k: DocumentKind, t?: string) => api.upload(f, k, t), [keys.mails, keys.trades, ['trade']]);
 export const useSaveLists = () => useSave((l: Lists) => api.saveLists(l), [keys.lists, ['trade']]);
+export const useSaveCompany = () => useSave((c: Pick<Company, 'applicant' | 'rfqCc'>) => api.saveCompany(c), [keys.company, ['trade']]);
 export const useUploadBankTemplate = () => useSave((b: string, f: File, k: string, n: string, r?: string) => api.uploadBankTemplate(b, f, k, n, r), [keys.masters, ['trade']]);
 export const useRemoveBankTemplate = () => useSave((b: string, t: string) => api.removeBankTemplate(b, t), [keys.masters, ['trade']]);
 

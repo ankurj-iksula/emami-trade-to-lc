@@ -21,7 +21,7 @@ export type TcKey = keyof typeof TC_KEYS;
  * The seven scope fields a trade cannot be confirmed without (Q-S1-M02-1). The shipment window counts
  * as one field with two dates. The commodity must also be matched to the commodity master (Q-S1-F02-1).
  */
-export const TC_REQUIRED: TcKey[] = ['tcNumber', 'commodity', 'quantity', 'price', 'shipmentFrom', 'shipmentTo', 'payment', 'origin'];
+export const TC_REQUIRED: (TcKey | 'shipmentWindow')[] = ['tcNumber', 'commodity', 'quantity', 'price', 'shipmentFrom', 'shipmentTo', 'shipmentWindow', 'payment', 'origin'];
 
 /** The group each contract term is shown in on the contract terms card (S2-W05). */
 export const CONTRACT_GROUPS: Record<ContractKey, 'Trade' | 'Logistics' | 'Finance' | 'Legal' | 'Quantity'> = {
@@ -46,14 +46,20 @@ export const Q88_KEYS = {
   dwt: 'Deadweight (MT)', capacityCbm: 'Cargo capacity (cubic metres)', capacityMt: 'Cargo capacity (MT)',
   classSociety: 'Class society', piClub: 'P and I club', piExpiry: 'P and I cover expiry',
   hmInsurer: 'Hull and machinery insurer', hmExpiry: 'Hull and machinery cover expiry',
-  demurrage: 'Demurrage rate (USD per day)', dischargePort: 'Discharge port', contractRef: 'Contract reference in the nomination', eta: 'ETA at the load port',
+  demurrage: 'Demurrage rate (USD per day)', dischargePort: 'Discharge port', contractRef: 'Contract reference in the nomination', eta: 'Vessel ETA',
 } as const;
 export type Q88Key = keyof typeof Q88_KEYS;
+
+/** Fields the server reads in addition to the ones the screens list by name. */
+const LIVE_ONLY: Partial<Record<FieldDoc, Record<string, string>>> = {
+  tc: { sellerAddress: 'Seller address', shipmentWindow: 'Shipment period', commission: 'Commission' },
+  q88: { lastDrydock: 'Last dry dock', lastSire: 'Last SIRE inspection' },
+};
 
 /** The screen label of a field key of one reviewed document. Unknown keys show as they are. */
 export function fieldLabel(doc: FieldDoc, key: string): string {
   const map: Record<string, string> = doc === 'tc' ? TC_KEYS : doc === 'q88' ? Q88_KEYS : { ...CONTRACT_KEYS, ...CONTRACT_CLAUSES };
-  return map[key] ?? key;
+  return map[key] ?? LIVE_ONLY[doc]?.[key] ?? key;
 }
 
 /**

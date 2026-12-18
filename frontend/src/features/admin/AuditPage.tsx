@@ -23,7 +23,12 @@ export default function AuditPage() {
   const [ref, setRef] = useUrlParam('ref', ALL);
   const [edits, setEdits] = useUrlParam('edits', ALL);
   const excel = useExcelExport();
-  if (!allowed) return <Empty icon="lock" title="The audit log is for the Audit team and administrators">Each trade's own history is on its Timeline tab.</Empty>;
+  if (!allowed) return (
+    <>
+      <AdminHeader title="Audit log" />
+      <Card><Empty icon="lock" title="The audit log is for the Audit team and administrators">Each trade's own history is on its Timeline tab.</Empty></Card>
+    </>
+  );
   if (isPending) return <PageSkeleton />;
   if (error) return <ErrorState error={error} onRetry={() => refetch()} />;
 
@@ -35,6 +40,8 @@ export default function AuditPage() {
     && (edits === ALL || !!e.field)
     && (!needle || `${e.what} ${e.ref} ${e.who} ${e.field ?? ''} ${e.from ?? ''} ${e.to ?? ''}`.toLowerCase().includes(needle)));
   const filtered = rows.length !== data.length;
+  // The value columns show only when an entry in view carries an old and a new value.
+  const values = rows.some((e) => e.field);
 
   return (
     <>
@@ -48,19 +55,22 @@ export default function AuditPage() {
           <div className="w-full sm:w-48"><Select label="Kind of entry" value={edits} onChange={setEdits} options={[{ value: ALL, label: 'All entries' }, { value: 'edits', label: 'Changes to values only' }]} /></div>
           {filtered && <Button variant="ghost" size="sm" onClick={() => { setQ(''); setWho(ALL); setRef(ALL); setEdits(ALL); }}>Clear filters</Button>}
         </Toolbar>
-        {rows.length === 0 ? <Empty title="No entries match">Try another person or area, or clear the search.</Empty> : (
+        {data.length === 0 ? <Empty icon="history" title="No entries yet">Every change a user makes is recorded here.</Empty>
+        : rows.length === 0 ? <Empty title="No entries match">Try another person or area, or clear the search.</Empty> : (
           <Table label="Audit log">
-            <THead><Th className="w-44">Time</Th><Th className="w-44">Who</Th><Th>What</Th><Th>Field</Th><Th>Old value</Th><Th>New value</Th><Th className="w-28">Reference</Th></THead>
+            <THead><Th className="w-44">Time</Th><Th className="w-44">Who</Th><Th>What</Th>{values && <><Th>Field</Th><Th>Old value</Th><Th>New value</Th></>}<Th className="w-28">Reference</Th></THead>
             <TBody>
               {rows.map((e, i) => (
                 <Tr key={i}>
                   <Td label="Time" className="num whitespace-nowrap text-ink-600">{when(e.t)}</Td>
                   <Td label="Who" strong>{e.who}</Td>
                   <Td label="What">{e.what}</Td>
+                  {values && <>
                   <Td label="Field">{e.field ?? <span className="sr-only">None</span>}</Td>
                   <Td label="Old value">{e.field ? (e.from ?? <span className="text-ink-500">Empty</span>) : <span className="sr-only">None</span>}</Td>
                   <Td label="New value">{e.field ? (e.to ?? <span className="text-ink-500">Empty</span>) : <span className="sr-only">None</span>}</Td>
-                  <Td label="Reference">{isTrade(e.ref) ? <Link to={`/trades/${e.ref}/6`} className="font-medium text-brand-700 hover:underline"><Mono>{e.ref}</Mono></Link> : e.ref}</Td>
+                  </>}
+                  <Td label="Reference" className="whitespace-nowrap">{isTrade(e.ref) ? <Link to={`/trades/${e.ref}/6`} className="font-medium text-brand-700 hover:underline"><Mono>{e.ref}</Mono></Link> : e.ref}</Td>
                 </Tr>
               ))}
             </TBody>

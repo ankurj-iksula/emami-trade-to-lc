@@ -5,9 +5,10 @@
 //   area5.ts    step 5 LC drafts               (store, detail5, h5)
 //   mis.ts      MIS views and report schedules
 // Scope: demo only. Lives for the browser session; a reload resets it.
-import type { TradeAction } from '../contract';
-import { NEXT_ACTION } from '../domain';
-import type { Access, Area, AuditEntry, Me, StepNo, Trade, TradeDetail } from '../types';
+import type { TradeAction } from '@/api/contract';
+import { clock } from '@/lib/clock';
+import { NEXT_ACTION } from '@/api/domain';
+import type { Access, Area, AuditEntry, Me, StepNo, Trade, TradeDetail } from '@/api/types';
 import { detail123 } from './area123';
 import { detail4 } from './area4';
 import { detail5, lcNeedsMe } from './area5';
@@ -19,7 +20,7 @@ import * as L from './seedLcs';
 const clone = <T,>(v: T): T => structuredClone(v);
 
 export const db = {
-  meId: M.meId, mailbox: clone(M.mailbox), lists: clone(M.lists), suppliers: clone(M.suppliers), banks: clone(M.banks),
+  meId: M.meId, mailbox: clone(M.mailbox), lists: clone(M.lists), company: clone(M.company), suppliers: clone(M.suppliers), banks: clone(M.banks),
   commodities: clone(M.commodities), ports: clone(M.ports), vessels: clone(M.vessels), rules: clone(M.rules),
   users: clone(M.users), roleMatrix: clone(M.roleMatrix), templates: clone(M.templates), audit: clone(M.audit),
   reports: clone(M.reports), trades: clone(S.trades), mails: clone(X.mails), lcs: clone(L.lcs),
@@ -48,8 +49,8 @@ export const STEP_AREA: Record<StepNo, Area> = { 1: 'trade', 2: 'trade', 3: 'ves
 export const canEdit = (area: Area) => me().access[area] === 'edit';
 
 export function nowStamp() {
-  const d = new Date();
-  return `17 Dec 2026 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const d = clock();
+  return `26 Aug 2025 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
 /** Writes one audit line as the signed-in user. A field edit passes field, from and to. */
