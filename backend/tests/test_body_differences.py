@@ -11,6 +11,9 @@ from apps.extraction.differences import differs
 CASES = [
     ("price", "USD 1174.00 PMT", "USD 1,174.00 PMT", False),
     ("quantity", "5000 MT. (FIVE THOUSAND METRIC TONS)", "5,000 MT", False),
+    ("quantity", "5000 MT. (FIVE THOUSAND) (+/-2% SELLERS OPTION)", "5,000 MT", False),
+    ("quantity", "5000 MT +/-2%", "5,000 MT +/-5%", True),
+    ("quantity", "5000 MT +/-2.5%", "5,000 MT +/- 2.50 %", False),
     ("quantity", "5000 MT", "", False),
     ("quantity", "5000 MT", "6,000 MT", True),
     ("quantity", "5000 MT", "5,000 KG", True),

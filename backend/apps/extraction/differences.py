@@ -9,8 +9,10 @@ from decimal import Decimal
 
 # Fields whose value is a number with a unit or a currency.
 NUMBER_KEYS = frozenset({"quantity", "price"})
-# A number with optional thousands commas and decimals.
-NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+# A number with optional thousands commas and decimals, but not a percentage.
+NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?(?![\d.,]*\s*%)")
+# A percentage, for example the "2" of "+/-2%".
+PERCENT = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*%")
 # A word of letters, for example "MT" or "USD".
 WORD = re.compile(r"[a-z]+")
 
@@ -56,11 +58,17 @@ def differs(key: str, file_value: str, body_value: str) -> bool:
 def same_amount(left: str, right: str) -> bool:
     """Purpose:  Say whether two amounts are the same apart from how they are written.
     Inputs:   left, right - values such as "5000 MT. (FIVE THOUSAND)" and "5,000 MT".
-    Output:   True when every number is the same and one side has all unit words of the other.
+    Output:   True when the numbers and any percentages agree and one side has all unit words of the other.
     Errors:   none.
     Security: none.
     Scope:    default Q2
     """
+    # Percentages of both sides; tolerance has its own field, so one side may leave it out.
+    left_percent, right_percent = (numbers(text, PERCENT) for text in (left, right))
+    # Both give one and they disagree.
+    if left_percent and right_percent and left_percent != right_percent:
+        # "+/-2%" is not "+/-5%".
+        return False
     # Numbers in the order written.
     if numbers(left) != numbers(right) or not numbers(left):
         # A real difference, or no number at all.
@@ -71,16 +79,16 @@ def same_amount(left: str, right: str) -> bool:
     return left_words <= right_words or right_words <= left_words
 
 
-def numbers(text: str) -> list[Decimal]:
+def numbers(text: str, pattern: re.Pattern = NUMBER) -> list[Decimal]:
     """Purpose:  Every number in a text, without thousands commas.
-    Inputs:   text - a value.
+    Inputs:   text - a value; pattern - NUMBER, or PERCENT for the percentages.
     Output:   the numbers in order; "1174.00" equals "1,174".
     Errors:   none.
     Security: none.
     Scope:    default Q2
     """
     # The pattern only matches valid numbers once the commas are gone.
-    return [Decimal(found.replace(",", "")) for found in NUMBER.findall(text)]
+    return [Decimal(found.replace(",", "")) for found in pattern.findall(text)]
 
 
 def same_text(value: str) -> str:
