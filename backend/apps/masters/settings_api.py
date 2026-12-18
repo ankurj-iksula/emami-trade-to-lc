@@ -17,6 +17,7 @@ from apps.core.errors import NotFound, ValidationFailed
 from apps.core.views import require_admin, require_setup_view
 from apps.masters.models import AppSetting
 from apps.masters.parsers import is_text
+from apps.masters.rfq_templates import new_rows, own_bank, use_own
 
 # Rule id: setting key, name, criterion with {limit}, largest limit. Only limits the scope names
 # (Q7: vessel age); the SIRE and drydock settings feed no check, so they are not shown.
@@ -26,7 +27,7 @@ RULES = {
 # Criterion shown while a limit is empty.
 BY_HAND = "No limit set: this is checked by hand."
 # Template ids with a known name and use.
-TEMPLATE_NAMES = {"rfq": ("RFQ to bank", "Step 4, sent to each allocated bank")}
+TEMPLATE_NAMES = {"rfq": ("RFQ to bank", "Step 4, for each bank without its own RFQ text")}
 # Template setting key endings.
 SUBJECT_END, BODY_END = "_subject_template", "_body_template"
 # Placeholders such as {bank}.
@@ -189,8 +190,12 @@ def template_view(tid: str, pair: tuple) -> dict:
     Security: none.
     Scope:    contract templates()
     """
-    # Known name and use, else from the setting.
-    name, used = TEMPLATE_NAMES.get(tid, (tid.replace("_", " ").capitalize(), pair[0].description))
+    # The bank, for a bank's own RFQ text.
+    bank = own_bank(tid)
+    # Name and use, else from the setting.
+    other = (f"RFQ to {bank}", "Step 4, for this bank only") if bank else (tid, pair[0].description)
+    # A known template wins.
+    name, used = TEMPLATE_NAMES.get(tid, other)
     # Screen shape.
     return {"id": tid, "name": name, "used": used, "subject": pair[0].value, "body": pair[1].value}
 
@@ -258,8 +263,8 @@ def set_template(tid: str, body, user) -> tuple[AppSetting, AppSetting]:
     Security: OWASP A03 placeholders limited to the ones the template offers; A09 audited.
     Scope:    contract saveTemplate
     """
-    # The template's rows, or 404.
-    pair = template_rows().get(tid) or missing()
+    # The template's rows, new rows for a bank's own RFQ text, or 404.
+    pair = template_rows().get(tid) or new_rows(tid) or missing()
     # Fields named in the setting description and in the stored texts.
     allowed = set(PLACEHOLDER.findall(pair[0].description + pair[0].value + pair[1].value))
     # Checked texts.
@@ -272,7 +277,9 @@ def set_template(tid: str, body, user) -> tuple[AppSetting, AppSetting]:
     # Save and audit together.
     with transaction.atomic():
         # Both rows.
-        list(map(lambda row: row.save(update_fields=["value"]), pair))
+        list(map(AppSetting.save, pair))
+        # A bank with its own RFQ text uses it from now on.
+        use_own(tid)
         # Audit row.
         record_action(user, "TEMPLATE_SAVED", pair[0], f"Changed email template: {tid}")
     # Saved rows.
