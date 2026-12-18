@@ -36,7 +36,6 @@ TRADE_CONFIRMATION = (
     FieldSpec("quantity", "Quantity", "Commercial", ("Qty",)),
     FieldSpec("tolerance", "Tolerance", "Commercial"),
     FieldSpec("origin", "Origin", "Commercial", ("Country of Origin",)),
-    FieldSpec("basis", "Basis", "Commercial", ("Parity",)),
     FieldSpec("price", "Price", "Commercial"),
     FieldSpec("payment_terms", "Payment Terms", "Commercial", ("Payment",)),
     FieldSpec("shipment_window", "Shipment", "Commercial", ("Shipment Window", "Shipment Period")),
@@ -73,6 +72,17 @@ SALES_CONTRACT = (
     FieldSpec("lcAmountTolerance", "LC amount and tolerance", "Finance", ("LC Amount",)),
     FieldSpec("arbitration", "Arbitration", "Legal"),
     FieldSpec("law", "Governing law", "Legal", ("Law",)),
+    # Clauses kept as text (Q-S2-F03-1); Step 5 copies them into the LC draft.
+    FieldSpec("clause.lcDeadline", "LC opening deadline", "Clauses", ("LC Deadline", "LC to be opened by")),
+    FieldSpec("clause.insurance", "Insurance clause", "Clauses", ("Insurance",)),
+    FieldSpec(
+        "clause.discharge", "Discharge rate and demurrage", "Clauses", ("Discharge Rate", "Demurrage Terms")
+    ),
+    FieldSpec("clause.documents", "Documents required", "Clauses", ("Shipping Documents", "Documents")),
+    FieldSpec("clause.conditions", "Additional conditions", "Clauses", ("Special Conditions",)),
+    FieldSpec("clause.presentation", "Presentation period", "Clauses", ("Period of Presentation",)),
+    FieldSpec("clause.charges", "Bank charges", "Clauses", ("LC Charges", "Banking Charges")),
+    FieldSpec("clause.instructions", "Instructions to the bank", "Clauses", ("Bank Instructions",)),
 )
 
 # Step 3: vessel nomination and Q88.

@@ -113,7 +113,19 @@ def set_value(field: ExtractedField, value) -> Change:
     # Save two columns.
     field.save(update_fields=["edited_value", "review"])
     # Field with the old and the new value.
-    return Change(f"Edited {field.label}", field.label, old, field.final_value)
+    return Change(edit_sentence(field), field.label, old, field.final_value)
+
+
+def edit_sentence(field: ExtractedField) -> str:
+    """Purpose:  The audit sentence of an edit; a value that was not in the document is entered by hand.
+    Inputs:   field - the edited field.
+    Output:   the sentence.
+    Errors:   none.
+    Security: OWASP A09 - the history tells a correction from a typed value.
+    Scope:    defaults Q-S1-M01-1, Q-S2-M01-1, Q-P-X23-1
+    """
+    # Nothing was read, or a reading was corrected.
+    return f"Edited {field.label}" if field.extracted_value else f"Entered by hand: {field.label}"
 
 
 def revert(field: ExtractedField) -> Change:
@@ -214,8 +226,8 @@ def set_line(field: ExtractedField, state, value=None) -> str | Change:
 def is_checked(field: ExtractedField, high: float) -> bool:
     """Purpose:  Say whether a field needs no more attention from the user.
     Inputs:   field - the field; high - the confidence threshold (0 to 1).
-    Output:   True when a person checked it, or it was read with high confidence and not rejected,
-              and no body value waits for a pick.
+    Output:   True when a person checked it, or it was read (not worked out) with high confidence and
+              not rejected, and no body value waits for a pick.
     Errors:   none.
     Security: none.
     Scope:    SOW steps 1-4
@@ -224,8 +236,10 @@ def is_checked(field: ExtractedField, high: float) -> bool:
     if field.body_value:
         # Not checked yet.
         return False
+    # Read as it is, not worked out, and confident enough.
+    confident = field.confidence >= high and not field.worked
     # A person's check, or a confident reading nobody rejected.
-    return field.review in CHECKED_REVIEWS or (field.review == "pending" and field.confidence >= high)
+    return field.review in CHECKED_REVIEWS or (field.review == "pending" and confident)
 
 
 def field_view(field: ExtractedField, high: float) -> dict:
@@ -247,8 +261,22 @@ def field_view(field: ExtractedField, high: float) -> dict:
         "edited": field.review == ExtractedField.Review.EDITED,
         "checked": is_checked(field, high),
         "found": bool(field.extracted_value),
+        "manual": entered_by_hand(field),
+        "worked": field.worked and field.review != ExtractedField.Review.EDITED,
         "bodyValue": field.body_value or None,
     }
+
+
+def entered_by_hand(field: ExtractedField) -> bool:
+    """Purpose:  Say whether a user typed the value of a field that was not found in the document.
+    Inputs:   field - the field.
+    Output:   True for a typed value with nothing read.
+    Errors:   none.
+    Security: none.
+    Scope:    defaults Q-S1-M01-1, Q-S2-M01-1, Q-P-X23-1
+    """
+    # Typed, with nothing read.
+    return bool(field.edited_value) and not field.extracted_value
 
 
 def line_view(field: ExtractedField) -> dict:
@@ -265,6 +293,7 @@ def line_view(field: ExtractedField) -> dict:
         "value": field.final_value,
         "confidence": round(field.confidence * 100),
         "state": field.review,
+        "manual": entered_by_hand(field),
     }
 
 

@@ -51,32 +51,87 @@ def find_trade_for(extraction: Extraction) -> Trade | None:
     return links.trade_by_contract([number]) or links.trade_by_tc(texts)
 
 
-def reconcile(contract: SalesContract) -> None:
+def reconcile(contract: SalesContract, keep: bool = False) -> None:
     """Purpose:  Compare the contract with the trade's confirmation and store the lines.
-    Inputs:   contract - the contract.
+    Inputs:   contract - the contract; keep - True to keep decisions on lines whose values are the same.
     Output:   none.
     Errors:   none.
-    Security: none.
-    Scope:    BRD S2-A02
+    Security: OWASP A04 - a decision never carries over to a changed value.
+    Scope:    BRD S2-A02; defaults Q-S2-F01-1, Q-S2-M01-1
     """
-    # Confirmation of the trade, if any.
-    tc = getattr(contract.trade, "confirmation", None)
-    # Its values.
-    tc_values = review.values_of(tc.extraction) if tc and tc.extraction else {}
-    # Contract values with the joined shipment period.
-    sc_values = contract_keys.with_shipment(review.values_of(contract.extraction))
+    # TC values; the quantity is compared with its tolerance.
+    tc_values = contract_keys.with_tolerance(tc_values_of(contract.trade))
+    # Contract values with the joined shipment period and the tolerance.
+    sc_values = contract_keys.with_tolerance(
+        contract_keys.with_shipment(review.values_of(contract.extraction))
+    )
     # Terms both documents have, under the contract keys, in comparison order.
     labels = contract_keys.compare_labels(review.labels_of(contract.extraction))
     # Only compared terms are kept; other contract terms are on the terms card.
     lines = compare(
         contract_keys.tc_as_contract(tc_values), {key: sc_values.get(key, "") for key in labels}, labels
     )
-    # Replace earlier lines; decisions are made after this point.
+    # Decisions that still hold.
+    decided = decisions_of(contract) if keep else {}
+    # Replace earlier lines.
     contract.reconciliation.all().delete()
     # Store the lines.
     ReconciliationLine.objects.bulk_create(
-        ReconciliationLine(contract=contract, **line.__dict__) for line in lines
+        ReconciliationLine(
+            contract=contract,
+            **line.__dict__,
+            **decided.get((line.key, line.tc_value, line.sc_value), {}),
+        )
+        for line in lines
     )
+
+
+def tc_values_of(trade: Trade) -> dict[str, str]:
+    """Purpose:  The usable values of the trade's confirmation.
+    Inputs:   trade - the trade.
+    Output:   key to value; empty for a contract-only trade.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S2-A02
+    """
+    # Confirmation of the trade, if any.
+    reading = getattr(getattr(trade, "confirmation", None), "extraction", None)
+    # Its values.
+    return review.values_of(reading) if reading else {}
+
+
+def decisions_of(contract: SalesContract) -> dict[tuple, dict]:
+    """Purpose:  The decisions made so far, by line and by the two values they were made on.
+    Inputs:   contract - the contract.
+    Output:   (key, TC value, contract value) to {"decision", "decision_note"}.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S2-A03; default Q-S2-M01-1
+    """
+    # Decided lines only.
+    return {
+        (line.key, line.tc_value, line.sc_value): {
+            "decision": line.decision,
+            "decision_note": line.decision_note,
+        }
+        for line in contract.reconciliation.exclude(decision="")
+    }
+
+
+def field_changed(trade: Trade, _body: dict) -> None:
+    """Purpose:  Compare again after a contract term was edited, put back or picked.
+    Inputs:   trade; _body - unused.
+    Output:   none.
+    Errors:   none.
+    Security: OWASP A04 - the user never approves a comparison with old values.
+    Scope:    default Q-S2-M01-1
+    """
+    # The trade's contract.
+    contract = contract_of(trade)
+    # A contract with no TC has nothing to compare.
+    if contract is not None and contract.source == SalesContract.Source.LINKED:
+        # Decisions on unchanged lines stay.
+        reconcile(contract, keep=True)
 
 
 def waits_unlinked(extraction: Extraction, trade: Trade | None) -> bool:
@@ -376,10 +431,16 @@ def ready(trade: Trade) -> list[str]:
         contract.source == "manual"
         and contract.extraction.fields.filter(review__in=("pending", "rejected")).exists()
     )
-    # Both reasons, when they apply.
-    reasons = ["Decide on every difference first."] if open_lines.exists() else []
-    # Plus the manual one.
-    return reasons + (["Every contract line must be approved first."] if open_manual else [])
+    # Dates worked out from a month that nobody confirmed.
+    open_dates = contract.extraction.fields.filter(worked=True, review="pending").exists()
+    # Every reason with its sentence.
+    checks = (
+        (open_lines.exists(), "Decide on every difference first."),
+        (open_manual, "Every contract line must be approved first."),
+        (open_dates, "Confirm the shipment dates that were worked out from the month."),
+    )
+    # The ones that apply.
+    return [sentence for applies, sentence in checks if applies]
 
 
 def approved(trade: Trade, user) -> None:
@@ -465,7 +526,7 @@ def tc_approved(trade: Trade, _user) -> None:
     # Only an open linked contract.
     if contract and contract.status == ReviewStatus.PENDING and contract.source == "linked":
         # Compare with the checked TC values.
-        reconcile(contract)
+        reconcile(contract, keep=True)
 
 
 def compare_rows(trade: Trade, _user) -> dict:
@@ -563,7 +624,9 @@ def register_step() -> None:
     # Compare again once the TC is checked.
     steps.RULES[1].on_approved.append(tc_approved)
     # Contract fields through the shared field commands.
-    fields.register_doc("contract", fields.ReviewedDoc(Area.SALES_CONTRACT, open_field))
+    fields.register_doc(
+        "contract", fields.ReviewedDoc(Area.SALES_CONTRACT, open_field, changed=field_changed)
+    )
     # Compare again after an accepted revision.
     revision.REFRESH.setdefault("contract", []).append(refresh)
     # Screen section.

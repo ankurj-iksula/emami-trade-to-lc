@@ -16,7 +16,7 @@ from apps.core.api import get_or_404, read_upload
 from apps.core.audit import record_action
 from apps.core.errors import ValidationFailed
 from apps.core.roles import require_change
-from apps.extraction.routing import HANDLERS
+from apps.extraction.routing import HANDLERS, link_email
 from apps.extraction.service import ingest_upload
 from apps.mailbox.kept import KEPT_KINDS, READ_AS, keep_upload
 from apps.mailbox.mails import KIND_TYPE, upload_mail
@@ -139,6 +139,8 @@ def read_and_route(file: dict, kind: str, trade: Trade | None, user) -> dict:
         reading = ingest_upload(extraction_service(), file, READ_AS.get(kind, kind), user)
         # Routed.
         linked = route_to(reading, trade)
+        # The file belongs to that trade.
+        link_email(reading, linked)
         # Audit on the trade when there is one, else on the file.
         record_action(
             user, "DOCUMENT_UPLOADED", linked or reading.attachment, f"Uploaded {file['name'][:200]}"

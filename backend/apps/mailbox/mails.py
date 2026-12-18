@@ -89,6 +89,7 @@ def inbound_head(email: InboundEmail) -> dict:
         "name": email.sender,
         "subject": email.subject,
         "confidence": round((email.kind_confidence or 0) * 100),
+        "notEnglish": email.not_english,
         "time": email.received_at.isoformat(timespec="minutes"),
         "state": INBOUND_STATE.get(email.status, "waiting"),
         "unread": email.status == "received",

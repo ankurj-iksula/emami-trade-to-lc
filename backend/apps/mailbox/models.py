@@ -75,6 +75,8 @@ class InboundEmail(TrackedModel):
     link_confirmed = models.BooleanField(default=False)
     # A user marked the email as not relevant; it stays stored (Q-S1-A01-1).
     not_relevant = models.BooleanField(default=False)
+    # The email and its files are not in English, so they were not read (Q-P-M10-1).
+    not_english = models.BooleanField(default=False)
     # Mail id of the earlier document this TC is a copy of, for example "in-12" (Q1).
     duplicate_of = models.CharField(max_length=20, blank=True)
 

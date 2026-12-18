@@ -15,6 +15,18 @@ from apps.trades import commodity_choice, fields, revision, steps
 from apps.trades.apply import apply_values
 from apps.trades.detail import register_section
 from apps.trades.models import ReviewStatus, Stage, Trade, TradeConfirmation
+from apps.trades.shipment import propose_window
+
+# The seven fields a trade cannot be confirmed without (Q-S1-M02-1), with their plain names.
+REQUIRED = {
+    "contract_no": "TC number",
+    "commodity": "Commodity",
+    "quantity": "Quantity",
+    "price": "Price",
+    "shipment_window": "Shipment window",
+    "payment_terms": "Payment terms",
+    "origin": "Origin",
+}
 
 
 def find_trade(reference: str) -> Trade | None:
@@ -140,6 +152,8 @@ def on_trade_confirmation(extraction: Extraction, trade: Trade | None = None) ->
     Security: OWASP A09 - duplicates and revisions are written to the trade's history.
     Scope:    BRD S1-A01, S1-A02; default Q1 (never replaced automatically)
     """
+    # A window that names only a month becomes two days for the user to confirm.
+    propose_window(extraction, "shipment_window")
     # Number as read.
     reference = review.values_of(extraction).get("contract_no", "")[:80]
     # The chosen trade, else the earlier trade with that number.
@@ -234,14 +248,58 @@ def ready(trade: Trade) -> list[str]:
     if reading is None or trade.confirmation.status == ReviewStatus.REJECTED:
         # Plain reason.
         return ["There is no trade confirmation to approve: it is missing or was rejected."]
+    # A required field with no value is named, so the user can enter it by hand.
+    reasons = missing_fields(reading)
     # Any unchecked field blocks.
-    reasons = [] if all_checked(reading) else ["Some fields still need your check."]
+    reasons += [] if all_checked(reading) else ["Some fields still need your check."]
     # So does a missing choice from the master.
     if trade.commodity_master_id is None:
         # What to do.
         reasons.append("Choose the commodity from the commodity master.")
     # Every reason at once.
     return reasons
+
+
+def missing_fields(reading: Extraction) -> list[str]:
+    """Purpose:  Name the required TC fields that have no value.
+    Inputs:   reading - the TC reading.
+    Output:   one sentence, or an empty list when all seven are there.
+    Errors:   none.
+    Security: OWASP A04 - the server refuses the approval, not only the screen.
+    Scope:    BRD S1-A04, S1-M02; default Q-S1-M02-1
+    """
+    # Values now.
+    values = review.values_of(reading)
+    # Labels of the empty ones, in screen order.
+    labels = [label for key, label in REQUIRED.items() if not values.get(key)]
+    # One sentence.
+    return [f"Enter by hand: {', '.join(labels)}."] if labels else []
+
+
+def field_changed(trade: Trade, body: dict) -> None:
+    """Purpose:  Keep the trade's TC number in line with a corrected one, and refuse one already in use.
+    Inputs:   trade; body - names the changed "key".
+    Output:   none.
+    Errors:   InvalidTransition when another trade has the number; the whole change is undone.
+    Security: OWASP A04 - two trades never carry the same TC number.
+    Scope:    BRD S1-A01; default Q1
+    """
+    # Only the number matters here.
+    if body["key"] != "contract_no":
+        # Nothing to follow.
+        return
+    # Number after the change.
+    reference = review.values_of(tc_reading(trade)).get("contract_no", "")[:80]
+    # Another trade with it.
+    other = Trade.objects.filter(tc_reference__iexact=reference).exclude(pk=trade.pk).first()
+    # Already in use.
+    if reference and other:
+        # Plain sentence.
+        refuse(f"Trade {other.pk} already has the TC number {reference}.", code="TC_NUMBER_USED")
+    # The lists show the corrected number.
+    trade.tc_reference = reference
+    # Save one column.
+    trade.save(update_fields=["tc_reference", "updated_at"])
 
 
 def all_checked(reading: Extraction) -> bool:
@@ -341,7 +399,7 @@ def register_step() -> None:
     # TC fields are reviewed through the shared field commands.
     choices = {commodity_choice.KEY: choose_commodity}
     # With the commodity choice.
-    fields.register_doc("tc", fields.ReviewedDoc(Area.TRADE_CONFIRMATION, open_field, choices))
+    fields.register_doc("tc", fields.ReviewedDoc(Area.TRADE_CONFIRMATION, open_field, choices, field_changed))
     # A revised TC needs a new choice.
     revision.REFRESH.setdefault("tc", []).append(commodity_choice.clear)
     # Signature received.

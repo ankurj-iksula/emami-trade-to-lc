@@ -6,19 +6,15 @@ Contract terms the TC does not have are shown on the contract terms card, not co
 Scope: BRD S2-A02, S2-W05, S5-F01; default Q4
 """
 
-# TC key -> contract key of the same term, for the comparison (screen order).
+# TC key -> contract key of the six compared terms (Q-S2-F01-1), in screen order. The quantity is
+# compared with its tolerance; the other values are shown on their own records, not compared.
 TC_TO_CONTRACT = {
-    "contract_no": "contractNo",
-    "seller": "beneficiaryName",
-    "commodity": "commodity",
+    "quantity": "quantity",
+    "price": "price",
+    "shipment_window": "shipment",
+    "payment_terms": "payment",
     "quality_spec": "quality",
     "origin": "origin",
-    "quantity": "quantity",
-    "tolerance": "tolerance",
-    "price": "price",
-    "basis": "parity",
-    "payment_terms": "payment",
-    "shipment_window": "shipment",
 }
 # Contract key -> key the trade copier understands (apps/trades/apply.py).
 CONTRACT_TO_TRADE = {
@@ -51,6 +47,20 @@ def with_shipment(values: dict[str, str]) -> dict[str, str]:
     parts = [values.get("shipmentFrom", ""), values.get("latestShipment", "")]
     # Joined.
     return values | {"shipment": " - ".join(part for part in parts if part)}
+
+
+def with_tolerance(values: dict[str, str]) -> dict[str, str]:
+    """Purpose:  Put the tolerance behind the quantity, for the comparison only.
+    Inputs:   values - TC or contract values; both use the keys quantity and tolerance.
+    Output:   a new dict whose quantity reads "5,000 MT, 2% seller's option".
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S2-F01-1
+    """
+    # Amount and tolerance that are present.
+    parts = [values.get("quantity", ""), values.get("tolerance", "")]
+    # Joined; a tolerance with no quantity is not a quantity.
+    return values | {"quantity": ", ".join(part for part in parts if part) if parts[0] else ""}
 
 
 def tc_as_contract(tc_values: dict[str, str]) -> dict[str, str]:

@@ -9,6 +9,8 @@ from calendar import monthrange
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
+# Digits of a year written short, and the century it stands for.
+YEAR_SHORT, CENTURY = 2, 2000
 # First number in a text, with thousands separators and decimals.
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 # Three-letter currency codes seen in trade documents.
@@ -20,7 +22,8 @@ MONTH = (
 )
 # Day, month name, optional year, for example "01 Aug 2025" or "01.Aug".
 DAY_MONTH = re.compile(
-    r"(?<!\d)(\d{1,2})(?:st|nd|rd|th)?[\s./-]*" + MONTH + r"[\s.,/-]*(\d{4})?", re.IGNORECASE
+    r"(?<!\d)(\d{1,2})(?:st|nd|rd|th)?[\s./-]*" + MONTH + r"[\s.,/-]*(\d{4}|['\u2019]\d{2}(?!\d))?",
+    re.IGNORECASE,
 )
 # A day range inside one month, for example "1-15 Aug" or "1st to 15th August".
 DAY_RANGE = re.compile(
@@ -29,9 +32,11 @@ DAY_RANGE = re.compile(
 )
 # Numeric date, for example "2025-08-01", "01/08/2025" or "14.08.25".
 NUMERIC_DATE = re.compile(r"(?<!\d)(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})(?!\d)")
-# Whole months with a year, for example "August 2025" or "Dec/Jan 2026".
+# Whole months with a year, for example "August 2025", "Dec/Jan 2026", "AUG '25" or "Aug-25".
 MONTH_SPAN = re.compile(
-    MONTH + r"(?:\s*(?:/|-|to|and|&)\s*" + MONTH + r")?[\s.,]*(\d{4})(?!\d)", re.IGNORECASE
+    MONTH + r"(?:\s*(?:/|-|to|and|&)\s*" + MONTH + r")?"
+    r"[\s.,/'\u2019-]*(\d{4}|(?<=['\u2019-])\d{2})(?!\d|[\s,]+\d{4})",
+    re.IGNORECASE,
 )
 # Day before month, long, ISO and numeric (Indian and European documents), tried first.
 DAY_FIRST = ("%d %B %Y", "%d %b %Y", "%Y-%m-%d", "%d/%m/%Y", "%d.%m.%Y", "%d-%m-%Y", "%d %b, %Y", "%d %B, %Y")
@@ -127,7 +132,37 @@ def written_parts(text: str) -> list[tuple[int, int, int | None]]:
     # A day range such as "1-15 Aug" written out as two dates, then every day-month-year part.
     found = DAY_MONTH.findall(DAY_RANGE.sub(r"\1 \3 - \2 \3", text or ""))
     # Day, month and written year as numbers.
-    return [(int(day), month_number(name), int(year) if year else None) for day, name, year in found]
+    return [(int(day), month_number(name), full_year(year)) for day, name, year in found]
+
+
+def full_year(text: str) -> int | None:
+    """Purpose:  A written year as four digits.
+    Inputs:   text - "2025", "'25", "25" or "".
+    Output:   the year; two digits are in the 2000s; None for no year.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S1-F05-1
+    """
+    # Digits only.
+    digits = "".join(filter(str.isdigit, text))
+    # No year written.
+    if not digits:
+        # Unknown.
+        return None
+    # Four digits as they are.
+    return int(digits) + (0 if len(digits) > YEAR_SHORT else CENTURY)
+
+
+def states_days(text: str) -> bool:
+    """Purpose:  Say whether a shipment window names days, not only months.
+    Inputs:   text - the window as written.
+    Output:   True when at least one full date is written.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S1-F05-1
+    """
+    # Day-month dates or numeric dates.
+    return bool(day_month_dates(text) or numeric_dates(text))
 
 
 def last_dated(parts: list[tuple[int, int, int | None]]) -> int | None:
@@ -235,9 +270,9 @@ def month_window(text: str) -> tuple[date | None, date | None]:
     # First span (month, month it runs to, year) and last span.
     (first, upto, first_year), (last_from, last, last_year) = spans[0], spans[-1]
     # A first month later than the month it runs to is in the year before ("Dec/Jan 2026").
-    start_year = int(first_year) - (month_number(first) > month_number(upto or first))
+    start_year = full_year(first_year) - (month_number(first) > month_number(upto or first))
     # Last month and its year.
-    end_month, end_year = month_number(last or last_from), int(last_year)
+    end_month, end_year = month_number(last or last_from), full_year(last_year)
     # First day and last day.
     return date(start_year, month_number(first), 1), date(
         end_year, end_month, monthrange(end_year, end_month)[1]

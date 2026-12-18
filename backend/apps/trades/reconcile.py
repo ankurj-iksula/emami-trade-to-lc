@@ -1,9 +1,10 @@
 """Module: trades / TC vs SC field comparison.
 Pure comparison of the Trade Confirmation values with the Sales Contract values, field by field.
-Numbers are compared as numbers, dates as dates, and text by meaning-bearing words, so
-"5,000 MT" matches "5,000.000 Metric Tonnes" and a different origin shows as a variance. Every number
-in a text must agree, so "LC 90 days" never matches "LC 60 days"; a price must also be in the same currency.
-Scope: SOW step 2 (reconciliation)
+Numbers are compared as numbers, dates as dates, and text word by word, so "5,000 MT" matches
+"5,000.000 Metric Tonnes" and "any origin except Paraguay" never matches "Paraguay". Only case,
+punctuation, word order and filler words are ignored. A quantity is compared with its tolerance and a
+price with its currency. There is no numeric allowance: a user decides every difference.
+Scope: SOW step 2 (reconciliation); default Q4
 """
 
 import re
@@ -13,7 +14,9 @@ from decimal import Decimal
 from apps.trades.values import NUMBER, currency_of, date_window, first_number
 
 # Fields compared as numbers.
-NUMBER_KEYS = frozenset({"quantity", "price"})
+NUMBER_KEYS = frozenset({"price"})
+# Who may use the tolerance; the other words of a quantity are units.
+OPTION_WORDS = frozenset({"seller", "sellers", "buyer", "buyers"})
 # Fields compared as date windows.
 WINDOW_KEYS = frozenset({"shipment_window", "shipment"})
 # Reference numbers differ by design (broker's TC number vs seller's contract number).
@@ -45,8 +48,6 @@ FILLER_WORDS = frozenset(
         "grade",
     ]
 )
-# Share of shared words needed for two texts to match.
-WORD_MATCH_SHARE = 0.6
 
 
 @dataclass(frozen=True)
@@ -98,11 +99,10 @@ def numbers(text: str) -> set[Decimal]:
 def same_text(left: str, right: str) -> bool:
     """Purpose:  Say whether two texts say the same thing.
     Inputs:   left, right - field values.
-    Output:   True when every number is the same on both sides and most words of the shorter text
-              appear in the longer one.
+    Output:   True when every number and every meaning-bearing word is the same on both sides.
     Errors:   none.
     Security: none.
-    Scope:    SOW step 2
+    Scope:    SOW step 2; default Q4
     """
     # Every number must agree: "+/-10%" is not "+/-5%".
     if numbers(left) != numbers(right):
@@ -110,16 +110,38 @@ def same_text(left: str, right: str) -> bool:
         return False
     # Word sets of both sides.
     left_words, right_words = words(left), words(right)
-    # The shorter side must be mostly inside the longer side.
-    smaller = min(left_words, right_words, key=len)
-    # No words on one side: both must be numbers only, or the same raw text.
-    if not smaller:
-        # Same (empty) words with numbers, or raw comparison.
-        return left_words == right_words and (
-            bool(numbers(left)) or left.strip().lower() == right.strip().lower()
-        )
-    # Share of shared words.
-    return len(left_words & right_words) / len(smaller) >= WORD_MATCH_SHARE
+    # Filler words only: the raw text decides.
+    if not (left_words or right_words or numbers(left)):
+        # Same text, ignoring case.
+        return left.strip().lower() == right.strip().lower()
+    # Same words.
+    return left_words == right_words
+
+
+def same_quantity(left: str, right: str) -> bool:
+    """Purpose:  Compare two quantities with their tolerance, ignoring how the unit is written.
+    Inputs:   left, right - for example "5,000 MT, 2% seller's option".
+    Output:   True when the amount, every tolerance number and whose option it is are the same.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S2-F01; defaults Q4, Q-S2-F01-1
+    """
+    # Both sides read the same way.
+    first, second = quantity_parts(left), quantity_parts(right)
+    # An amount is written, and every part is the same.
+    return first[0] is not None and first == second
+
+
+def quantity_parts(text: str) -> tuple:
+    """Purpose:  The parts of a quantity that carry meaning.
+    Inputs:   text - a quantity with its tolerance.
+    Output:   (amount, every number, whose option); "seller's" and "sellers" are the same word.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q4
+    """
+    # Amount first, then all numbers, then the option.
+    return first_number(text), numbers(text), {word.rstrip("s") for word in words(text) & OPTION_WORDS}
 
 
 def same_value(key: str, left: str, right: str) -> bool:
@@ -130,6 +152,10 @@ def same_value(key: str, left: str, right: str) -> bool:
     Security: none.
     Scope:    SOW step 2
     """
+    # Quantity with its tolerance.
+    if key == "quantity":
+        # Amount, tolerance and option.
+        return same_quantity(left, right)
     # Numbers as numbers.
     if key in NUMBER_KEYS:
         # Equal numbers ignoring units and formatting; a price also in the same currency.

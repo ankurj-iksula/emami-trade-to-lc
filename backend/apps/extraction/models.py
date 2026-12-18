@@ -49,6 +49,8 @@ class Extraction(TrackedModel):
     page_count = models.PositiveSmallIntegerField(default=0)
     # Short reason when it failed; no document text.
     failure_reason = models.CharField(max_length=300, blank=True)
+    # The document is not in English, so it was not read (Q-P-M10-1).
+    not_english = models.BooleanField(default=False)
     # Who confirmed or rejected it.
     reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
 
@@ -100,6 +102,8 @@ class ExtractedField(models.Model):
     # Value the email body gives when it differs from the attached file; the file value is used
     # until the user picks one (default Q2). Empty when they agree or only one source exists.
     body_value = models.TextField(blank=True)
+    # The value was worked out from the text, not read as it is (Q-S1-F05-1); a user must confirm it.
+    worked = models.BooleanField(default=False)
 
     class Meta:
         """Table options."""
@@ -122,5 +126,7 @@ class ExtractedField(models.Model):
         Security: none.
         Scope:    SOW steps 1-4
         """
-        # The user's edit wins over the AI reading.
-        return self.edited_value or self.extracted_value
+        # An edit wins over the reading, also when the user cleared a wrong value.
+        edited = self.edited_value or self.review == self.Review.EDITED
+        # Edit, or as read.
+        return self.edited_value if edited else self.extracted_value

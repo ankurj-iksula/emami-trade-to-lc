@@ -9,9 +9,10 @@ from dataclasses import dataclass
 
 from django.db import transaction
 
-from apps.core.errors import AppError
+from apps.core.errors import AppError, ValidationFailed
 from apps.core.storage import sha256_of
 from apps.extraction.differences import body_differences
+from apps.extraction.language import is_english
 from apps.extraction.models import ExtractedField, Extraction
 from apps.extraction.readings import FieldReading
 from apps.extraction.schemas import fields_for
@@ -111,8 +112,10 @@ class ExtractionService:
             if result.kind == DocumentKind.OTHER
             else InboundEmail.Status.CLASSIFIED
         )
-        # Save the three columns.
-        email.save(update_fields=["kind", "kind_confidence", "status"])
+        # Another language is shown in the mail list, whatever the kind.
+        email.not_english = not is_english(source.text)
+        # Save the four columns.
+        email.save(update_fields=["kind", "kind_confidence", "status", "not_english"])
         # Kind for the caller.
         return result.kind
 
@@ -125,10 +128,12 @@ class ExtractionService:
         Security: no document text is logged.
         Scope:    SOW steps 1-4
         """
-        # Field list for this kind.
-        specs = fields_for(kind)
-        # AI readings by key, with the body values that differ from the file.
-        readings, body_values = self.readings(specs, source, hints)
+        # Field list for this kind, and whether the document can be read.
+        specs, english = fields_for(kind), is_english(source.text)
+        # AI readings by key, with the body values that differ from the file; nothing to read stays empty.
+        readings, body_values = (
+            self.readings(specs, source, hints) if english and source.text.strip() else ({}, {})
+        )
         # Extraction and its fields together.
         with transaction.atomic():
             # Header row.
@@ -138,6 +143,7 @@ class ExtractionService:
                 page_count=source.page_count,
                 model_name=type(self.ai).__name__,
                 status=Extraction.Status.READY,
+                not_english=not english,
                 **links,
             )
             # One field row per expected field, in screen order.
@@ -243,9 +249,9 @@ def ingest_upload(service: ExtractionService, upload: dict, kind: str, user) -> 
     Inputs:   service - the extraction service; upload - {"name", "content_type", "content"};
               kind - DocumentKind; user - who uploaded.
     Output:   the saved extraction linked to the stored file.
-    Errors:   ValidationFailed for unreadable files; UpstreamFailed when AI or OCR fails.
+    Errors:   UpstreamFailed when AI or OCR fails; a file that cannot be read gives empty fields.
     Security: OWASP A04 - type and size checked by the API; stored path built from a hash.
-    Scope:    SOW step 2 (manual upload, no Trade Confirmation)
+    Scope:    SOW step 2 (manual upload, no Trade Confirmation); defaults Q-S1-M01-1, Q-P-X23-1
     """
     # File into storage.
     path = service.store.save("uploads", upload["name"], upload["content"])
@@ -258,9 +264,23 @@ def ingest_upload(service: ExtractionService, upload: dict, kind: str, user) -> 
         sha256=sha256_of(upload["content"]),
         uploaded_by=user,
     )
-    # Text of the file.
-    read = service.reader.read(attachment.filename, attachment.content_type, upload["content"])
     # Fields for review.
-    return service.extract(
-        kind, SourceText(read.text, read.reader, read.page_count), {"attachment": attachment}
-    )
+    return service.extract(kind, upload_text(service, attachment, upload), {"attachment": attachment})
+
+
+def upload_text(service: ExtractionService, attachment: Attachment, upload: dict) -> SourceText:
+    """Purpose:  The text of an uploaded file, or no text when the file cannot be read.
+    Inputs:   service; attachment - the stored file; upload - its parts.
+    Output:   the text; empty for an unreadable file, so the user types the fields by hand.
+    Errors:   UpstreamFailed when the OCR service fails (the user can try again).
+    Security: none.
+    Scope:    defaults Q-S1-M01-1, Q-S2-M01-1, Q-P-X23-1
+    """
+    try:
+        # Read through the chosen reader.
+        read = service.reader.read(attachment.filename, attachment.content_type, upload["content"])
+    except ValidationFailed:  # failure path
+        # Kept, with nothing read.
+        return SourceText("", "unreadable", 0)
+    # As read.
+    return SourceText(read.text, read.reader, read.page_count)

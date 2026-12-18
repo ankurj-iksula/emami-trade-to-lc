@@ -36,21 +36,21 @@ def reading_of(email: InboundEmail) -> Extraction | None:
 
 
 def extraction_state(reading: Extraction | None) -> str:
-    """Purpose:  How much of a document could be read: read, partial or unreadable.
+    """Purpose:  How much of a document could be read: read, partial, unreadable or notEnglish.
     Inputs:   reading - the reading, or None.
     Output:   the state word.
     Errors:   none.
     Security: none.
-    Scope:    BRD S1-D01; Q-S1-M01-1
+    Scope:    BRD S1-D01; Q-S1-M01-1, Q-P-M10-1
     """
-    # Nothing read.
-    if reading is None:
-        # The user types the terms.
-        return "unreadable"
-    # Count of fields with a value.
-    found = reading.fields.exclude(extracted_value="").count()
-    # None, some or all.
-    return "unreadable" if found == 0 else ("partial" if found < reading.fields.count() else "read")
+    # Values as read, one per field; none without a reading.
+    values = list(reading.fields.values_list("extracted_value", flat=True)) if reading else []
+    # Nothing read: the user types the terms.
+    if not any(values):
+        # In another language it was not read on purpose.
+        return "notEnglish" if getattr(reading, "not_english", False) else "unreadable"
+    # Some or all.
+    return "read" if all(values) else "partial"
 
 
 def source_of(attachment: Attachment | None, reading: Extraction | None) -> str:
@@ -96,6 +96,45 @@ def doc_view(email: InboundEmail, attachment: Attachment | None) -> dict:
     }
 
 
+def uploaded_readings(trade: Trade) -> list[Extraction]:
+    """Purpose:  The readings of the files uploaded by hand for a trade, the newest reading per file.
+    Inputs:   trade.
+    Output:   the readings with their file, oldest first.
+    Errors:   none.
+    Security: only files linked to this trade.
+    Scope:    BRD S1-W05, S2-D01; D12, D13
+    """
+    # Readings of files that came without an email.
+    readings = Extraction.objects.filter(email=None, attachment__trade=trade).select_related("attachment")
+    # The newest one per file wins.
+    newest = {reading.attachment_id: reading for reading in readings.order_by("pk")}
+    # In order of arrival.
+    return list(newest.values())
+
+
+def upload_view(reading: Extraction) -> dict:
+    """Purpose:  One file uploaded by hand in the StoredDoc shape.
+    Inputs:   reading - its newest reading.
+    Output:   the StoredDoc dict.
+    Errors:   none.
+    Security: no storage path is exposed.
+    Scope:    BRD S1-W05, S2-D01
+    """
+    # The file.
+    file = reading.attachment
+    # Screen shape.
+    return {
+        "id": f"att-{file.pk}",
+        "kind": reading.kind,
+        "fileName": file.filename,
+        "source": source_of(file, reading),
+        "scanned": reading.reader == "document_intelligence",
+        "extraction": extraction_state(reading),
+        "receivedAt": reading.created_at.isoformat(),
+        "mailId": f"up-{file.pk}",
+    }
+
+
 def documents_of(trade: Trade, _user) -> dict:
     """Purpose:  Sections documents and pendingRevision of the trade screen.
     Inputs:   trade; _user - unused (the trade's own access check already ran).
@@ -108,6 +147,8 @@ def documents_of(trade: Trade, _user) -> dict:
     emails = trade.inbound_emails.order_by("received_at").prefetch_related("attachments")
     # One entry per file, or one for an email with no file.
     docs = [doc_view(email, file) for email in emails for file in (list(email.attachments.all()) or [None])]
+    # Files a user uploaded by hand and the system read.
+    docs += [upload_view(reading) for reading in uploaded_readings(trade)]
     # Both parts.
     return {"documents": docs, "pendingRevision": revision.pending_of(trade)}
 
