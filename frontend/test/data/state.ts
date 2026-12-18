@@ -1,8 +1,8 @@
 // Purpose: the mock adapter's shared in-memory database, the signed-in demo user and the read
 // models built from it. Step data lives in the area modules:
 //   area123.ts  steps 1 to 3 and the mailbox   (store, detail123, h123)
-//   area4.ts    step 4 financing               (store, detail4, h4)
-//   area5.ts    step 5 LC drafts               (store, detail5, h5)
+//   area4.ts    LC plan and step 4             (store, plan, detail4, h4)
+//   area5.ts    step 5 LC applications         (store, detail5, h5)
 //   mis.ts      MIS views and report schedules
 // Scope: demo only. Lives for the browser session; a reload resets it.
 import type { TradeAction } from '@/api/contract';

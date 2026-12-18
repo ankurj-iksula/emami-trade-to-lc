@@ -2,7 +2,7 @@
 // rules and access. On screens below 1024px the same list opens as a drawer from the menu button.
 import { NavLink, useLocation } from 'react-router';
 import { Drawer } from '@base-ui/react/drawer';
-import { useHasTeam, useMailbox, useMails, useMe, useTrades } from '@/api';
+import { useHasTeam, useMailbox, useMails, useMe, usePlan, useTrades } from '@/api';
 import type { StepNo } from '@/api/types';
 import { STEP_NAMES } from '@/api/domain';
 import { cn } from '@/lib/cn';
@@ -15,6 +15,7 @@ function useWorkspaceNav(): { title: string; items: Item[] }[] {
   const trades = useTrades().data ?? [];
   const mails = useMails().data ?? [];
   const access = useMe().data?.access;
+  const plan = usePlan();
   const team = useHasTeam() !== false;
   const open = (s: StepNo) => trades.filter((t) => t.current === s && t.status[s] === 'active').length;
   if (!team) return [];
@@ -23,6 +24,7 @@ function useWorkspaceNav(): { title: string; items: Item[] }[] {
       { to: '/', label: 'My work', icon: 'home', end: true },
       { to: '/mailbox', label: 'Mailbox', icon: 'mail', count: mails.filter((m) => m.box === 'in' && m.state === 'new').length },
       { to: '/trades', label: 'All trades', icon: 'trades', end: true },
+      ...(plan.allowed ? [{ to: '/plan', label: 'LC plan', icon: 'calendar' as const, count: plan.data?.openQuestions }] : []),
     ] },
     { title: 'Queues by step', items: ([1, 2, 3, 4, 5] as StepNo[]).map((s) => ({ to: `/trades?step=${s}`, label: STEP_NAMES[s], step: s, count: open(s) })) },
     { title: 'Track and report', items: [

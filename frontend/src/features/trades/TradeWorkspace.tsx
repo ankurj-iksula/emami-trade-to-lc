@@ -5,7 +5,7 @@ import { lazy, Suspense } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useMailbox, useMasters, useTrade, useUsers } from '@/api';
 import { byRef, OUT_OF_SYSTEM, STEP_NAMES, tradeValue } from '@/api/domain';
-import type { StepNo } from '@/api/types';
+import type { StepNo, TradeDetail } from '@/api/types';
 import { ActionBar, PageHeader } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -14,11 +14,13 @@ import { Badge, Callout, Empty, ErrorState, PageSkeleton } from '@/components/ui
 import { Menu } from '@/components/ui/overlay';
 import { NF, NR, fmt, mt, usd, when } from '@/lib/format';
 import { WorkProvider, useWork } from './workspace/context';
+import { tcText } from './TradeRef';
 import { Stepper } from './workspace/Stepper';
 import { Step1 } from './workspace/Step1';
 import { Step2 } from './workspace/Step2';
 import { Step3 } from './workspace/Step3';
 import { Step4 } from './workspace/Step4';
+import { SupplierLink } from './workspace/SupplierLink';
 import { Timeline } from './workspace/Timeline';
 
 const Step5 = lazy(() => import('./workspace/Step5'));
@@ -28,22 +30,29 @@ function LockedStep({ s }: { s: StepNo }) {
   const nav = useNavigate();
   return (
     <Empty icon="lock" title={`${STEP_NAMES[s]} opens after step ${s - 1}`} action={<Button variant="primary" iconRight="arrow-right" onClick={() => nav(`/trades/${t.id}/${t.current}`, { preventScrollReset: true })}>Go to step {t.current}, {STEP_NAMES[t.current]}</Button>}>
-      This trade is at step {t.current}. Each step opens when the one before it is approved.
+      This trade is at step {t.current}. Each of the first three steps opens when the one before it is approved.
     </Empty>
   );
 }
 
+/** Step 4 stays complete when an LC line changes later, but the changed line needs a new go-ahead. Older trades have no lines. */
+const openAgain = (t: TradeDetail, s: StepNo) => s === 4 && t.lines.length > 0 && !t.financing.ready;
+
 function DoneBanner({ s }: { s: StepNo }) {
   const { t, confirm, act, canEdit } = useWork();
-  // Step 5 ends when every LC is issued; nothing to reopen there. Step 4 reopens through its own
-  // command, which puts the LC drafts on hold (Q-S4-A07-1).
-  const reopen = canEdit && s !== 5 ? (
+  // Steps 4 and 5 follow the LC lines, so only the first three have a button.
+  const reopen = canEdit && s < 4 ? (
     <Button size="sm" icon="undo" onClick={() => confirm({
       title: `Reopen ${STEP_NAMES[s].toLowerCase()}?`,
-      body: 'Later steps close again and must be approved again. LC drafts already made go on hold and are kept. Nothing already sent to a bank is recalled.',
+      body: 'Later steps close again and must be approved again. The LC lines and the quotes stay. LC documents that are not with the bank yet must be made again.',
       confirm: 'Reopen step', reasonLabel: 'Why are you reopening it?', icon: 'undo',
-    }, (reason) => act(s === 4 ? { type: 'reopenAllocation', reason } : { type: 'reopenStep', step: s, reason }, `Step ${s} reopened`))}>Reopen</Button>
+    }, (reason) => act({ type: 'reopenStep', step: s, reason }, `Step ${s} reopened`))}>Reopen</Button>
   ) : undefined;
+  if (openAgain(t, s)) return (
+    <div className="mb-6">
+      <Callout tone="warn" title="The LC plan changed after the financing was completed">{t.financing.reasons.join(' ')}</Callout>
+    </div>
+  );
   return (
     <div className="mb-6">
       <Callout tone="ok" title={`${STEP_NAMES[s]} is complete`} action={reopen}>{t.doneNotes[s]}</Callout>
@@ -54,7 +63,10 @@ function DoneBanner({ s }: { s: StepNo }) {
 function StepBody({ s }: { s: StepNo | 6 }) {
   const { t } = useWork();
   if (s === 6) return <Timeline />;
-  if (!t.status[s]) return <LockedStep s={s} />;
+  // Vessel details can be checked as soon as a nomination arrives, before the contract is approved.
+  // Financing and the LC applications do not wait for the steps before them (D33).
+  const early = s > 3 || (s === 3 && t.nominations.length > 0);
+  if (!t.status[s] && !early) return <LockedStep s={s} />;
   const body = { 1: <Step1 />, 2: <Step2 />, 3: <Step3 />, 4: <Step4 />, 5: <Suspense fallback={<PageSkeleton />}><Step5 /></Suspense> }[s];
   return (
     <>
@@ -83,18 +95,19 @@ function Header() {
     ['Shipment', t.shipment || NF],
   ];
   const noTc = t.status[1] === 'skipped';
+  const tc = noTc ? '' : tcText(t.tc);
   const broker = t.broker && !/^no broker$/i.test(t.broker.trim()) ? t.broker : null;
   const nav = useNavigate();
   // One line: where the TC and the contract stand, the broker and the owner.
   const line = [
-    noTc ? 'No trade confirmation' : `TC ${t.tc} ${t.confirmedBy ? `confirmed by ${t.confirmedBy}${t.confirmedAt ? ` on ${when(t.confirmedAt)}` : ''}` : t.status[1] === 'done' ? 'confirmed' : 'not confirmed yet'}`,
+    noTc ? 'No trade confirmation' : `${tc} ${t.confirmedBy ? `confirmed by ${t.confirmedBy}${t.confirmedAt ? ` on ${when(t.confirmedAt)}` : ''}` : t.status[1] === 'done' ? 'confirmed' : 'not confirmed yet'}`,
     t.contractStatus === 'confirmed' ? `contract ${t.contractNo ?? NR} approved` : t.contractStatus === 'received' ? `${t.contractNo ? `contract ${t.contractNo}` : 'contract'} received, not approved yet` : 'contract not received yet',
     broker && `broker ${broker}`, t.owner && `owner ${t.owner}`,
   ].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase());
   const reassign = users.filter((u) => u.active && u.name !== t.owner).slice(0, 3).map((u) => ({ label: `Reassign to ${u.name}`, icon: 'users' as const, onClick: () => confirm({ title: `Reassign ${t.id} to ${u.name}?`, body: `${u.name} becomes the owner and sees this trade in My work.`, confirm: 'Reassign' }, () => act({ type: 'reassign', owner: u.name }, `${t.id} reassigned to ${u.name}`)) }));
   return (
-    <PageHeader crumbs={[{ label: 'All trades', to: '/trades' }, { label: t.id }]}
-      title={<span className="flex flex-wrap items-center gap-3">{t.id}<Badge tone={t.status[5] === 'done' ? 'ok' : t.needsMe ? 'info' : 'neutral'}>{t.status[5] === 'done' ? 'All LCs issued' : t.needsMe ? `Step ${t.current}, needs you` : 'Waiting on others'}</Badge>{t.manual && <Badge tone="neutral">Manual contract</Badge>}</span>}
+    <PageHeader crumbs={[{ label: 'All trades', to: '/trades' }, { label: tc ? `${t.id}, ${tc}` : t.id }]}
+      title={<span className="flex flex-wrap items-center gap-3">{t.id}{tc && <span className="text-lg font-medium text-ink-600">{tc}</span>}<Badge tone={t.status[5] === 'done' ? 'ok' : t.needsMe ? 'info' : 'neutral'}>{t.status[5] === 'done' ? 'All LCs issued' : t.needsMe ? `Step ${t.current}, needs you` : 'Waiting on others'}</Badge>{t.manual && <Badge tone="neutral">Manual contract</Badge>}</span>}
       actions={reassign.length
         ? <Menu trigger={<Button icon="more">More</Button>} items={[...reassign, { label: 'Open the trade emails', icon: 'mail', onClick: () => nav('/mailbox') }]} />
         : <Button icon="mail" onClick={() => nav('/mailbox')}>Trade emails</Button>}>
@@ -128,10 +141,11 @@ export function TradeWorkspace() {
       <Stepper active={s} onSelect={go} />
       <section className="mt-6">
         <h2 className="sr-only">{s === 6 ? 'Timeline' : `Step ${s}, ${STEP_NAMES[s]}`}</h2>
+        {s !== 6 && <SupplierLink />}
         <StepBody s={s} />
       </section>
       {s !== 6 && s < 5 && t.status[s] === 'done' && (
-        <ActionBar tone="ok" status={`${STEP_NAMES[s]} is complete.`}>
+        <ActionBar tone={openAgain(t, s) ? undefined : 'ok'} status={openAgain(t, s) ? t.financing.reasons.join(' ') : `${STEP_NAMES[s]} is complete.`}>
           <Button variant="primary" iconRight="arrow-right" onClick={() => go((s + 1) as StepNo)}>Go to step {s + 1}, {STEP_NAMES[(s + 1) as StepNo]}</Button>
         </ActionBar>
       )}

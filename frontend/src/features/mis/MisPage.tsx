@@ -5,14 +5,16 @@
 //   - views: consolidated (one row per bank tranche, Q-S6-A02-1), supplier statistics, bank-wise
 //     distribution (every bank), side-by-side comparison, each with Export to Excel of exactly what is
 //     shown (S6-A06), and the measures card has its own export; funding codes and confirmation costs only with financing view rights (Q-S6-A06-1)
-//   - reports R1 to R10: Excel on demand and a schedule per report, download only (Q-S6-A07-1)
+//   - reports R1 to R12: Excel on demand for the roles that may see the data, a schedule per report set
+//     by an administrator, the last scheduled run that failed, download only (Q-S6-A07-1)
+// The supplier and vessel filters list the names the trades hold, also the ones not in a master.
 // No PDF anywhere (S6-D01, P-M23). Bank limits are not part of the MIS (not in the BRD).
 import { useMemo, useState } from 'react';
 import { Popover } from '@base-ui/react/popover';
 import { Link, useSearchParams } from 'react-router';
-import { useAccess, useDownloadReport, useMasters, useMis, useReports, useSaveReportSchedule, useTrades } from '@/api';
+import { useAccess, useDownloadReport, useMasters, useMe, useMis, useReports, useSaveReportSchedule, useTrades } from '@/api';
 import { byRef } from '@/api/domain';
-import type { LcStatus, Masters, MisData, MisFilters, MisRow, Report, ReportSchedule, Stage } from '@/api/types';
+import type { LcStatus, Masters, MisData, MisChoice, MisFilters, MisRow, Report, ReportSchedule, Stage } from '@/api/types';
 import { PageHeader } from '@/components/layout/AppShell';
 import { Button, IconButton, LinkButton } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
@@ -23,16 +25,19 @@ import { TabPanel, Tabs } from '@/components/ui/Tabs';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { notify, notifyError } from '@/components/ui/toast';
 import { fmt, plural, when } from '@/lib/format';
+import { tradeText } from '@/features/trades/TradeRef';
 import { useUrlParam } from '@/features/admin/shared';
 import { BarChart, type Datum } from './BarChart';
 import { activeFilters, useExcelExport } from './excel';
 
 const ALL = 'all';
 const STAGES: Stage[] = ['Trade confirmation', 'Contract', 'Vessel', 'Financing', 'LC'];
-const LC_STATUSES: LcStatus[] = ['Draft', 'Submitted for approval', 'Approved', 'Sent to bank', 'Issued'];
-const COUNTED_TEXT = 'Counts only LCs with status Approved, Sent to bank or Issued.';
+const LC_STATUSES: LcStatus[] = ['Draft', 'Submitted for approval', 'Approved', 'Given to bank', 'Issued'];
+const COUNTED_TEXT = 'Counts only LCs with status Approved, Given to bank or Issued.';
 /** A supplier with no counted LC and no shipment: shown quietly, so the active ones stand out. */
 const idle = (s: MisData['suppliers'][number]) => !s.lcCount && !s.dischargedMt && !s.onTime && !s.delayed;
+/** A supplier of the figures: its master record, or its name when it is not in the master. */
+const keyOf = (s: MisData['suppliers'][number]) => s.supplierId ?? s.supplier;
 const pctText = (n: number | null) => (n == null ? '' : `${n.toFixed(2)}%`);
 const millions = (v: number) => `${(v / 1e6).toFixed(1)}M`;
 
@@ -41,9 +46,9 @@ const KEYS: FilterKey[] = ['supplier', 'commodity', 'bank', 'vessel', 'stage', '
 const FILTER_LABEL: Record<FilterKey, string> = { trade: 'Trade', supplier: 'Supplier', commodity: 'Commodity', bank: 'Bank', vessel: 'Vessel', stage: 'Lifecycle stage', status: 'LC status', from: 'TC received from', to: 'TC received to' };
 
 /** Filter values in words, for the schedule. */
-function describe(f: Record<string, string>, m: Masters) {
+function describe(f: Record<string, string>, m: Masters, c: MisData['choices']) {
   const name = (k: string, v: string) =>
-    k === 'supplier' ? byRef(m.suppliers, v)?.name ?? v : k === 'commodity' ? ((c) => c?.code || c?.name)(byRef(m.commodities, v)) ?? v
+    k === 'supplier' ? c.suppliers.find((s) => s.value === v)?.label ?? byRef(m.suppliers, v)?.name ?? v : k === 'commodity' ? ((c) => c?.code || c?.name)(byRef(m.commodities, v)) ?? v
       : k === 'bank' ? m.banks.find((b) => b.id === v)?.name ?? v : k === 'from' || k === 'to' ? when(v) : v;
   const parts = Object.entries(f).filter(([k]) => k in FILTER_LABEL).map(([k, v]) => `${FILTER_LABEL[k as FilterKey]}: ${name(k, v)}`);
   return parts.length ? parts.join(', ') : 'No filters, all records';
@@ -63,10 +68,11 @@ function useFilters() {
 }
 type Filters = ReturnType<typeof useFilters>;
 
+const named = (xs: MisChoice[]) => xs.map((x) => ({ value: x.value, label: x.inMaster ? x.label : `${x.label} (not in the master)` }));
 const MORE: FilterKey[] = ['commodity', 'vessel', 'stage', 'trade'];
 
 /** One row of the most used filters; the other four open in a small panel (More filters). */
-function FilterBar({ m, f }: { m: Masters; f: Filters }) {
+function FilterBar({ m, c, f }: { m: Masters; c: MisData['choices']; f: Filters }) {
   const trades = useTrades().data ?? [];
   const sel = (k: FilterKey, all: string, xs: { value: string; label: string }[], className = 'w-full sm:w-38') => (
     <Field label={FILTER_LABEL[k]} className={className}>{(id) => <Select id={id} label={FILTER_LABEL[k]} value={f.values[k]} onChange={f.set(k)} options={[{ value: ALL, label: all }, ...xs]} />}</Field>
@@ -76,7 +82,7 @@ function FilterBar({ m, f }: { m: Masters; f: Filters }) {
   return (
     <Card className="mb-6">
       <div className="flex flex-wrap items-end gap-3 px-5 py-4">
-        {sel('supplier', 'All suppliers', m.suppliers.map((s) => ({ value: s.id, label: s.name })))}
+        {sel('supplier', 'All suppliers', named(c.suppliers))}
         {sel('bank', 'All banks', m.banks.map((b) => ({ value: b.id, label: b.name })))}
         {sel('status', 'All LC statuses', LC_STATUSES.map((s) => ({ value: s, label: s })))}
         <Field label={FILTER_LABEL.from} className="w-full sm:w-36">{(id) => <DateInput id={id} value={f.values.from} onChange={f.set('from')} />}</Field>
@@ -88,9 +94,9 @@ function FilterBar({ m, f }: { m: Masters; f: Filters }) {
               <Popover.Popup className="w-[min(20rem,calc(100vw-2rem))] space-y-4 rounded-lg border border-line bg-surface p-5 shadow-(--shadow-pop)">
                 <Popover.Title className="text-md font-semibold">More filters</Popover.Title>
                 {sel('commodity', 'All commodities', m.commodities.map((c) => ({ value: c.id, label: c.code ? `${c.code}, ${c.name}` : c.name })), 'w-full')}
-                {sel('vessel', 'All vessels', m.vessels.map((v) => ({ value: v.name, label: v.name })), 'w-full')}
+                {sel('vessel', 'All vessels', named(c.vessels), 'w-full')}
                 {sel('stage', 'All stages', STAGES.map((s) => ({ value: s, label: s })), 'w-full')}
-                {sel('trade', 'All trades', trades.map((t) => ({ value: t.id, label: `${t.id}, ${t.tc}` })), 'w-full')}
+                {sel('trade', 'All trades', trades.map((t) => ({ value: t.id, label: tradeText(t) })), 'w-full')}
               </Popover.Popup>
             </Popover.Positioner>
           </Popover.Portal>
@@ -114,22 +120,22 @@ function ExportButton({ what, onClick, busy, disabled }: { what: string; onClick
 }
 
 function Measures({ d, f, exp }: { d: MisData['measures']; f: Filters; exp: Exp }) {
-  const list: [string, number | null, string][] = [
+  const list: [string, number | null, string, string?][] = [
     ['TC email to trade confirmed, average', d.tcToConfirmedHours, ' hours'],
     ['Vessel approved to LC draft approved, average', d.vesselToLcApprovedDays, ' days'],
     ['Extracted fields that users edited', d.editedSharePct, '%'],
     ['Differences between TC and contract', d.variancesPerTrade, ' per trade'],
-    ['Emails not linked to a trade', d.unlinkedEmails, ''],
+    ['Emails not linked to a trade', d.unlinkedEmails, '', d.unlinkedEmailsScope ? `Counts ${d.unlinkedEmailsScope}.` : undefined],
   ];
   return (
     <Card className="mb-6">
-      <CardHeader title="Measures" meta="For the trades in the filtered view"
+      <CardHeader title="Measures" meta="For the trades in the filtered view, unless a measure says otherwise"
         actions={<ExportButton what="measures" busy={exp.busyView === 'mis-measures'} onClick={() => exp.run('mis-measures', f.filters, list.length)} />} />
       <dl className="grid grid-cols-1 divide-line max-md:divide-y md:grid-cols-5 md:divide-x">
-        {list.map(([label, v, unit]) => (
+        {list.map(([label, v, unit, note]) => (
           <div key={label} className="flex flex-col justify-between gap-1 px-5 py-4">
             <dt className="text-sm text-ink-600">{label}</dt>
-            <dd className={v == null ? 'text-base text-ink-500' : 'num text-xl font-semibold text-ink-950'}>{v == null ? 'No data yet' : `${v}${unit}`}</dd>
+            <dd className={v == null ? 'text-base text-ink-500' : 'num text-xl font-semibold text-ink-950'}>{v == null ? 'No data yet' : `${v}${unit}`}{note && <span className="mt-1 block text-sm font-normal text-ink-500">{note}</span>}</dd>
           </div>
         ))}
       </dl>
@@ -149,7 +155,7 @@ function NoMatch({ any, onClear }: { any: boolean; onClear: () => void }) {
 const blank = null;
 function cell<T>(v: T | null | undefined, f: (x: T) => string = String) { return v == null || v === '' ? blank : f(v); }
 const DATE_COLS = [['tcReceived', 'TC received'], ['tcConfirmed', 'TC confirmed'], ['contractConfirmed', 'Contract confirmed'], ['vesselApproved', 'Vessel approved'],
-  ['allocationApproved', 'Allocation approved'], ['lcSubmitted', 'LC draft submitted'], ['lcPackApproved', 'LC draft approved'], ['lcSent', 'LC sent to bank'],
+  ['allocationApproved', 'Finance go-ahead'], ['lcSubmitted', 'LC draft submitted'], ['lcPackApproved', 'LC draft approved'], ['lcSent', 'LC given to bank'],
   ['lcIssued', 'LC issued']] as const;
 
 function RowsView({ data, m, fin, f, exp }: { data: MisData; m: Masters; fin: boolean; f: Filters; exp: Exp }) {
@@ -157,7 +163,7 @@ function RowsView({ data, m, fin, f, exp }: { data: MisData; m: Masters; fin: bo
   const fromTc = <span className="block text-xs text-ink-500">From TC</span>;
   return (
     <Card>
-      <CardHeader title="Consolidated view" meta={`${plural(data.rows.length, 'row')}. One row for each bank tranche. Scroll sideways for more columns.`}
+      <CardHeader title="Consolidated view" meta={`${plural(data.rows.length, 'row')}. One row for each LC line. Scroll sideways for more columns.`}
         actions={<ExportButton what="consolidated view" busy={exp.busyView === 'mis'} disabled={!data.rows.length} onClick={() => exp.run('mis', f.filters, data.rows.length)} />} />
       <CardBody className="border-b border-line text-sm text-ink-600">Quantity and price marked From TC come from the trade confirmation until the contract is confirmed. Columns of later steps stay empty until those steps are approved.</CardBody>
       {data.rows.length === 0 ? <NoMatch any={f.active > 0} onClear={f.clear} /> : (
@@ -169,27 +175,27 @@ function RowsView({ data, m, fin, f, exp }: { data: MisData; m: Masters; fin: bo
             </tr>
             <tr className="border-b border-line bg-surface-2">
             <Th className="bg-surface-2 md:sticky md:left-0 md:z-1 md:shadow-[1px_0_0_var(--color-line)]">Trade ID</Th><Th>TC number</Th><Th>Contract ref</Th><Th>Supplier</Th><Th>Commodity</Th><Th num>Quantity (MT)</Th><Th num>Price (USD per MT)</Th>
-            <Th>Vessel</Th><Th num>Discharged (MT)</Th><Th>Bank</Th><Th num>Allocated (MT)</Th>{fin && <><Th>Funding code</Th><Th num>Confirmation cost</Th></>}
+            <Th>Vessel</Th><Th num>Discharged (MT)</Th><Th>Bank</Th><Th num>LC quantity (MT)</Th>{fin && <><Th>Funding code</Th><Th num>Confirmation cost</Th></>}
             <Th>LC number</Th><Th num>LC amount (USD)</Th><Th>LC status</Th><Th>Lifecycle stage</Th>
             {DATE_COLS.map(([k, l]) => <Th key={k}>{l}</Th>)}
             </tr>
           </thead>
           <TBody>{data.rows.map((r: MisRow, i) => (
-            <Tr key={`${r.tradeId}-${r.bank ?? i}`}>
+            <Tr key={i}>
               <Td label="Trade ID" strong className="bg-surface md:sticky md:left-0 md:z-1 md:shadow-[1px_0_0_var(--color-line)]"><Link to={`/trades/${r.tradeId}`} className="font-medium text-brand-700 hover:underline"><Mono>{r.tradeId}</Mono></Link></Td>
               <Td label="TC number"><span className="whitespace-nowrap">{r.tcNo}</span></Td>
               <Td label="Contract ref" className="max-md:empty:hidden md:whitespace-nowrap">{cell(r.contractNo)}</Td>
               <Td label="Supplier" className="max-md:empty:hidden md:whitespace-nowrap">{r.supplier}{!r.supplierInMaster && <Badge tone="warn" className="ml-1">Not in master</Badge>}</Td>
-              <Td label="Commodity" className="max-md:empty:hidden md:whitespace-nowrap">{r.commodity}</Td>
-              <Td label="Quantity (MT)" num><span>{fmt(r.qtyMt)}{r.fromTc && fromTc}</span></Td>
-              <Td label="Price (USD per MT)" num><span>{fmt(r.priceUsd)}{r.fromTc && fromTc}</span></Td>
+              <Td label="Commodity" className="max-md:empty:hidden md:whitespace-nowrap">{r.commodityMaster ?? r.commodity}{!r.commodityMaster && r.commodity && <Badge tone="warn" className="ml-1">Not in master</Badge>}</Td>
+              <Td label="Quantity (MT)" num className="max-md:empty:hidden">{r.qtyMt != null && <span>{fmt(r.qtyMt)}{r.fromTc && fromTc}</span>}</Td>
+              <Td label="Price (USD per MT)" num className="max-md:empty:hidden">{r.priceUsd != null ? <span>{fmt(r.priceUsd)}{r.fromTc && fromTc}</span> : r.qtyMt != null && '-'}</Td>
               <Td label="Vessel" className="max-md:empty:hidden md:whitespace-nowrap">{cell(r.vessel)}</Td>
               <Td label="Discharged (MT)" num className="max-md:empty:hidden">{cell(r.dischargedMt, fmt)}</Td>
               <Td label="Bank" className="max-md:empty:hidden md:whitespace-nowrap">{cell(bank(r.bank))}</Td>
-              <Td label="Allocated (MT)" num className="max-md:empty:hidden">{cell(r.allocatedMt, fmt)}</Td>
+              <Td label="LC quantity (MT)" num className="max-md:empty:hidden">{cell(r.allocatedMt, fmt)}</Td>
               {fin && <><Td label="Funding code" className="max-md:empty:hidden md:whitespace-nowrap">{cell(r.fundingCode)}</Td><Td label="Confirmation cost" num className="max-md:empty:hidden">{cell(r.confPct, (x) => pctText(x))}</Td></>}
               <Td label="LC number" className="max-md:empty:hidden md:whitespace-nowrap">{cell(r.lcNo)}</Td>
-              <Td label="LC amount (USD)" num className="max-md:empty:hidden">{cell(r.lcAmountUsd, fmt)}</Td>
+              <Td label="LC amount (USD)" num className="max-md:empty:hidden">{r.lcAmountUsd == null && r.lcStatus ? '-' : cell(r.lcAmountUsd, fmt)}</Td>
               <Td label="LC status" className="max-md:empty:hidden md:whitespace-nowrap">{cell(r.lcStatus)}</Td>
               <Td label="Lifecycle stage" className="max-md:empty:hidden md:whitespace-nowrap">{r.stage}</Td>
               {DATE_COLS.map(([k, l]) => <Td key={k} label={l} className="whitespace-nowrap max-md:empty:hidden">{cell(r.dates[k], when)}</Td>)}
@@ -210,8 +216,8 @@ function SuppliersView({ data, fin, f, exp }: { data: MisData; fin: boolean; f: 
         <Table label="Supplier statistics">
           <THead><Th>Supplier</Th><Th num>LCs counted</Th><Th num>Total value (USD)</Th>{fin && <Th num>Average confirmation cost</Th>}<Th num>Discharged (MT)</Th><Th num>On time</Th><Th num>Delayed</Th></THead>
           <TBody>{data.suppliers.map((s) => (
-            <Tr key={s.supplier} className={idle(s) ? 'text-ink-500' : undefined}>
-              <Td label="Supplier" strong className={idle(s) ? 'text-ink-500' : undefined}>{s.supplier}</Td>
+            <Tr key={keyOf(s)} className={idle(s) ? 'text-ink-500' : undefined}>
+              <Td label="Supplier" strong className={idle(s) ? 'text-ink-500' : undefined}>{s.supplier}{!s.supplierInMaster && <Badge tone="warn" className="ml-2">Not in master</Badge>}</Td>
               <Td label="LCs counted" num>{s.lcCount}</Td>
               <Td label="Total value (USD)" num>{fmt(s.totalUsd)}</Td>
               {fin && <Td label="Average confirmation cost" num>{s.avgConfPct == null ? 'None' : pctText(s.avgConfPct)}</Td>}
@@ -252,19 +258,20 @@ function BanksView({ data, m, fin, f, exp }: { data: MisData; m: Masters; fin: b
 function CompareView({ data, m, fin, f, exp }: { data: MisData; m: Masters; fin: boolean; f: Filters; exp: Exp }) {
   const [params, setParams] = useSearchParams();
   const kind = params.get('cmp') === 'banks' ? 'banks' : 'suppliers';
-  const pick = (params.get('pick') ?? '').split(',').filter(Boolean);
+  // One "pick" for each choice, because a supplier name can hold a comma.
+  const pick = params.getAll('pick');
   const write = (next: Record<string, string>) => setParams(() => { const n = new URLSearchParams(window.location.search); for (const [k, v] of Object.entries(next)) { if (v) n.set(k, v); else n.delete(k); } return n; }, { replace: true });
   // Read the address bar, not the last render, so quick clicks in a row all count.
   const toggle = (id: string, on: boolean) => setParams(() => {
-    const n = new URLSearchParams(window.location.search); const cur = (n.get('pick') ?? '').split(',').filter(Boolean);
-    const next = on ? [...cur.filter((x) => x !== id), id] : cur.filter((x) => x !== id);
-    if (next.length) n.set('pick', next.join(',')); else n.delete('pick');
+    const n = new URLSearchParams(window.location.search); const cur = n.getAll('pick').filter((x) => x !== id);
+    n.delete('pick');
+    for (const x of on ? [...cur, id] : cur) n.append('pick', x);
     return n;
   }, { replace: true });
-  const choices = kind === 'banks' ? data.banks.map((b) => ({ id: b.bank, label: m.banks.find((x) => x.id === b.bank)?.name ?? b.bank })) : data.suppliers.map((s) => ({ id: s.supplier, label: s.supplier }));
+  const choices = kind === 'banks' ? data.banks.map((b) => ({ id: b.bank, label: m.banks.find((x) => x.id === b.bank)?.name ?? b.bank })) : data.suppliers.map((s) => ({ id: keyOf(s), label: s.supplier }));
   const chosen = choices.filter((c) => pick.includes(c.id));
   type Line = [string, (id: string) => string];
-  const sup = (id: string) => data.suppliers.find((s) => s.supplier === id);
+  const sup = (id: string) => data.suppliers.find((s) => keyOf(s) === id);
   const bnk = (id: string) => data.banks.find((b) => b.bank === id);
   const lines: Line[] = kind === 'banks' ? [
     ['LCs counted', (id) => String(bnk(id)?.lcCount ?? 0)],
@@ -282,7 +289,7 @@ function CompareView({ data, m, fin, f, exp }: { data: MisData; m: Masters; fin:
   return (
     <Card>
       <CardHeader title="Side-by-side comparison" meta="The same filters apply to every column."
-        actions={<ExportButton what="comparison" busy={exp.busyView === 'mis-compare'} disabled={chosen.length < 2} onClick={() => exp.run('mis-compare', { ...f.filters, kind, pick: chosen.map((c) => c.id).join(',') }, lines.length)} />} />
+        actions={<ExportButton what="comparison" busy={exp.busyView === 'mis-compare'} disabled={chosen.length < 2} onClick={() => exp.run('mis-compare', { ...f.filters, kind, pick: chosen.map((c) => c.id) }, lines.length)} />} />
       <CardBody className="space-y-3 border-b border-line">
         <Segmented label="Compare" value={kind} onChange={(v) => write({ cmp: v === 'banks' ? 'banks' : '', pick: '' })} options={[{ value: 'suppliers', label: 'Suppliers' }, { value: 'banks', label: 'Banks' }]} />
         <fieldset>
@@ -307,7 +314,7 @@ function CompareView({ data, m, fin, f, exp }: { data: MisData; m: Masters; fin:
 
 const EVERY: Record<ReportSchedule['every'], string> = { day: 'Every day', week: 'Every week', month: 'Every month' };
 
-function ScheduleDialog({ report, filters, m, onClose }: { report: Report; filters: Record<string, string>; m: Masters; onClose: () => void }) {
+function ScheduleDialog({ report, filters, m, c, onClose }: { report: Report; filters: Record<string, string>; m: Masters; c: MisData['choices']; onClose: () => void }) {
   const save = useSaveReportSchedule();
   const [every, setEvery] = useState<ReportSchedule['every']>(report.schedule?.every ?? 'week');
   const [at, setAt] = useState(report.schedule?.at ?? '08:00');
@@ -327,18 +334,18 @@ function ScheduleDialog({ report, filters, m, onClose }: { report: Report; filte
         <div className="space-y-1.5">
           <div className="text-sm font-medium text-ink-800">Filters</div>
           {report.schedule && <Checkbox checked={useNew} onChange={setUseNew} label="Use the filters set on the page now" />}
-          <p className="text-base text-ink-800">{describe(f, m)}</p>
+          <p className="text-base text-ink-800">{describe(f, m, c)}</p>
         </div>
       </div>
     </Dialog>
   );
 }
 
-function ReportsView({ m, f }: { m: Masters; f: Filters }) {
+function ReportsView({ m, c, f }: { m: Masters; c: MisData['choices']; f: Filters }) {
   const reports = useReports();
   const dl = useDownloadReport();
   const save = useSaveReportSchedule();
-  const admin = useAccess('admin').canEdit;
+  const admin = !!useMe().data?.isAdmin;
   const [editing, setEditing] = useState<Report | null>(null);
   if (reports.isPending) return <PageSkeleton />;
   if (reports.error) return <ErrorState error={reports.error} onRetry={() => reports.refetch()} />;
@@ -358,13 +365,13 @@ function ReportsView({ m, f }: { m: Masters; f: Filters }) {
           <Tr key={r.id}>
             <Td label="Code"><Mono>{r.id}</Mono></Td>
             <Td label="Report" strong>{r.name}<span className="block text-sm font-normal text-ink-600">{r.covers}</span></Td>
-            <Td label="Schedule">{r.schedule ? <span className="text-sm">{EVERY[r.schedule.every]} at {r.schedule.at}<span className="block text-ink-500">{describe(r.schedule.filters, m)}</span></span> : <span className="text-sm text-ink-500">No schedule</span>}</Td>
-            <Td label="Last runs">{r.runs.length ? (
+            <Td label="Schedule">{r.schedule ? <span className="text-sm">{EVERY[r.schedule.every]} at {r.schedule.at}<span className="block text-ink-500">{describe(r.schedule.filters, m, c)}</span></span> : <span className="text-sm text-ink-500">No schedule</span>}</Td>
+            <Td label="Last runs">{r.failure && <p className="mb-1 max-w-72 text-sm text-bad">The scheduled run on {when(r.failure.at)} did not work. {r.failure.message}</p>}{r.runs.length ? (
               <ul className="space-y-1">{r.runs.slice(0, 3).map((x) => <li key={x.at} className="text-sm"><LinkButton onClick={() => openRun(x.url)}>{when(x.at)}</LinkButton></li>)}</ul>
-            ) : <span className="text-sm text-ink-500">{r.schedule ? 'No run yet' : 'None'}</span>}</Td>
+            ) : <span className="text-sm text-ink-500">{!r.canRun ? 'Not shown for your role' : r.schedule ? 'No run yet' : 'None'}</span>}</Td>
             <Td className="text-right">
               <div className="flex flex-wrap justify-end gap-2">
-                <Button size="sm" icon="excel" busy={dl.isPending && dl.variables?.[0] === r.id} onClick={() => getFile(r.id)}>Excel</Button>
+                {r.canRun ? <Button size="sm" icon="excel" busy={dl.isPending && dl.variables?.[0] === r.id} onClick={() => getFile(r.id)}>Excel</Button> : <span className="self-center text-sm text-ink-500">Not for your role</span>}
                 {admin && <Button size="sm" icon="calendar" onClick={() => setEditing(r)}>{r.schedule ? 'Change schedule' : 'Schedule'}</Button>}
                 {admin && r.schedule && <Button size="sm" variant="ghost" busy={save.isPending && save.variables?.[0] === r.id} onClick={() => save.mutate([r.id, null], { onSuccess: () => notify('Schedule removed', { description: r.name }), onError: notifyError })}>Remove schedule</Button>}
               </div>
@@ -372,7 +379,7 @@ function ReportsView({ m, f }: { m: Masters; f: Filters }) {
           </Tr>
         ))}</TBody>
       </Table>
-      {editing && <ScheduleDialog key={editing.id} report={editing} filters={f.filters} m={m} onClose={() => setEditing(null)} />}
+      {editing && <ScheduleDialog key={editing.id} report={editing} filters={f.filters} m={m} c={c} onClose={() => setEditing(null)} />}
     </Card>
   );
 }
@@ -395,7 +402,7 @@ export default function MisPage() {
   return (
     <>
       <PageHeader title="MIS and reports" description="One view of every confirmed trade from trade confirmation to LC, with supplier and bank figures and Excel exports. All figures come from this system." />
-      <FilterBar m={m} f={f} />
+      <FilterBar m={m} c={data.choices} f={f} />
       <Measures d={data.measures} f={f} exp={exp} />
       {!fin && <div className="mb-6"><Callout tone="neutral" icon="lock">Funding codes and confirmation costs are not shown for your role.</Callout></div>}
       <Tabs label="MIS views" value={view} onChange={setView} tabs={[
@@ -409,7 +416,7 @@ export default function MisPage() {
         <TabPanel value="suppliers"><SuppliersView data={data} fin={fin} f={f} exp={exp} /></TabPanel>
         <TabPanel value="banks"><BanksView data={data} m={m} fin={fin} f={f} exp={exp} /></TabPanel>
         <TabPanel value="compare"><CompareView data={data} m={m} fin={fin} f={f} exp={exp} /></TabPanel>
-        <TabPanel value="reports"><ReportsView m={m} f={f} /></TabPanel>
+        <TabPanel value="reports"><ReportsView m={m} c={data.choices} f={f} /></TabPanel>
       </Tabs>
     </>
   );

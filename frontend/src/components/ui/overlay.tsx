@@ -111,3 +111,6 @@ export function Tip({ content, children }: { content: ReactNode; children: React
 }
 
 export const TooltipProvider = T.Provider;
+
+/** Why the main button of a drawer did nothing. It stands in the footer, so it is in view however long the drawer is. */
+export const FooterError = ({ children }: { children?: ReactNode }) => (children ? <p role="alert" className="basis-full text-right text-base text-bad">{children}</p> : null);

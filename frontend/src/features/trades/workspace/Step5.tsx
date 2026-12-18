@@ -1,150 +1,69 @@
-// Purpose: Step 5, LC preparation. Shows the allocation approved in step 4 and makes one LC draft
-// per allocated bank with "Create LC drafts" (S5-A02, S5-A03). Creation is blocked with a named
-// reason when the supplier has no documents required (Q-S5-F22-1), and skipped per bank when the bank
-// has no document templates (Q-S5-A04-1). Drafts put on hold by a reopened allocation are remade
-// after the allocation is approved again; the old drafts are kept as cancelled (Q-S5-A03-1).
-// Each draft opens in its own tab (PackPanel); the action bar holds the decision of the open draft.
-import { byRef } from '@/api/domain';
+// Purpose: Step 5, the LC applications. Each LC line of the trade that needs an LC has its own application, in its
+// own tab. The application exists as soon as the line is linked (D33) and fills itself from the contract, the plan,
+// the funding quote and the masters. The bank's documents are made when steps 2 and 3 are approved, the quantity
+// fits the contract and finance gave the go-ahead. The signed papers go to the bank by hand; the user records the
+// day, which locks the line (D36), and later the LC number.
 import { useState } from 'react';
-import { hasDocuments, isLive, PACK_STATUS } from '@/api/rules/lc';
-import type { Pack } from '@/api/types';
+import { useNavigate } from 'react-router';
+import { useAccess } from '@/api';
+import { byRef } from '@/api/domain';
+import type { Pack, PlanLine } from '@/api/types';
 import { Button } from '@/components/ui/Button';
-import { Card, CardBody, CardHeader } from '@/components/ui/Card';
-import { Badge, Callout, Empty, StateText } from '@/components/ui/display';
+import { Card } from '@/components/ui/Card';
+import { Callout, Empty } from '@/components/ui/display';
 import { TabPanel, Tabs } from '@/components/ui/Tabs';
-import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
+import { andList, bankName, lineValue, needsLc, qtyText } from '@/features/plan/shared';
 import { cn } from '@/lib/cn';
-import { fmt, plural, show, usd, when } from '@/lib/format';
-import { useLookups, useWork } from './context';
-import { STATE_TONE } from './step5/lib';
+import { plural } from '@/lib/format';
+import { useWork } from './context';
+import { packStatus } from './step5/lib';
 import { PackBar, PackPanel } from './step5/PackPanel';
 
-const DOT: Record<Pack['state'], string> = {
-  draft: 'bg-line-strong', submitted: 'bg-brand-500', approved: 'bg-brand-500', sent: 'bg-brand-500', issued: 'bg-ok', onHold: 'bg-warn-dot', cancelled: 'bg-ink-400',
-};
+const DOT: Record<Pack['state'], string> = { draft: 'bg-line-strong', documents: 'bg-brand-300', submitted: 'bg-brand-500', approved: 'bg-brand-500', given: 'bg-brand-700', issued: 'bg-ok' };
 
-/** The approved allocation and the action that makes the drafts still missing. */
-function Allocation() {
-  const { t, m, act, busy, readOnly, roleNote } = useWork();
-  const { supplier } = useLookups();
-  const fin = t.financing!;
-  const live = t.packs.filter(isLive);
-  const banks = fin.banks.filter((b) => (fin.alloc[b] ?? 0) > 0);
-  const bankOf = (id: string) => byRef(m.banks, id);
-  const need = banks.filter((b) => !live.some((p) => p.bank === b));
-  const noTpl = need.filter((b) => !bankOf(b)?.templates.length);
-  const canMake = need.filter((b) => !noTpl.includes(b));
-  const noDocuments = !hasDocuments(supplier);
-  const contractOk = t.contractStatus === 'confirmed';
-  const held = live.some((p) => p.state === 'onHold');
-  const total = banks.reduce((s, b) => s + (fin.alloc[b] ?? 0), 0);
-  const blocked = noDocuments || !contractOk;
-
-  return (
-    <Card>
-      <CardHeader level={3} title="Approved bank allocation"
-        meta={fin.approvedBy ? `Approved by ${fin.approvedBy} on ${when(fin.approvedAt)}` : 'Approved in step 4'} />
-      <Table label="Approved bank allocation">
-        <THead><Th>Bank</Th><Th num>Quantity</Th><Th>Funding code</Th><Th>Confirmation cost</Th><Th>Document templates</Th><Th>LC draft</Th></THead>
-        <TBody>
-          {banks.map((id) => {
-            const b = bankOf(id); const q = fin.quotes[id]; const p = live.find((x) => x.bank === id);
-            return (
-              <Tr key={id}>
-                <Td label="Bank" strong>{b?.name ?? id}</Td>
-                <Td label="Quantity" num>{fmt(fin.alloc[id] ?? 0)} MT</Td>
-                <Td label="Funding code">{show(q?.fundingCode ?? p?.fundingCode)}</Td>
-                <Td label="Confirmation cost">{show(q?.confPct ?? p?.confPct, (x) => `${x.toFixed(2)}% per year`)}</Td>
-                <Td label="Templates">{b?.templates.length ? plural(b.templates.length, 'template') : <StateText tone="bad">None in the Bank Master</StateText>}</Td>
-                <Td label="LC draft">{p ? <Badge tone={STATE_TONE[p.state]}>{PACK_STATUS[p.state]}</Badge> : <span className="text-ink-500">Not made yet</span>}</Td>
-              </Tr>
-            );
-          })}
-        </TBody>
-      </Table>
-      <CardBody className="space-y-3 border-t border-line">
-        <p className="num text-sm text-ink-600">{plural(banks.length, 'bank')}, {fmt(total)} MT in total. One LC draft is made for each bank, with that bank's own document set.</p>
-        {!contractOk && <Callout tone="bad" title="The contract is not confirmed">LC drafts can be made only from a confirmed contract. Approve the contract in step 2 first.</Callout>}
-        {noDocuments && need.length > 0 && <Callout tone="bad" title={`${supplier?.name ?? 'The supplier'} has no documents required (46A)`}>The Supplier Master has no documents required for this supplier. LC drafts cannot be made until the admin adds them (Admin, Suppliers).</Callout>}
-        {noTpl.length > 0 && need.length > 0 && (
-          <Callout tone="warn" title={`No LC draft can be made for ${noTpl.map((b) => bankOf(b)?.short ?? b).join(', ')}`}>
-            The Bank Master has no document templates for {noTpl.length === 1 ? 'this bank' : 'these banks'}, and another bank's templates are never used.
-            {canMake.length > 0 ? ' Drafts for the other banks are still made.' : ''} Ask the admin to load the templates (Admin, Banks and templates), then create the missing draft here.
-          </Callout>
-        )}
-        {need.length > 0 && !held && (roleNote ? null : !readOnly && (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button variant="primary" icon="plus" busy={busy} disabled={blocked || !canMake.length}
-              onClick={() => act({ type: 'createLc' }, canMake.length === 1 ? 'Created 1 LC draft' : `Created ${canMake.length} LC drafts`, { description: canMake.map((b) => bankOf(b)?.short ?? b).join(', ') })}>
-              {live.length ? `Create the missing LC ${canMake.length === 1 ? 'draft' : 'drafts'}` : 'Create LC drafts'}
-            </Button>
-            <span className="text-sm text-ink-600">{canMake.length ? `Makes ${plural(canMake.length, 'draft')}: ${canMake.map((b) => bankOf(b)?.short ?? b).join(', ')}.` : 'No draft can be made yet.'}</span>
-          </div>
-        ))}
-      </CardBody>
-    </Card>
-  );
-}
-
-function OnHold({ held }: { held: Pack[] }) {
-  const { t, act, confirm, readOnly, roleNote } = useWork();
-  const approved = t.financing?.status === 'approved';
-  return (
-    <Callout tone="warn" title={`${plural(held.length, 'LC draft')} on hold`}
-      action={approved && !readOnly && !roleNote ? (
-        <Button variant="primary" icon="refresh" onClick={() => confirm({ title: 'Remake the LC drafts?', body: 'The drafts on hold are kept as cancelled. New drafts are made from the allocation approved now. Edits and declarations are not copied.', confirm: 'Remake LC drafts', reasonLabel: 'Why are the drafts remade?', icon: 'refresh' },
-          (reason) => act({ type: 'remakeLc', reason }, 'LC drafts remade', { description: 'The old drafts are kept as cancelled.' }))}>Remake LC drafts</Button>
-      ) : undefined}>
-      {held[0]?.holdReason ?? 'The allocation was reopened.'} {approved ? 'The allocation is approved again, so the drafts can be remade.' : 'The drafts can be remade after Treasury approves the allocation again.'}
-    </Callout>
-  );
-}
-
-function Cancelled({ packs }: { packs: Pack[] }) {
-  const { bank } = useLookups();
-  return (
-    <details className="rounded-lg border border-line bg-surface">
-      <summary className="cursor-pointer rounded-lg px-5 py-3 text-base font-medium hover:bg-surface-2">Cancelled drafts ({packs.length}), kept for the record</summary>
-      <ul className="border-t border-line">{packs.map((p) => (
-        <li key={p.id} className="flex flex-wrap items-center gap-3 border-b border-line px-5 py-3 text-sm last:border-b-0">
-          <span className="font-medium">{bank(p.bank)?.short ?? p.bank}</span><span className="num">{fmt(p.qty)} MT, {usd(p.amount)}</span>
-          <span className="text-ink-600">{p.holdReason ?? 'Cancelled'}</span>
-        </li>))}
-      </ul>
-    </details>
-  );
-}
+interface Item { key: string; line?: PlanLine; pack?: Pack }
 
 export default function Step5() {
-  const { t, roleNote } = useWork();
-  const { bank } = useLookups();
-  const live = t.packs.filter(isLive);
-  const held = live.filter((p) => p.state === 'onHold');
-  const cancelled = t.packs.filter((p) => p.state === 'cancelled');
-  const [sel, setSel] = useState(live.find((p) => p.state !== 'issued')?.bank ?? live[0]?.bank ?? '');
-  const fin = t.financing;
-  if (!fin || fin.status !== 'approved') {
-    return <Card><Empty icon="bank" title="LC drafts are made after Treasury approves the allocation">When the bank allocation in step 4 is approved, one LC draft can be made here for each allocated bank.</Empty></Card>;
+  const { t, m, roleNote } = useWork();
+  const nav = useNavigate();
+  const { canView } = useAccess('lc');
+  const need = t.lines.filter(needsLc);
+  // An LC made before the LC plan came into use has no line; it stays visible.
+  const old = t.packs.filter((p) => (p.state === 'given' || p.state === 'issued') && !need.some((l) => l.id === p.line));
+  const items: Item[] = [...need.map((l) => ({ key: l.id, line: l, pack: t.packs.find((p) => p.line === l.id) })), ...old.map((p) => ({ key: `pack-${p.id}`, pack: p }))];
+  const [sel, setSel] = useState(items.find((i) => i.pack?.state !== 'issued')?.key ?? '');
+  if (!canView) return <Card><Empty icon="lock" title="You do not have access to the LC applications">Ask an administrator if you need them for your work.</Empty></Card>;
+  const toFinancing = <Button variant="primary" onClick={() => nav(`/trades/${t.id}/4`, { preventScrollReset: true })}>Open financing</Button>;
+  if (!items.length) {
+    return (
+      <Card>{t.lines.length
+        ? <Empty icon="file-check" title="This trade needs no LC">The payment of every line is CAD, so no LC application is prepared.</Empty>
+        : <Empty icon="file" title="No LC to prepare yet" action={toFinancing}>Link the LC lines of this trade in step 4. Each line then gets its own LC application here.</Empty>}
+      </Card>);
   }
-  const current = live.find((p) => p.bank === sel) ?? live[0];
-  const issued = live.filter((p) => p.state === 'issued').length;
+  const current = items.find((i) => i.key === sel) ?? items[0]!;
+  const next = items.find((i) => i.key !== current.key && i.pack?.state !== 'issued');
+  const name = (i: Item) => (i.line ? bankName(m, i.line, true) : byRef(m.banks, i.pack?.bank)?.short ?? 'Earlier LC');
+  const issued = items.filter((i) => i.pack?.state === 'issued').length;
   return (
     <div className="space-y-6">
       {roleNote && <Callout tone="neutral" icon="lock">{roleNote}</Callout>}
-      <Allocation />
-      {held.length > 0 && <OnHold held={held} />}
-      {live.length === 0 ? (
-        <Card><Empty icon="file" title="No LC drafts yet">Press "Create LC drafts" to make one draft for each bank in the approved allocation. Each draft is filled from the confirmed contract, the allocation, the masters and the bank's templates.</Empty></Card>
-      ) : (
-        <Tabs label="LC drafts by bank" value={current.bank} onChange={setSel} tabs={live.map((p) => ({
-          value: p.bank,
-          label: <span className="flex items-center gap-2"><span className={cn('size-2 rounded-full', DOT[p.state])} aria-hidden="true" />{bank(p.bank)?.short ?? p.bank}<span className="text-ink-500 max-sm:sr-only">{PACK_STATUS[p.state]}</span></span>,
-        }))}>
-          {live.map((p) => <TabPanel key={p.id} value={p.bank}><PackPanel pack={p} /></TabPanel>)}
-        </Tabs>
-      )}
-      {cancelled.length > 0 && <Cancelled packs={cancelled} />}
-      {current && <PackBar key={current.id} pack={current} done={issued} total={live.length} />}
+      {items.length > 1 && <p className="text-base text-ink-600">This trade has {plural(items.length, 'LC')}. Each one has its own application, with the documents of its own bank. {issued ? `${issued} of ${items.length} issued.` : ''}</p>}
+      <Tabs label="LC applications" value={current.key} onChange={setSel} tabs={items.map((i) => ({
+        value: i.key,
+        label: (
+          <span className="flex items-center gap-2"><span className={cn('size-2 rounded-full', i.pack ? DOT[i.pack.state] ?? 'bg-line-strong' : 'bg-line-strong')} aria-hidden="true" />{name(i)}
+            <span className="text-ink-500 max-sm:sr-only">{[i.line?.name, i.line && qtyText(i.line.qty), i.pack && packStatus(i.pack)].filter(Boolean).join(', ')}</span></span>),
+      }))}>
+        {items.map((i) => (
+          <TabPanel key={i.key} value={i.key}>
+            {i.pack ? <PackPanel pack={i.pack} line={i.line} /> : i.line && (
+              <Card><Empty icon="bank" title={`The LC application of ${i.line.name} is not made yet`} action={toFinancing}>
+                {i.line.waitingFor.length ? `It opens when these details are known: ${andList(i.line.waitingFor)}.` : 'It opens when the LC bank of the line is in the bank master.'} {qtyText(i.line.qty)}, {lineValue(i.line)}.
+              </Empty></Card>)}
+          </TabPanel>))}
+      </Tabs>
+      {current.pack && <PackBar key={current.key} pack={current.pack} line={current.line} next={next ? { label: name(next), go: () => setSel(next.key) } : undefined} />}
     </div>
   );
 }

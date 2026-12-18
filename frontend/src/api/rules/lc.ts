@@ -2,10 +2,10 @@
 // list of one draft (each value with its source), the document list from the issuing bank's own
 // template set, what is still missing before submit, the amount in words and the LC register row.
 // Pure functions, no side effects. The backend owns the real rules; these follow the same defaults:
-// - values come from the confirmed contract, master data, the approved allocation or the bank
+// - values come from the confirmed contract, master data, the LC line of the plan or the bank
 //   template, and a required field with no source shows "To fill" (S5-W04, Q-S5-A05-2);
 // - 46A and 47A come from the supplier's two clause lists; 48, 71B and 78 from the bank's own text;
-// - quantity, price, LC amount, currency, issuing bank, funding code and confirmation cost are
+// - quantity, price, LC amount, currency, issuing bank and funding code are
 //   locked on the draft (Q-S5-A08-1);
 // - the expiry date is entered by the user, the contract's expiry rule is shown beside it (Q-S5-F12-1);
 // - the draft is not checked against the contract (Q11); an edit of a contract value is only marked.
@@ -19,23 +19,22 @@ export interface VesselRef { name: string; imo: string | null }
 export const APPLICANT = 'Emami Agrotech Ltd, 687 Anandapur, E M Bypass, Kolkata 700107, India';
 
 export const SOURCE_LABEL: Record<SourceTag, string> = {
-  sc: 'Confirmed contract', mst: 'Master data', fin: 'Approved allocation', calc: 'Calculated', tpl: 'Bank template', user: 'Entered on the draft',
+  sc: 'Confirmed contract', mst: 'Master data', fin: 'LC plan and funding quote', calc: 'Calculated', tpl: 'Bank template', user: 'Entered on the draft',
 };
 
-/** The Q13 status of a draft, plus on hold and cancelled, which are not LC statuses. */
-export const PACK_STATUS: Record<PackState, string> = {
-  draft: 'Draft', submitted: 'Submitted for approval', approved: 'Approved', sent: 'Sent to bank', issued: 'Issued', onHold: 'On hold', cancelled: 'Cancelled',
+/** The status the LC register shows for each state of an LC application (Q13, D36). */
+export const PACK_STATUS: Record<PackState, LcStatus> = {
+  draft: 'Draft', documents: 'Draft', submitted: 'Submitted for approval', approved: 'Approved', given: 'Given to bank', issued: 'Issued',
 };
-export const LC_FLOW: PackState[] = ['draft', 'submitted', 'approved', 'sent', 'issued'];
-/** A draft that still counts: not cancelled. */
-export const isLive = (p: Pack) => p.state !== 'cancelled';
+/** The word an LC application shows: "Documents ready" says more than the register's "Draft". */
+export const packStatus = (p: Pick<Pack, 'state'>): string => (p.state === 'documents' ? 'Documents ready' : PACK_STATUS[p.state]);
+/** The stages of an LC application; the two in the middle only while a second person must approve it. */
+export const lcFlow = (needsCheck: boolean): PackState[] => (needsCheck ? ['draft', 'documents', 'submitted', 'approved', 'given', 'issued'] : ['draft', 'documents', 'given', 'issued']);
 
 export const TEMPLATE_KIND: Record<TemplateKind, string> = {
   form: 'Bank LC application form', annexure: 'Annexure I (SWIFT format LC draft)', fema: 'FEMA declaration', ogl: 'OGL declaration',
-  insurance: 'Insurance declaration', undertaking: 'LC undertaking', covering: 'Covering letter', stamp: 'Stamp paper text', other: 'Other document',
+  insurance: 'Insurance declaration', undertaking: 'LC undertaking', covering: 'Covering letter', stamp: 'Stamp paper', other: 'Other document',
 };
-/** Most templates a bank can hold (P-M04). */
-export const MAX_TEMPLATES = 12;
 
 /** The policy copy the user attaches to every pack (Q-S5-D08-1). */
 export const POLICY_DOC = 'Marine insurance policy copy';
@@ -168,7 +167,7 @@ export function swiftFields({ terms, contractNo, pack, bank, supplier, banks, ve
     F('applicant', '50', 'Applicant', APPLICANT, 'mst', req),
     F('beneficiaryName', '59', 'Beneficiary name', T('beneficiaryName'), 'sc', req),
     F('beneficiaryAddress', '59', 'Beneficiary address', T('beneficiaryAddress'), 'sc', req),
-    F('quantity', '', 'Quantity of this tranche', `${pack.qty.toLocaleString('en-US')} MT`, 'fin', lock),
+    F('quantity', '', 'Quantity of this LC', `${pack.qty.toLocaleString('en-US')} MT`, 'fin', lock),
     F('price', '', 'Price per MT', `USD ${money(price)}`, 'sc', lock),
     F('amount', '32B', 'Currency code and amount', `USD ${money(pack.amount)}`, 'calc', lock),
     F('amountWords', '32B', 'Amount in words', pack.amountWords, 'calc', lock),
@@ -196,7 +195,6 @@ export function swiftFields({ terms, contractNo, pack, bank, supplier, banks, ve
     F('senderInfo', '72', 'Sender to receiver information', '', 'user'),
     F('instructions', '78', 'Instructions to the paying, accepting or negotiating bank', bankText('instructions'), 'mst', { required: true, ...(bankText('instructions') ? {} : { hint: noText }) }),
     F('fundingCode', '', 'Funding code', pack.fundingCode ?? '', 'fin', lock),
-    F('confirmationCost', '', 'Confirmation cost', pack.confPct != null ? `${pack.confPct.toFixed(2)}% per year` : '', 'fin', lock),
   ];
 
   return defs.map((d) => {
@@ -256,7 +254,7 @@ export function docNote(doc: PackDoc, bankShort: string, made = true): string {
   if (doc.state === 'byHand') return `${bankShort} has no stamp paper template. Arrange the stamp paper by hand.`;
   if (doc.state === 'ready') return doc.templateId ? `Filled from the ${bankShort} template.` : 'Attached by the user.';
   if (doc.templateId == null) return 'Attach the current policy copy under Declarations.';
-  if (!made) return 'Not generated yet.';
+  if (!made) return 'Not made yet.';
   const why: Partial<Record<TemplateKind, string>> = {
     fema: 'Complete the FEMA declaration under Declarations.', ogl: 'Set the OGL status under Declarations.', insurance: 'Enter the insurance value under Declarations.',
     form: 'Some LC fields are still to fill.', annexure: 'Some LC fields are still to fill.',
@@ -281,15 +279,11 @@ export const missingMessage = (items: string[]) => items.map((x) => `${x} is mis
 
 // ---- LC register ---------------------------------------------------------------------------
 
-const LC_STATUS: Partial<Record<PackState, LcStatus>> = { draft: 'Draft', onHold: 'Draft', submitted: 'Submitted for approval', approved: 'Approved', sent: 'Sent to bank', issued: 'Issued' };
-
-/** The LC register row of a draft; null for a cancelled draft. */
-export function lcRow(trade: { id: string; supplier: string; commodity: string; vessel: string | null }, p: Pack): Lc | null {
-  const status = LC_STATUS[p.state];
-  if (!status) return null;
+/** The LC register row of a draft. */
+export function lcRow(trade: { id: string; tc: string; supplier: string; commodity: string; vessel: string | null }, p: Pack): Lc {
   return {
     id: p.id, no: p.state === 'issued' ? p.lcNo ?? null : null, issued: p.state === 'issued' ? p.issuedOn ?? null : null,
-    bank: p.bank, supplier: trade.supplier, commodity: trade.commodity, qty: p.qty, amount: p.amount, tenorDays: p.tenorDays, status,
-    trade: trade.id, vessel: trade.vessel, fundingCode: p.fundingCode, confPct: p.confPct,
+    bank: p.bank, supplier: trade.supplier, commodity: trade.commodity, qty: p.qty, amount: p.amount, tenorDays: p.tenorDays, status: PACK_STATUS[p.state],
+    line: p.line, name: null, givenOn: p.givenOn ?? null, trade: trade.id, tc: trade.tc, vessel: trade.vessel, fundingCode: p.fundingCode, confPct: null,
   };
 }

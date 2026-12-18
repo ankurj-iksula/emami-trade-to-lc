@@ -1,18 +1,34 @@
 // Purpose: table primitives for lists up to a few hundred rows (AG Grid is used for the larger
 // registers). On phones each row turns into a card: cells show their column name from data-label.
-import type { ComponentProps, ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { Icon } from './Icon';
 
 /** scroll: for a wide table that must scroll sideways. The first column stays in place and a fade
- *  on the right edge shows that more columns follow. */
+ *  on the right edge shows that more columns follow, only while there are more. */
 export function Table({ children, className, label, scroll }: { children: ReactNode; className?: string; label: string; scroll?: boolean }) {
   const table = <table aria-label={label} className={cn('w-full border-collapse text-left text-base max-md:block', scroll && 'table-scroll', className)}>{children}</table>;
   if (!scroll) return <div className="overflow-x-auto max-md:overflow-visible">{table}</div>;
+  return <ScrollBox>{table}</ScrollBox>;
+}
+
+function ScrollBox({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const check = () => setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 1);
+    const seen = new ResizeObserver(check);
+    seen.observe(el);
+    if (el.firstElementChild) seen.observe(el.firstElementChild);
+    el.addEventListener('scroll', check, { passive: true });
+    return () => { seen.disconnect(); el.removeEventListener('scroll', check); };
+  }, []);
   return (
     <div className="relative">
-      <div className="overflow-x-auto max-md:overflow-visible">{table}</div>
-      <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-surface to-transparent max-md:hidden" />
+      <div ref={box} className="overflow-x-auto max-md:overflow-visible">{children}</div>
+      {more && <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-linear-to-l from-surface to-transparent max-md:hidden" />}
     </div>
   );
 }

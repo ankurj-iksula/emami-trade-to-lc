@@ -10,14 +10,14 @@ import type { ManualLine, Nomination, StoredDoc, TcField, VarDecision, VesselEve
 export const TC_GROUP: Record<TcKey, string> = {
   tcNumber: 'Reference', tradeDate: 'Reference', seller: 'Parties', buyer: 'Parties', broker: 'Parties',
   commodity: 'Goods', commodityMaster: 'Goods', quality: 'Goods', origin: 'Goods',
-  quantity: 'Quantity and price', tolerance: 'Quantity and price', price: 'Quantity and price', basis: 'Quantity and price',
+  quantity: 'Quantity and price', tolerance: 'Quantity and price', price: 'Quantity and price',
   shipmentFrom: 'Shipment and payment', shipmentTo: 'Shipment and payment', destination: 'Shipment and payment', payment: 'Shipment and payment',
 };
 /** The group each vessel field is shown in. */
 export const Q88_GROUP: Record<Q88Key, string> = {
   vesselName: 'Vessel', imo: 'Vessel', emailImo: 'Vessel', flag: 'Vessel', built: 'Vessel', dwt: 'Vessel',
   capacityCbm: 'Capacity', capacityMt: 'Capacity', classSociety: 'Class and insurance', piClub: 'Class and insurance', piExpiry: 'Class and insurance',
-  hmInsurer: 'Class and insurance', hmExpiry: 'Class and insurance', demurrage: 'Voyage', dischargePort: 'Voyage', contractRef: 'Voyage', eta: 'Voyage',
+  hmInsurer: 'Class and insurance', hmExpiry: 'Class and insurance', demurrage: 'Voyage', dischargePort: 'Voyage', portMaster: 'Voyage', contractRef: 'Voyage', eta: 'Voyage',
 };
 export const groupOf = (doc: 'tc' | 'contract' | 'q88', key: string) =>
   doc === 'tc' ? TC_GROUP[key as TcKey] ?? 'Other' : doc === 'q88' ? Q88_GROUP[key as Q88Key] ?? 'Other'

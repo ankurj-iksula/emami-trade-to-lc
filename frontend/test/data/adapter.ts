@@ -7,6 +7,7 @@ import type { Lc } from '@/api/types';
 import { applyAction } from './actions';
 import { mayChangeMail } from '@/api/domain';
 import { updateMail, upload } from './area123';
+import { plan, planAction, planColumns, planLine } from './area4';
 import { removeBankTemplate, uploadBankTemplate } from './area5';
 import { mis, saveSchedule } from './mis';
 import { canEdit, db, find, log, me, nowStamp, toDetail, toTrade } from './state';
@@ -45,6 +46,11 @@ export const api: Api = {
   mails: () => ok(() => db.mails),
   lcs: () => ok(() => db.lcs.map(maskLc)),
   mis: (f) => ok(() => mis(f), 350),
+
+  plan: () => ok(plan),
+  planLine: (id) => ok(() => planLine(id)),
+  planColumns: (v) => ok(() => planColumns(v)),
+  planAction: (a) => ok(() => planAction(a), 260),
 
   tradeAction: (id, action) => ok(() => { applyAction(id, action); return toDetail(id); }, 260),
   processMails: (ids) => ok(() => {
@@ -92,7 +98,7 @@ export const api: Api = {
   downloadReport: (id) => ok(() => { log(`Exported ${id} to Excel`, 'MIS'); return file(`${id}_${stamp()}.xlsx`); }, 600),
   saveReportSchedule: (id, s) => ok(() => { need('admin'); return saveSchedule(id, s); }),
   signOut: () => ok(() => undefined),
-  exportView: (view, filters) => ok(() => { log(`Exported ${view} view to Excel`, filters?.trade || ({ audit: 'Admin', lcs: 'LC register', trades: 'Trades' } as Record<string, string>)[view] || 'MIS'); return file(`${view}_${stamp()}.xlsx`); }, 500),
+  exportView: (view, filters) => ok(() => { log(`Exported ${view} view to Excel`, (filters?.trade as string | undefined) || ({ audit: 'Admin', lcs: 'LC register', trades: 'Trades' } as Record<string, string>)[view] || 'MIS'); return file(`${view}_${stamp()}.xlsx`); }, 500),
 };
 
 /** Signs in as another test user. */

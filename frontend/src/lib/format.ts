@@ -2,6 +2,8 @@
 export const fmt = (n: number) => n.toLocaleString('en-US');
 export const usd = (n: number) => 'USD ' + Math.round(n).toLocaleString('en-US');
 export const usdM = (n: number) => 'USD ' + (n / 1e6).toFixed(2) + 'M';
+/** An amount in its own currency; whole units. */
+export const money = (n: number, currency = 'USD') => `${currency || 'USD'} ${Math.round(n).toLocaleString('en-US')}`;
 export const pct = (n: number, d = 0) => n.toFixed(d) + '%';
 export const plural = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 
@@ -13,9 +15,6 @@ export const show = <T,>(v: T | null | undefined, f: (x: T) => string = String) 
 export const NF = 'Not found yet';
 /** A quantity with its tolerance, for example "6,000 MT, +/- 2%"; "Not found yet" when it was not read. */
 export const mt = (qty: number | null | undefined, tol?: number | null) => (qty ? `${fmt(qty)} MT${tol != null ? `, +/- ${tol}%` : ''}` : NF);
-/** A bank's limit and usage in USD million, or null when either is not recorded. */
-export const bankLimit = (b: { limitM: number | null; usedM: number | null }) =>
-  b.limitM != null && b.usedM != null && b.limitM > 0 ? { limit: b.limitM, used: b.usedM, left: b.limitM - b.usedM, ratio: b.usedM / b.limitM } : null;
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** The parts of a time in India, where the users work, whatever time zone the browser is in. */

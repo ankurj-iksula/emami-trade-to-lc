@@ -14,7 +14,7 @@ const STEPS: StepNo[] = [1, 2, 3, 4, 5];
 
 export function Stepper({ active, onSelect }: { active: StepNo | 6; onSelect: (s: StepNo | 6) => void }) {
   const { t } = useWork();
-  const word = (s: StepNo) => { const st = t.status[s]; return st ? STATE[st] : 'Not yet open'; };
+  const word = (s: StepNo) => { const st = t.status[s]; return st ? STATE[st] : s > 3 ? 'Can be prepared' : 'Not yet open'; };
   return (
     <nav aria-label="Trade steps" className="rounded-lg border border-line bg-surface shadow-(--shadow-card)">
       <div className="flex items-center gap-3 px-4 py-3 md:hidden">
@@ -33,10 +33,10 @@ export function Stepper({ active, onSelect }: { active: StepNo | 6; onSelect: (s
                   className={cn('flex h-full w-full items-center gap-2 px-2.5 py-3 text-left transition-colors first:rounded-l-lg', on ? 'bg-brand-50' : 'hover:bg-surface-2')}>
                   <span className={cn('num grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold',
                     st === 'done' ? 'bg-ok text-white' : st === 'active' ? 'bg-brand-600 text-white' : st === 'waiting' ? 'bg-warn-soft text-warn ring-1 ring-warn-line' : 'bg-surface-3 text-ink-500')}>
-                    {st === 'done' ? <Icon name="check" className="size-3.5 stroke-[2.5]" /> : st === 'waiting' ? <Icon name="clock" className="size-3.5" /> : !st ? <Icon name="lock" className="size-3.5" /> : s}
+                    {st === 'done' ? <Icon name="check" className="size-3.5 stroke-[2.5]" /> : st === 'waiting' ? <Icon name="clock" className="size-3.5" /> : !st && s < 4 ? <Icon name="lock" className="size-3.5" /> : s}
                   </span>
                   <span className="min-w-0">
-                    <span className={cn('block truncate text-sm font-medium leading-5', on ? 'text-brand-800' : st ? 'text-ink-950' : 'text-ink-500')} title={STEP_NAMES[s]}>{STEP_NAMES[s]}</span>
+                    <span className={cn('block truncate text-sm font-medium leading-5', on ? 'text-brand-800' : st || s > 3 ? 'text-ink-950' : 'text-ink-500')} title={STEP_NAMES[s]}>{STEP_NAMES[s]}</span>
                     <span className="block text-xs leading-4 text-ink-500">{word(s)}</span>
                   </span>
                 </button>

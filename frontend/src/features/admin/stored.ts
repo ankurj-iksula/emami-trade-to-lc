@@ -4,7 +4,7 @@
 import type { MasterKind } from '@/api/contract';
 
 const NOT_STORED: Partial<Record<MasterKind, string[]>> = {
-  banks: ['role', 'usedM'],
+  banks: ['role'],
   commodities: ['code'],
   ports: ['country'],
   vessels: ['draft', 'coating', 'owner', 'sanctions', 'inClass', 'last3', 'pump', 'loa', 'trades'],

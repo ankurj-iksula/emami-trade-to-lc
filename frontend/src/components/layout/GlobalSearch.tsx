@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router';
 import { Autocomplete } from '@base-ui/react/autocomplete';
 import { useLcs, useMasters, useTrades } from '@/api';
 import { byRef } from '@/api/domain';
+import { tcText } from '@/features/trades/TradeRef';
 import { Icon } from '../ui/Icon';
 import { Kbd } from '../ui/display';
 
@@ -18,10 +19,12 @@ function useIndex(): Hit[] {
     if (!m) return [];
     const sup = (id: string) => byRef(m.suppliers, id);
     const out: Hit[] = trades.map((t) => {
-      const v = m.vessels.find((x) => x.imo === t.vessel);
-      return { id: 't' + t.id, kind: 'Trade', label: `${t.id} ${sup(t.supplier)?.short ?? ''}`, sub: `${t.tc}${t.contractNo ? ', ' + t.contractNo : ''}${v ? ', ' + v.name : ''}`, to: `/trades/${t.id}`, hay: [t.id, t.tc, t.contractNo, sup(t.supplier)?.name, v?.name, v?.imo].join(' ') };
+      // The server gives the names of the vessels in play; the test data gives the IMO number.
+      const v = m.vessels.find((x) => x.imo === t.vessel || x.name === t.vessel);
+      const vessel = v?.name ?? t.vessel;
+      return { id: 't' + t.id, kind: 'Trade', label: `${t.id} ${sup(t.supplier)?.short ?? ''}`, sub: `${tcText(t.tc)}${t.contractNo ? ', contract ' + t.contractNo : ''}${vessel ? ', ' + vessel : ''}`, to: `/trades/${t.id}`, hay: [t.id, t.tc, t.contractNo, sup(t.supplier)?.name ?? t.supplier, vessel, v?.imo].join(' ') };
     });
-    lcs.forEach((l) => out.push({ id: 'l' + l.id, kind: 'LC', label: l.no ? `LC ${l.no}` : `LC draft, ${l.trade}`, sub: `${sup(l.supplier)?.short}, USD ${l.amount.toLocaleString('en-US')}, ${l.status}`, to: `/lcs?q=${encodeURIComponent(l.no ?? l.trade)}`, hay: [l.no, l.trade, sup(l.supplier)?.name].join(' ') }));
+    lcs.forEach((l) => out.push({ id: 'l' + l.id, kind: 'LC', label: l.no ? `LC ${l.no}` : `LC draft${l.name ? ` ${l.name}` : ''}, ${l.trade}`, sub: `${l.no ? `${l.trade}, ` : ''}${tcText(l.tc)}, USD ${l.amount.toLocaleString('en-US')}, ${l.cancelled ? 'Cancelled' : l.onHold ? 'On hold' : l.status}`, to: `/lcs?q=${encodeURIComponent(l.no ?? l.trade)}`, hay: [l.no, l.name, l.trade, l.tc, sup(l.supplier)?.name].join(' ') }));
     m.vessels.forEach((v) => out.push({ id: 'v' + v.imo, kind: 'Vessel', label: v.name, sub: `IMO ${v.imo}, ${v.flag}`, to: `/admin/vessels?q=${v.imo}`, hay: `${v.name} ${v.imo}` }));
     m.suppliers.forEach((s) => out.push({ id: 's' + s.id, kind: 'Supplier', label: s.name, sub: `${s.country}, ${s.trades} trades`, to: `/trades?supplier=${s.id}`, hay: s.name }));
     return out;

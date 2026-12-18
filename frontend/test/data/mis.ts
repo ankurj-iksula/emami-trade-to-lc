@@ -1,31 +1,29 @@
 // Purpose: mock MIS, built only from the system's own data (S6-W01, P-M22): the consolidated view
-// (one row per bank tranche, a trade with no approved allocation is one row, Q-S6-A02-1), supplier
+// (one row per LC line, a trade with no LC line is one row, Q-S6-A02-1), supplier
 // statistics, the bank-wise LC distribution, the five measures of BRD section 7 (Q-S6-W05-1), and
 // the report schedules (download only, Q-S6-A07-1).
 // Rules followed:
 //   - only records a user confirmed are shown (Q-S6-M01-1): a trade appears once its TC is confirmed
 //     (or its contract, for a trade with no TC); later columns stay empty until their step is approved
 //   - quantity and price come from the TC, marked, until the contract is confirmed (Q-S6-F05-1)
-//   - LC counts and values count Approved, Sent to bank and Issued only (Q-S6-A03-1); the average
+//   - LC counts and values count Approved, Given to bank and Issued only (Q-S6-A03-1); the average
 //     confirmation cost is a simple average (Q-S6-A03-2)
 //   - on time: vessel ETD on or before the last day of the shipment period (Q15)
 //   - the date range filter uses the date the TC email was received (Q-S6-F17-1)
 //   - funding codes and confirmation costs only for users who may view financing (Q-S6-A06-1)
-//   - LC dates in lifecycle order: submitted for approval, approved, sent to the bank, issued; each
-//     from the LC draft (step 5), empty until the draft reaches that state
+//   - LC dates in lifecycle order: submitted for approval, approved, given to the bank, issued; each
+//     from the LC application (step 5), empty until it reaches that state
 import { ApiError } from '@/api/contract';
-import type { BankStat, Financing, LcStatus, MisData, MisFilters, MisRow, Pack, PackState, Report, ReportSchedule, Stage, StepNo, SupplierStat } from '@/api/types';
+import type { BankStat, LcStatus, MisData, MisFilters, MisRow, Report, ReportSchedule, Stage, StepNo, SupplierStat } from '@/api/types';
 import { dischargedMt, fieldStats, varianceCount, vesselEtd } from './area123';
-import { currentVessel, financingOf } from './area4';
+import { PACK_STATUS } from '@/api/rules/lc';
+import { currentVessel, linesOf, valueOf } from './area4';
 import { packsOf } from './area5';
 import { db, find, log, me } from './state';
 
 const STAGE: Record<StepNo, Stage> = { 1: 'Trade confirmation', 2: 'Contract', 3: 'Vessel', 4: 'Financing', 5: 'LC' };
-const PACK_STATUS: Record<PackState, LcStatus | null> = {
-  draft: 'Draft', submitted: 'Submitted for approval', approved: 'Approved', sent: 'Sent to bank', issued: 'Issued', onHold: 'Draft', cancelled: null,
-};
 /** LC statuses counted in LC counts and values (Q-S6-A03-1). */
-export const COUNTED: LcStatus[] = ['Approved', 'Sent to bank', 'Issued'];
+export const COUNTED: LcStatus[] = ['Approved', 'Given to bank', 'Issued'];
 
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 /** Reads '26 Aug 2025', '26 Aug 2025 09:15' or '2025-08-26' as a time in ms; null when it cannot. */
@@ -57,9 +55,8 @@ function stepDate(id: string, step: StepNo, re: RegExp): string | null {
   return db.audit.find((a) => a.ref === id && re.test(a.what))?.t ?? trailingDate(t.doneNotes[step]);
 }
 
-function livePack(id: string, bank: string): Pack | undefined {
-  return packsOf(id).filter((p) => p.bank === bank && p.state !== 'cancelled').at(-1);
-}
+/** The confirmation rate of a quote in % per year, when the rate is written that way. */
+const pctOf = (rate?: string | null) => { const m = /^\s*(\d+(?:\.\d+)?)\s*%/.exec(rate ?? ''); return m ? +m[1] : null; };
 
 /** All rows before filters. */
 function allRows(): MisRow[] {
@@ -71,11 +68,10 @@ function allRows(): MisRow[] {
     const com = db.commodities.find((c) => c.id === t.commodity);
     const contractOk = t.contractStatus === 'confirmed';
     const vesselOk = t.status[3] === 'done';
-    const f: Financing | undefined = financingOf(t.id);
-    const approved = f?.status === 'approved';
+    const lines = linesOf(t.id);
     const base: Omit<MisRow, 'bank' | 'allocatedMt' | 'fundingCode' | 'confPct' | 'lcNo' | 'lcAmountUsd' | 'lcStatus'> = {
       tradeId: t.id, tcNo: t.tc, contractNo: contractOk ? t.contractNo ?? null : null,
-      supplier: sup?.name ?? t.supplier, supplierInMaster: !!sup, commodity: com?.name ?? t.commodity,
+      supplier: sup?.name ?? t.supplier, supplierInMaster: !!sup, commodity: com?.name ?? t.commodity, commodityMaster: com?.name ?? null,
       qtyMt: t.qty ?? 0, priceUsd: t.price ?? 0, fromTc: !contractOk,
       vessel: vesselOk ? currentVessel(t.id) : null,
       dischargedMt: vesselOk ? dischargedMt(t.id) : null,
@@ -85,31 +81,26 @@ function allRows(): MisRow[] {
         tcConfirmed: t.status[1] === 'done' ? t.confirmedAt ?? null : null,
         contractConfirmed: stepDate(t.id, 2, /contract approved|approved the contract|approved contract/i),
         vesselApproved: stepDate(t.id, 3, /vessel approved|approved vessel|approved the vessel/i),
-        allocationApproved: approved ? f!.approvedAt ?? null : null,
+        allocationApproved: stepDate(t.id, 4, /financing completed/i),
         lcSubmitted: null, lcPackApproved: null, lcSent: null, lcIssued: null,
       },
     };
-    if (!approved || !f!.banks.length) {
+    if (!lines.length) {
       rows.push({ ...base, bank: null, allocatedMt: null, fundingCode: null, confPct: null, lcNo: null, lcAmountUsd: null, lcStatus: null });
       continue;
     }
-    for (const b of f!.banks) {
-      const q = f!.quotes[b];
-      const p = livePack(t.id, b);
-      const lc = db.lcs.find((l) => l.trade === t.id && l.bank === b);
-      const status = p ? PACK_STATUS[p.state] : lc?.status ?? null;
-      const packOk = p && (p.state === 'approved' || p.state === 'sent' || p.state === 'issued');
-      const submitted = p && (p.state === 'submitted' || packOk);
-      const sent = p && (p.state === 'sent' || p.state === 'issued');
+    const packs = packsOf(t.id);
+    for (const l of lines) {
+      const p = packs.find((x) => x.line === l.id), q = l.quote;
+      const given = p?.state === 'given' || p?.state === 'issued', passed = given || p?.state === 'approved';
       rows.push({
-        ...base, bank: b, allocatedMt: f!.alloc[b] ?? null, fundingCode: q?.fundingCode ?? null, confPct: q?.confPct ?? null,
-        lcNo: p?.lcNo ?? lc?.no ?? null, lcAmountUsd: p ? p.amount : lc ? lc.amount : null, lcStatus: status,
+        ...base, bank: l.bank, allocatedMt: l.qty, fundingCode: q?.fundingCode ?? null, confPct: pctOf(q?.parts.conf?.rate),
+        lcNo: p?.lcNo ?? null, lcAmountUsd: valueOf(l), lcStatus: p ? PACK_STATUS[p.state] : null,
         dates: {
-          ...base.dates,
-          lcSubmitted: submitted ? p!.submittedAt ?? null : null,
-          lcPackApproved: packOk ? p!.decidedAt ?? null : null,
-          lcSent: sent ? p!.sentAt ?? null : null,
-          lcIssued: p?.issuedOn ?? lc?.issued ?? null,
+          ...base.dates, allocationApproved: q?.goAhead?.at ?? null,
+          lcSubmitted: passed || p?.state === 'submitted' ? p?.submittedAt ?? null : null,
+          lcPackApproved: passed ? p?.decidedAt ?? null : null,
+          lcSent: given ? l.givenOn : null, lcIssued: p?.issuedOn ?? null,
         },
       });
     }
@@ -159,7 +150,8 @@ function supplierStats(rows: MisRow[], f: MisFilters): SupplierStat[] {
       if (etd <= end) onTime++; else delayed++;
     }
     const conf = lcs.map((r) => r.confPct).filter((x): x is number => x != null);
-    return { supplier: name, lcCount: lcs.length, totalUsd: lcs.reduce((s, r) => s + (r.lcAmountUsd ?? 0), 0), avgConfPct: round(avg(conf), 3), dischargedMt: discharged, onTime, delayed };
+    const sup = db.suppliers.find((s) => s.name === name);
+    return { supplier: name, supplierId: sup?.id ?? null, supplierInMaster: !!sup, lcCount: lcs.length, totalUsd: lcs.reduce((s, r) => s + (r.lcAmountUsd ?? 0), 0), avgConfPct: round(avg(conf), 3), dischargedMt: discharged, onTime, delayed };
   });
 }
 
@@ -194,13 +186,23 @@ function measures(rows: MisRow[]): MisData['measures'] {
     editedSharePct: extracted ? round((edited / extracted) * 100, 1) : null,
     variancesPerTrade: reconciled.length ? round(avg(reconciled.map(varianceCount)), 1) : null,
     unlinkedEmails: db.mails.filter((m) => m.box === 'in' && m.linkState === 'none' && !m.notRelevant).length,
+    unlinkedEmailsScope: 'all emails, not only the filtered trades',
+  };
+}
+
+/** The names the supplier and vessel filters offer, from the trades and the masters. */
+function choices(): MisData['choices'] {
+  const vessels = [...new Set(allRows().map((r) => r.vessel).filter((v): v is string => !!v))].sort();
+  return {
+    suppliers: db.suppliers.map((s) => ({ value: s.id, label: s.name, inMaster: true })),
+    vessels: vessels.map((v) => ({ value: v, label: v, inMaster: db.vessels.some((x) => x.name === v) })),
   };
 }
 
 /** GET /mis with filters. */
 export function mis(f: MisFilters): MisData {
   const rows = applyFilters(allRows(), f);
-  const data: MisData = { rows, suppliers: supplierStats(rows, f), banks: bankStats(rows, f), measures: measures(rows) };
+  const data: MisData = { rows, suppliers: supplierStats(rows, f), banks: bankStats(rows, f), measures: measures(rows), choices: choices() };
   if (me().access.financing === 'none') {
     data.rows = rows.map((r) => ({ ...r, fundingCode: null, confPct: null }));
     data.suppliers = data.suppliers.map((s) => ({ ...s, avgConfPct: null }));

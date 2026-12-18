@@ -1,8 +1,9 @@
-// Purpose: the vessel checks of step 3 and the approved class society list. The four checks (IMO
-// number, capacity, insurance and class) always run on the server and are explained here. The vessel
-// age limit is stored for reference; no check reads it. Open trades use the society list at once.
+// Purpose: the vessel checks of step 3, the approved class society list and the two limits an admin
+// sets (vessel age and demurrage). The checks run on the server and are explained here. While a limit
+// is empty, its line is checked by hand. Open trades use the society list at once.
 // Scope: BRD S3-F02 to S3-F07; defaults Q7, Q8, Q-S3-F03-1, Q-S3-F04-1.
-// Errors: limits are checked before saving (a whole number from 1 to 100); server errors show a toast.
+// Errors: limits are checked before saving (a whole number in the range of the rule); server errors
+// show a toast.
 import { useState } from 'react';
 import { useAccess, useLists, useRules, useSaveLists, useSaveRule } from '@/api';
 import type { Lists, Rule } from '@/api/types';
@@ -19,19 +20,22 @@ const CHECKS = [
   ['Capacity', 'The capacity in MT covers the contract quantity plus the tolerance. A capacity in cubic metres is compared by hand.'],
   ['Insurance', 'The P and I cover and the hull cover are valid on the ETA, or today when there is no ETA.'],
   ['Class society', 'The society is on the approved list below.'],
+  ['Discharge port', 'The nomination names the discharge port of the contract. The user also matches it to the port list.'],
+  ['Vessel age', 'The age of the vessel on the ETA is not more than the limit below. With no limit it is checked by hand.'],
+  ['Demurrage', 'The demurrage rate is not more than the limit below. With no limit it is checked by hand.'],
 ] as const;
-const UNIT: Record<string, string> = { age: 'Limit (years)' };
-const MAX_LIMIT = 100;
+/** What a limit is counted in, and the most the server accepts. */
+const UNIT: Record<string, { label: string; max: number }> = { age: { label: 'Highest age in years', max: 100 }, demurrage: { label: 'Highest rate in USD per day', max: 1_000_000 } };
 
-/** One limit the server stores. No check reads it, so the page says it is for reference. */
+/** One limit of a check. Empty switches the check off, and its line is then checked by hand. */
 function LimitRow({ rule, canEdit }: { rule: Rule; canEdit: boolean }) {
   const saved = rule.limit ?? null;
   const [text, setText] = useState(saved == null ? '' : String(saved));
   const save = useSaveRule();
-  const unit = UNIT[rule.id] ?? 'Limit';
+  const { label: unit, max } = UNIT[rule.id] ?? { label: 'Limit', max: 100 };
   const value = text.trim() === '' ? null : Number(text);
   const dirty = value !== saved;
-  const err = value != null && (!Number.isInteger(value) || value < 1 || value > MAX_LIMIT) ? `Enter a whole number from 1 to ${MAX_LIMIT}, or leave it empty.` : undefined;
+  const err = value != null && (!Number.isInteger(value) || value < 1 || value > max) ? `Enter a whole number from 1 to ${max.toLocaleString('en-US')}, or leave it empty.` : undefined;
   const put = (limit: number | null) => save.mutateAsync([{ ...rule, on: limit != null, limit }]);
   const commit = (next: number | null) => {
     put(next).then(() => notify(`${rule.name} limit ${next == null ? 'cleared' : 'saved'}`, {
@@ -52,7 +56,7 @@ function LimitRow({ rule, canEdit }: { rule: Rule; canEdit: boolean }) {
           </>}
           {!dirty && saved != null && <Button size="sm" variant="ghost" onClick={() => { setText(''); commit(null); }}>Clear the limit</Button>}
         </div>
-      ) : <p className="mt-1 text-base text-ink-600">{unit}: {saved ?? 'not set'}</p>}
+      ) : <p className="mt-1 text-base text-ink-600">{unit}: {saved?.toLocaleString('en-US') ?? 'not set, checked by hand'}</p>}
       {err && dirty && <p className="mt-2 text-sm text-bad">{err}</p>}
     </li>
   );
@@ -116,7 +120,7 @@ export default function RulesPage() {
         </Card>
         <ClassSocieties lists={lists.data} canEdit={canEdit} />
         {limits.length > 0 && <Card>
-          <CardHeader title="Limits for reference" meta="Step 3 does not check these limits" />
+          <CardHeader title="Limits" meta="While a limit is empty, its line is checked by hand" />
           <ul className="divide-y divide-line">{limits.map((r) => <LimitRow key={r.id + String(r.limit)} rule={r} canEdit={canEdit} />)}</ul>
         </Card>}
       </div>

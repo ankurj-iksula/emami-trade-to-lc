@@ -4,8 +4,7 @@
 // Scope: BRD S1-W01 to S1-W09, S1-D01, S1-F01 to S1-F08, S1-A02 to S1-A05, S1-M01, S1-M02;
 // defaults Q1, Q2, Q-S1-M02-1, Q-S1-M01-1, Q-S1-F02-1, Q-S1-F05-1, Q-P-X20-1.
 import { useMails } from '@/api';
-import { byRef } from '@/api/domain';
-import { TC_KEYS, TC_REQUIRED, fieldLabel } from '@/api/rules/fields';
+import { TC_REQUIRED, fieldLabel } from '@/api/rules/fields';
 import type { TcField } from '@/api/types';
 import { ActionBar } from '@/components/layout/AppShell';
 import { Button } from '@/components/ui/Button';
@@ -13,7 +12,7 @@ import { Card } from '@/components/ui/Card';
 import { Callout, Empty } from '@/components/ui/display';
 import { plural, when } from '@/lib/format';
 import { useWork } from './context';
-import { BlockerStatus, FieldCard, MasterSelect, RevisionBanner, SourceDoc } from './shared';
+import { BlockerStatus, FieldCard, RevisionBanner, SourceDoc, useCommodityRow } from './shared';
 
 const ORDER = ['Reference', 'Parties', 'Goods', 'Quantity and price', 'Shipment and payment'];
 const required = (k: string) => (TC_REQUIRED as string[]).includes(k);
@@ -33,8 +32,11 @@ function blockers(fields: TcField[], revision: boolean) {
 }
 
 export function Step1() {
-  const { t, m, act, confirm, readOnly, busy, roleNote } = useWork();
+  const { t, act, confirm, readOnly, busy, roleNote } = useWork();
   const mails = useMails().data ?? [];
+  // A trade confirmed before the choice existed has none, and nothing can be chosen after the confirmation.
+  const confirmed = t.status[1] === 'done';
+  const commodity = useCommodityRow('tc', confirmed);
   if (t.status[1] === 'skipped' || t.noTc) {
     return <Card><Empty icon="doc" title="No trade confirmation for this trade">The seller's contract was uploaded by hand and no TC exists. Step 2 reviews each line of the contract on its own.</Empty></Card>;
   }
@@ -46,11 +48,7 @@ export function Step1() {
   const unreadable = tcDoc?.extraction === 'unreadable';
   const left = t.log.find((a) => a.what.startsWith('Left step 1 unconfirmed'));
   const list = blockers(t.tcFields, t.pendingRevision?.kind === 'tc');
-  const comName = (id: string) => byRef(m.commodities, id)?.name ?? id;
-  const comOptions = m.commodities.map((c) => ({ value: c.id, label: c.code ? `${c.name} (${c.code})` : c.name }));
   const editable = !readOnly;
-  // A trade confirmed before the choice existed has none, and nothing can be chosen after the confirmation.
-  const confirmed = t.status[1] === 'done';
   return (
     <>
       <div className="space-y-6">
@@ -69,19 +67,8 @@ export function Step1() {
         {roleNote && t.status[1] === 'active' && <Callout tone="neutral" icon="lock">{roleNote}</Callout>}
         <FieldCard title="Terms read from the TC" doc="tc" fields={t.tcFields} editable={editable} order={ORDER}
           row={(f) => ({
-            required: required(f.key) || (f.key === 'commodityMaster' && !confirmed),
-            ...(f.key === 'commodityMaster' ? {
-              display: comName,
-              choice: true,
-              settled: confirmed && !f.value,
-              empty: confirmed ? { text: 'No commodity was chosen for this trade' } : { text: 'Not chosen yet', hint: comOptions.length ? 'Choose the commodity from the commodity master. You cannot confirm without it.' : 'The commodity master is empty. Ask an administrator to add the commodity first (Admin, Commodities).' },
-              editor: (v: string, set: (x: string) => void) => <MasterSelect label={TC_KEYS.commodityMaster} value={v} onChange={set} options={comOptions} />,
-              extra: !confirmed && !f.value && f.raw ? (
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-600">The system suggests {comName(f.raw)}. You choose.
-                  {editable && <Button size="sm" onClick={() => act({ type: 'editField', key: 'commodityMaster', value: f.raw! }, 'Commodity chosen', { undo: { type: 'revertField', key: 'commodityMaster' } })}>Use the suggestion</Button>}
-                </div>
-              ) : undefined,
-            } : {}),
+            required: required(f.key),
+            ...(f.key === 'commodityMaster' ? commodity(f) : {}),
           })} />
       </div>
       {!readOnly && (

@@ -6,7 +6,7 @@ import type { AuditEntry, Bank, BankTemplate, Commodity, Company, Lists, Mailbox
 export const meId = 'u1';
 /** Admin lists start empty; empty means check by hand (Q8, Q-S5-F18-1). */
 export const lists: Lists = { classSocieties: [], oglStatuses: [], referenceRates: ['LIBOR', 'SOFR', 'Term-SOFR'] };
-export const company: Company = { applicant: 'Emami Agrotech Ltd\nKolkata, India', rfqCc: '', mailDomain: 'emamiagrotech.example' };
+export const company: Company = { applicant: 'Emami Agrotech Ltd\nKolkata, India', rfqCc: 'treasury@emamiagrotech.example', mailDomain: 'emamiagrotech.example', financeEmail: 'finance@emamiagrotech.example', askBanks: true, packCheck: true };
 export const mailbox: MailboxSettings = { address: 'trade.automation@emamiagrotech.example', lastSync: '10:32', connected: true, emailsThisWeek: 7, thresholds: { high: 90, medium: 80 } };
 
 const s = (id: string, name: string, short: string, country: string, banks: string[], lcType: string, trades: number, clauses: string[], status: Supplier['status'] = 'Active'): Supplier =>
@@ -38,8 +38,8 @@ const DOC_SET: [string, BankTemplate['kind']][] = [
 const docSet = (bank: string, n: number, short: string): BankTemplate[] =>
   DOC_SET.slice(0, n).map(([name, kind], i) => ({ id: `${bank}-t${i + 1}`, name, kind, fileName: `${short}_${name.replace(/[^A-Za-z0-9]+/g, '_')}.docx`, updatedAt: '11 Aug 2025' }));
 /** n: how many templates the bank has loaded (0 means none yet). rfq: whether its RFQ template is set. */
-const b = (id: string, name: string, short: string, swift: string, branch: string, email: string, n: number, rfq: boolean, limitM: number | null, usedM: number | null, role: Bank['role'] = 'Issuing'): Bank =>
-  ({ id, name, short, swift, branch, email, role, rfqTemplateId: rfq ? 'rfq' : null, templates: docSet(id, n, short), limitM, usedM, bankText: n ? BANK_TEXT : NO_TEXT });
+const b = (id: string, name: string, short: string, swift: string, branch: string, email: string, n: number, rfq: boolean, _limit: number | null, _used: number, role: Bank['role'] = 'Issuing'): Bank =>
+  ({ id, name, short, swift, branch, email, role, rfqTemplateId: rfq ? 'rfq' : null, templates: docSet(id, n, short), bankText: n ? BANK_TEXT : NO_TEXT });
 /** Demo wording for MT 700 fields 48, 71B and 78, set for the banks whose templates are loaded. */
 const BANK_TEXT = {
   presentation: 'Documents must be presented within 21 days after the date of shipment, but within the validity of the credit.',
@@ -48,19 +48,19 @@ const BANK_TEXT = {
 };
 const NO_TEXT = { presentation: '', charges: '', instructions: '' };
 export const banks: Bank[] = [
-  b('ubi', 'Union Bank of India', 'UBI', 'TESTIN14', 'Industrial Finance Branch, Kolkata', 'trade@unionbankofindia.example', 10, true, 50, 18.5),
-  b('ib', 'Indian Bank', 'IB', 'TESTIN10', 'India Exchange Place, Kolkata', 'trade@indianbank.example', 10, true, 30, 8.5),
-  b('cbi', 'Central Bank of India', 'CBI', 'TESTIN03', 'N.S. Road, Kolkata', 'trade@centralbank.example', 10, true, 25, 5.6),
-  b('axis', 'Axis Bank', 'Axis', 'TESTIN01', 'Park Street, Kolkata', 'trade.fin@axisbank.example', 10, true, 40, 0),
-  b('hdfc', 'HDFC Bank', 'HDFC', 'TESTIN06', 'Camac Street, Kolkata', 'trade@hdfcbank.example', 10, true, 60, 0),
-  b('icici', 'ICICI Bank', 'ICICI', 'TESTIN08', 'JBS Haldane, Kolkata', 'tradeops@icicibank.example', 10, true, 55, 0),
-  b('citi', 'Citi India', 'Citi', 'TESTIN04', 'Camac Street, Kolkata', 'tradesvc.in@citi.example', 0, true, 40, 0),
-  b('bob', 'Bank of Baroda', 'BOB', 'TESTIN02', 'Kolkata', 'trade@bankofbaroda.example', 10, true, 20, 12.1),
-  b('idfc', 'IDFC First Bank', 'IDFC', 'TESTIN09', 'Kolkata', 'tradefin@idfcfirstbank.example', 0, true, 15, 3.7),
-  b('indusind', 'IndusInd Bank', 'IndusInd', 'TESTIN11', 'Park Mansions, Kolkata', 'trade.fin@indusind.example', 0, false, 15, 0),
-  b('dbs', 'DBS Bank India', 'DBS', 'TESTIN05', 'Park Avenue, Kolkata', 'trade.in@dbs.example', 0, true, 20, 0),
-  b('rbl', 'RBL Bank', 'RBL', 'TESTIN12', 'Park Street, Kolkata', 'trade.finance@rblbank.example', 0, true, 8, 0),
-  b('hsbc', 'HSBC India', 'HSBC', 'TESTIN07', 'Stephen Court, Kolkata', 'tradein@hsbc.example', 0, true, 30, 0),
+  b('ubi', 'Union Bank of India', 'UBI', 'TESTIN14', 'Industrial Finance Branch, Kolkata', 'trade@unionbankofindia.example', 10, true, 600, 0),
+  b('ib', 'Indian Bank', 'IB', 'TESTIN10', 'India Exchange Place, Kolkata', 'trade@indianbank.example', 10, true, 90, 0),
+  b('cbi', 'Central Bank of India', 'CBI', 'TESTIN03', 'N.S. Road, Kolkata', 'trade@centralbank.example', 10, true, 250, 0),
+  b('axis', 'Axis Bank', 'Axis', 'TESTIN01', 'Park Street, Kolkata', 'trade.fin@axisbank.example', 10, true, 400, 0),
+  b('hdfc', 'HDFC Bank', 'HDFC', 'TESTIN06', 'Camac Street, Kolkata', 'trade@hdfcbank.example', 10, true, 600, 0),
+  b('icici', 'ICICI Bank', 'ICICI', 'TESTIN08', 'JBS Haldane, Kolkata', 'tradeops@icicibank.example', 10, true, 550, 0),
+  b('citi', 'Citi India', 'Citi', 'TESTIN04', 'Camac Street, Kolkata', 'tradesvc.in@citi.example', 0, true, 400, 0),
+  b('bob', 'Bank of Baroda', 'BOB', 'TESTIN02', 'Kolkata', 'trade@bankofbaroda.example', 10, true, 200, 0),
+  b('idfc', 'IDFC First Bank', 'IDFC', 'TESTIN09', 'Kolkata', 'tradefin@idfcfirstbank.example', 0, true, 150, 0),
+  b('indusind', 'IndusInd Bank', 'IndusInd', 'TESTIN11', 'Park Mansions, Kolkata', 'trade.fin@indusind.example', 0, false, null, 0),
+  b('dbs', 'DBS Bank India', 'DBS', 'TESTIN05', 'Park Avenue, Kolkata', 'trade.in@dbs.example', 0, true, 200, 0),
+  b('rbl', 'RBL Bank', 'RBL', 'TESTIN12', 'Park Street, Kolkata', 'trade.finance@rblbank.example', 0, true, 80, 0),
+  b('hsbc', 'HSBC India', 'HSBC', 'TESTIN07', 'Stephen Court, Kolkata', 'tradein@hsbc.example', 0, true, 300, 0),
   b('sbi', 'State Bank of India, London', 'SBI London', 'TESTGB13', '15 King Street, London', 'trade1.sbiuk@statebank.example', 0, false, 0, 0, 'Reimbursing'),
   b('zkb', 'Zurcher Kantonalbank', 'ZKB', 'TESTCH15', 'Zurich', 'trade@zkb.example', 0, false, 0, 0, 'Confirming'),
 ];
@@ -73,13 +73,13 @@ export const commodities: Commodity[] = [
 ];
 
 export const ports: Port[] = [
-  { id: 'kandla', name: 'Kandla (Deendayal)', country: 'India', type: 'Discharge', draft: 10.7, isps: true },
-  { id: 'haldia', name: 'Haldia', country: 'India', type: 'Discharge', draft: 9.0, isps: true },
-  { id: 'krishnapatnam', name: 'Krishnapatnam', country: 'India', type: 'Discharge', draft: 17.0, isps: true },
-  { id: 'sanlorenzo', name: 'San Lorenzo', country: 'Argentina', type: 'Load', draft: 10.5, isps: true },
-  { id: 'paranagua', name: 'Paranagua', country: 'Brazil', type: 'Load', draft: 13.0, isps: true },
-  { id: 'rosario', name: 'Rosario', country: 'Argentina', type: 'Load', draft: 10.0, isps: true },
-  { id: 'dumai', name: 'Dumai', country: 'Indonesia', type: 'Load', draft: 12.5, isps: true },
+  { id: 'kandla', name: 'Kandla (Deendayal)', code: 'INIXY', country: 'India', type: 'Discharge', draft: 10.7, isps: true },
+  { id: 'haldia', name: 'Haldia', code: 'INHAL', country: 'India', type: 'Discharge', draft: 9.0, isps: true },
+  { id: 'krishnapatnam', name: 'Krishnapatnam', code: 'INKRI', country: 'India', type: 'Discharge', draft: 17.0, isps: true },
+  { id: 'sanlorenzo', name: 'San Lorenzo', code: 'ARSLO', country: 'Argentina', type: 'Load', draft: 10.5, isps: true },
+  { id: 'paranagua', name: 'Paranagua', code: 'BRPNG', country: 'Brazil', type: 'Load', draft: 13.0, isps: true },
+  { id: 'rosario', name: 'Rosario', code: 'ARROS', country: 'Argentina', type: 'Load', draft: 10.0, isps: true },
+  { id: 'dumai', name: 'Dumai', code: 'IDDUM', country: 'Indonesia', type: 'Load', draft: 12.5, isps: true },
 ];
 
 const v = (imo: string, name: string, flag: string, built: number, dwt: number, tankCbm: number, draft: number, cls: string, pi: string, coating: string, last3: string[], owner: string, priorNames: string, drydock: string, sire: string, tradesWithEmami: number, pump: string, loa: string): Vessel =>
@@ -115,24 +115,28 @@ export const roleMatrix: RoleMatrix = {
     { area: 'Mailbox and document review', key: 'mailbox', access: ['edit', 'edit', 'view', 'view', 'view', 'edit'] },
     { area: 'Step 1 and 2: trade confirmation and contract', key: 'trade', access: ['edit', 'view', 'view', 'view', 'view', 'edit'] },
     { area: 'Step 3: vessel and compliance', key: 'vessel', access: ['edit', 'edit', 'view', 'view', 'view', 'edit'] },
-    { area: 'Step 4: bank allocation, RFQ and quotes', key: 'financing', access: ['view', 'view', 'edit', 'edit', 'view', 'edit'] },
-    { area: 'Step 5: LC drafts, approval and email to bank', key: 'lc', access: ['edit', 'edit', 'view', 'view', 'view', 'edit'] },
+    { area: 'Step 4: LC plan and LC lines', key: 'lc_plan', access: ['edit', 'view', 'edit', 'edit', 'view', 'edit'] },
+    { area: 'Step 4: funding quotes and rates', key: 'financing', access: ['none', 'none', 'edit', 'edit', 'view', 'edit'] },
+    { area: 'Step 4: finance go-ahead', key: 'go_ahead', access: ['none', 'none', 'edit', 'edit', 'none', 'edit'] },
+    { area: 'Step 5: LC applications and LC numbers', key: 'lc', access: ['edit', 'edit', 'view', 'view', 'view', 'edit'] },
     { area: 'MIS reports and Excel export', key: 'mis', access: ['edit', 'edit', 'edit', 'edit', 'view', 'edit'] },
     { area: 'Admin: masters, templates and rules', key: 'admin', access: ['none', 'none', 'none', 'edit', 'view', 'edit'] },
   ],
 }
 
 export const templates: Template[] = [
-  { id: 'rfq', name: 'RFQ to bank', used: 'Step 4, sent to each allocated bank', subject: 'RFQ: {trade} - USD {amount} - {commodity}',
-    body: 'Dear {bank_contact},\n\nPlease quote your financing terms for the LC below.\n\nApplicant: Emami Agrotech Ltd\nContract: {contract}\nVessel: {vessel}\nBeneficiary: {supplier}\nCommodity: {commodity}, {qty} MT\nLC amount: USD {amount}\nTenor: {tenor}\n\nPlease reply with the funding code, confirmation cost, tenor and margin.\n\nRegards,\nTreasury, Emami Agrotech Ltd' },
-  { id: 'pack', name: 'LC pack to bank', used: 'Step 5, sent with the LC application pack', subject: 'LC application: {trade} - {supplier} - USD {amount}',
+  { id: 'quote_request', name: 'Quote request to finance', used: 'Step 4, sent to finance by the system', subject: 'Quote request: {contract}, {supplier}',
+    body: 'Dear finance team,\n\nPlease get a funding quote for the LC lines below.\n\n{lines}\n\nPlease reply to this email with the bank and the rate of each part, and until when the quote is valid.\n\nRegards,\nTrade to LC' },
+  { id: 'rfq', name: 'Quote request to bank', used: 'Step 4, sent to each bank that finance asks', subject: 'Quote request: {contract}, {supplier}',
+    body: 'Dear {bank} team,\n\nPlease send us your quote for {parts} of the LC below.\n\n{lines}\n\nPlease reply to this email with the rate, the funding code and until when the quote is valid.\n\nRegards,\nTreasury, Emami Agrotech Ltd' },
+  { id: 'pack', name: 'LC documents to bank', used: 'Step 5, the optional email copy of the LC documents', subject: 'LC application: {trade} - {supplier} - USD {amount}',
     body: 'Dear Sir or Madam,\n\nPlease find attached our application for an irrevocable documentary LC for USD {amount} in favour of {supplier}, with the supporting declarations.\n\nKindly debit our current account {account} for your charges.\n\nRegards,\n{user}\nEmami Agrotech Ltd' },
 ];
 
 export const audit: AuditEntry[] = [
   { t: '26 Aug 2025 10:32', who: 'System', what: 'Mailbox sync: 7 new emails classified', ref: 'Mailbox' },
-  { t: '26 Aug 2025 09:15', who: 'Treasury User', what: 'Approved bank allocation 2,000 / 1,500 / 1,500 MT', ref: 'T-208' },
-  { t: '26 Aug 2025 08:50', who: 'Treasury Team', what: 'Submitted bank allocation for approval', ref: 'T-208' },
+  { t: '26 Aug 2025 09:15', who: 'Treasury User', what: 'Gave the go-ahead for LC-01, LC-02, LC-03 and LC-04', ref: 'T-208' },
+  { t: '26 Aug 2025 08:50', who: 'Treasury Team', what: 'Saved the funding quote of LC-04', ref: 'T-208' },
   { t: '25 Aug 2025 18:02', who: 'Trade Approver', what: 'Approved vessel MT Aurora; class accepted by hand: Bureau Veritas, IACS member', ref: 'T-208' },
   { t: '25 Aug 2025 16:40', who: 'Trade User', what: 'Accepted origin variance: contract origin wider than TC', ref: 'T-208' },
   { t: '25 Aug 2025 11:20', who: 'Treasury User', what: 'Changed confidence thresholds to 90 and 80', ref: 'Admin' },
@@ -143,11 +147,13 @@ export const reports: Report[] = [
   ['R1', 'Trade confirmations register', 'Every TC received, with how it was read, fields not found and fields edited, by supplier.'],
   ['R2', 'Sales contract reconciliation', 'Every difference between TC and contract, with the decision and its reason.'],
   ['R3', 'Vessel compliance log', 'Every nomination with the Q88 values and the four check results.'],
-  ['R4', 'Financing quotes', 'Every RFQ sent and quote received, by bank, with funding code, confirmation cost, tenor and margin.'],
+  ['R4', 'Financing quotes', 'Every funding quote, by LC line, with the bank and rate of each part and the go-ahead.'],
   ['R5', 'LC register', 'Every LC by bank, with amount, tenor and status.'],
   ['R6', 'Supplier Performance Report', 'LC count, total value, average confirmation cost, quantity discharged, on time and delayed, by supplier.'],
   ['R7', 'Bank-wise LC Distribution Report', 'LC count, LC value and average confirmation cost by bank. Every bank is included.'],
   ['R8', 'Cycle time', 'Hours from TC email to trade confirmed, and days from vessel approval to LC pack approved.'],
   ['R9', 'Audit trail', 'Every user action with time, user, trade, and the old and new value of each edit.'],
   ['R10', 'Edited fields', 'Share of extracted fields that users edited, by document type and supplier.'],
-].map(([id, name, covers]) => ({ id, name, covers, schedule: null, runs: [] }));
+  ['R11', 'Consolidated view', 'One row per bank tranche of every confirmed trade, with all dates from TC received to LC issued.'],
+  ['R12', 'Supplier and bank comparison', 'Every supplier side by side, and every bank side by side, on LC count, value and cost.'],
+].map(([id, name, covers]) => ({ id, name, covers, schedule: null, runs: [], failure: null, canRun: true }));

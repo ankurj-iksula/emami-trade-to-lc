@@ -10,16 +10,15 @@ import { CONTRACT_KEYS, type ContractKey } from '@/api/domain';
 import { COMPARE_TERMS, TC_REQUIRED, fieldLabel } from '@/api/rules/fields';
 import { numberIn, parseDay, vesselChecks } from '@/api/rules/vessel';
 import type { CompareRow, DocumentKind, FieldDoc, Id, Mail, MailType, ManualLine, Nomination, RevisionChange, StepNo, StoredDoc, TcField, TradeDetail, VesselEvent } from '@/api/types';
-import { reopenFinancing } from './area4';
-import { holdPacks, packsOf } from './area5';
+import { backToDraft } from './area5';
 import * as S from './seed123';
 import { db, find, log, me, nowStamp, type Handlers } from './state';
 
-type Part123 = Pick<TradeDetail, 'documents' | 'tcFields' | 'contractFields' | 'noTc' | 'compare' | 'manualLines' | 'pendingRevision' | 'nominations' | 'checks' | 'accepted' | 'vesselEmails' | 'voyageClosed'>;
+type Part123 = Pick<TradeDetail, 'documents' | 'tcFields' | 'contractFields' | 'noTc' | 'compare' | 'manualLines' | 'pendingRevision' | 'nominations' | 'vessels'>;
 
 interface Nom extends S.NomSeed { }
 interface Store {
-  docs: StoredDoc[]; tc: TcField[]; contract: TcField[]; noTc: boolean;
+  docs: StoredDoc[]; tc: TcField[]; contract: TcField[]; noTc: boolean; master?: TcField;
   lines: Record<string, ManualLine['state']>;
   decisions: Record<string, S.Decision>; revision: S.Revision | null;
   nominations: Nom[]; accepted: Record<string, string>; events: VesselEvent[]; closed: boolean;
@@ -88,8 +87,7 @@ function compare(id: string): CompareRow[] {
     const tcText = join(tcV); const coText = join(coV);
     if (!tcText && !coText) continue;
     let kind: CompareRow['kind']; let size: string | undefined;
-    if (term.info) kind = 'info';
-    else if (!tcText) { kind = 'new'; size = 'The TC does not state it. The contract does.'; }
+    if (!tcText) { kind = 'new'; size = 'The TC does not state it. The contract does.'; }
     else if (!coText) { kind = 'var'; size = 'The contract does not state it.'; }
     else { const r = sameTerm(term.field, tcV, coV); kind = r.same ? 'match' : 'var'; size = r.size; }
     const d = kind === 'var' || kind === 'new' ? s.decisions[term.field] : undefined;
@@ -151,15 +149,29 @@ function revisionChanges(rev: S.Revision, s: Store): RevisionChange[] {
     .filter((c) => c.from !== c.to);
 }
 
+/** The commodity choice of a contract with no TC; it is made in step 2. */
+function chosen(s: Store): TcField[] {
+  if (!s.noTc || !s.contract.length) return [];
+  const written = valueOf(s.contract, 'commodity');
+  const fit = db.commodities.find((c) => c.name === written || c.code === written);
+  s.master ??= { group: 'Trade', key: 'commodityMaster', value: '', original: '', confidence: 0, raw: fit?.id ?? '', edited: false, checked: false, found: false };
+  return [s.master];
+}
+
+/** The review of the vessel in play. The test data has one vessel for each trade. */
+function reviews(id: string): TradeDetail['vessels'] {
+  const n = currentNom(id); const s = st(id);
+  return n ? [{ nomination: n.id, checks: checks(id), accepted: { ...s.accepted }, vesselEmails: sortedEvents(id), voyageClosed: s.closed }] : [];
+}
+
 /** The steps 1 to 3 part of a trade's detail. */
 export function detail123(id: string): Part123 {
   const s = st(id);
   return {
-    documents: structuredClone(s.docs), tcFields: s.tc.map(view), contractFields: s.contract.map(view), noTc: s.noTc,
+    documents: structuredClone(s.docs), tcFields: s.tc.map(view), contractFields: [...s.contract, ...chosen(s)].map(view), noTc: s.noTc,
     compare: compare(id), manualLines: manualLines(id),
-    pendingRevision: s.revision ? { kind: s.revision.kind, mailId: s.revision.mailId, receivedAt: s.revision.receivedAt, changes: revisionChanges(s.revision, s) } : null,
-    nominations: s.nominations.map((n) => nomView(id, n)), checks: checks(id), accepted: { ...s.accepted },
-    vesselEmails: sortedEvents(id), voyageClosed: s.closed,
+    pendingRevision: s.revision ? { kind: s.revision.kind, mailId: s.revision.mailId, receivedAt: s.revision.receivedAt, reading: 1, waiting: 1, changes: revisionChanges(s.revision, s) } : null,
+    nominations: [...s.nominations].reverse().map((n) => nomView(id, n)), vessels: reviews(id),
   };
 }
 
@@ -191,6 +203,7 @@ function syncFromContract(id: string) {
   if (v('origin')) t.origin = v('origin');
   if (v('parity')) t.basis = v('parity');
   if (v('shipmentFrom') && v('latestShipment')) t.shipment = `${v('shipmentFrom')} to ${v('latestShipment')}`;
+  if (s.master?.value) t.commodity = s.master.value;
   t.contractStatus = 'confirmed';
 }
 
@@ -219,6 +232,7 @@ export function assertReady123(id: string, step: 1 | 2 | 3): void {
     if (s.noTc) {
       const open = s.contract.filter((f) => !s.lines[f.key] || s.lines[f.key] === 'pending');
       need(!open.length, `${open.length} contract ${open.length === 1 ? 'line is' : 'lines are'} still to review.`);
+      need(valueOf(chosen(s), 'commodityMaster'), 'Choose the commodity from the commodity master.');
     } else {
       const rows = compare(id).filter((r) => r.kind === 'var' || r.kind === 'new');
       const open = rows.filter((r) => !r.decision);
@@ -249,13 +263,13 @@ export function assertReady123(id: string, step: 1 | 2 | 3): void {
 function fieldsFor(id: string, doc: FieldDoc = 'tc'): TcField[] {
   const t = tradeOf(id); const s = st(id);
   if (doc === 'tc') { need(t.status[1] === 'active', 'Step 1 is closed. Reopen it to change the trade confirmation.'); return s.tc; }
-  if (doc === 'contract') { need(t.status[2] === 'active', 'Step 2 is not open. The contract can be changed only while step 2 is open.'); return s.contract; }
+  if (doc === 'contract') { need(t.status[2] === 'active', 'Step 2 is not open. The contract can be changed only while step 2 is open.'); return [...s.contract, ...chosen(s)]; }
   need(t.status[3] === 'active', 'Step 3 is not open. The vessel details can be changed only while step 3 is open.');
   const n = currentNom(id); need(n, 'No vessel is nominated for this trade yet.');
   return n!.fields;
 }
 const fieldIn = (fields: TcField[], key: string) => { const f = fields.find((x) => x.key === key); need(f, 'This field is not on the document.', 404); return f!; };
-const shown = (doc: FieldDoc, key: string, v: string) => (doc === 'tc' && key === 'commodityMaster' ? db.commodities.find((c) => c.id === v)?.name ?? v : v);
+const shown = (_doc: FieldDoc, key: string, v: string) => (key === 'commodityMaster' ? db.commodities.find((c) => c.id === v)?.name ?? v : v);
 const after = (id: string, doc: FieldDoc) => { if (doc === 'tc') syncFromTc(id); };
 
 /** Accepting a revision reopens the step and every later one (Q1, Q5). */
@@ -263,8 +277,7 @@ function reopenFrom(id: string, step: StepNo, reason: string) {
   const t = tradeOf(id);
   for (let k = step + 1; k <= 5; k++) delete t.status[k as StepNo];
   t.status[step] = 'active'; t.current = step;
-  if (step <= 4) reopenFinancing(id, reason);
-  if (packsOf(id).length) holdPacks(id, `Step ${step} reopened: ${reason}`);
+  backToDraft(id, reason);
 }
 
 export const h123: Partial<Handlers> = {
@@ -272,7 +285,7 @@ export const h123: Partial<Handlers> = {
     const doc = a.doc ?? 'tc'; const f = fieldIn(fieldsFor(id, doc), a.key); const label = fieldLabel(doc, a.key);
     const value = a.value.trim();
     need(value, `Type a value for ${label}.`, 400);
-    if (doc === 'tc' && a.key === 'commodityMaster') need(db.commodities.some((c) => c.id === value), 'Choose a commodity from the commodity master.', 400);
+    if (a.key === 'commodityMaster') need(db.commodities.some((c) => c.id === value), 'Choose a commodity from the commodity master.', 400);
     if (value === f.value) return;
     const from = f.value;
     f.value = value; f.checked = true; f.editedBy = me().name; f.editedAt = nowStamp();
@@ -402,18 +415,18 @@ export const h123: Partial<Handlers> = {
     need(!s.closed, 'The voyage is already closed.');
     const reason = reasonOf(a.reason);
     s.closed = true;
-    log(`Closed the voyage: ${reason}`, id);
+    log(`Closed the voyage of ${currentNom(id) ? valueOf(currentNom(id)!.fields, 'vesselName') : 'the vessel'}: ${reason}`, id);
   },
 };
 
 // ---- Documents arriving for a trade (email link or manual upload) ------------------------------------
 
 const TYPE_OF: Record<DocumentKind, MailType> = {
-  trade_confirmation: 'tc', sales_contract: 'sc', vessel_nomination: 'vn', q88: 'q88', vessel_update: 'vu', bank_quote: 'quote', insurance_policy: 'other', other: 'other',
+  trade_confirmation: 'tc', sales_contract: 'sc', vessel_nomination: 'vn', q88: 'q88', vessel_update: 'vu', lc_plan: 'plan', bank_quote: 'quote', insurance_policy: 'other', cost_statement: 'other', other: 'other',
 };
 const KIND_OF: Partial<Record<MailType, DocumentKind>> = { tc: 'trade_confirmation', sc: 'sales_contract', vn: 'vessel_nomination', q88: 'q88', vu: 'vessel_update', quote: 'bank_quote' };
 const TYPE_NAME: Record<MailType, string> = {
-  tc: 'Trade confirmation', sc: 'Sales contract', vn: 'Vessel nomination', vu: 'Vessel update', q88: 'Q88', quote: 'Bank quote', lc: 'LC issued', other: 'Not identified',
+  tc: 'Trade confirmation', sc: 'Sales contract', vn: 'Vessel nomination', vu: 'Vessel update', q88: 'Q88', plan: 'LC plan', quote: 'Funding quote', lc: 'LC issued', other: 'Not identified',
 };
 const STEP_OF: Partial<Record<MailType, StepNo>> = { tc: 1, sc: 2, vn: 3, q88: 3, vu: 3, quote: 4, lc: 5 };
 
@@ -536,8 +549,9 @@ export function upload(fileName: string, kind: DocumentKind, trade?: string): Ma
   const mail: Mail = {
     id: nextId('eml'), box: 'in', from: '', name: `Uploaded by ${who.name}`, subject: fileName, type, confidence: 100, time: nowStamp(),
     trade: null, step: null, state: 'done', unread: false, body: `This file was uploaded by hand by ${who.name}.`, file: fileName, size: null, scanned: false,
-    fileId: nextId('att'), linkState: 'none',
+    fileId: nextId('att'), linkState: 'none', files: [],
   };
+  mail.files = [{ file: fileName, size: null, fileId: mail.fileId! }];
   const d: StoredDoc = { id: mail.fileId!, kind, fileName, source: 'upload', scanned: false, extraction: 'read', receivedAt: nowStamp(), mailId: mail.id };
   let tradeId = trade;
   if (!tradeId && kind === 'sales_contract') {
@@ -562,6 +576,8 @@ export function upload(fileName: string, kind: DocumentKind, trade?: string): Ma
     else if (kind === 'vessel_update') { st(tradeId).docs.push(d); st(tradeId).events.push({ id: nextId('ev'), t: nowStamp(), from: who.name, what: `Vessel update uploaded by hand: ${fileName}`, kind: 'other', mailId: mail.id }); }
     else st(tradeId).docs.push(d);
     log(`Uploaded ${fileName} by hand`, tradeId);
+  } else if (kind === 'lc_plan') {
+    mail.linkState = 'auto'; log(`Uploaded the LC plan ${fileName}`, 'LC plan');
   } else {
     mail.state = 'new'; mail.unlinkedReason = 'Uploaded by hand without a trade. Choose the trade this file belongs to.';
     log(`Uploaded ${fileName} by hand, not linked to a trade`, 'Mailbox');

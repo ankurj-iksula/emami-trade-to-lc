@@ -35,10 +35,10 @@ export function Textarea({ className, invalid, ...rest }: ComponentProps<'textar
 
 export interface Option { value: string; label: string }
 
-export function Select({ value, onChange, options, label, id, className, placeholder }: { value: string; onChange: (v: string) => void; options: Option[]; label?: string; id?: string; className?: string; placeholder?: string }) {
+export function Select({ value, onChange, options, label, id, className, placeholder, disabled, 'aria-describedby': describedBy }: { value: string; onChange: (v: string) => void; options: Option[]; label?: string; id?: string; className?: string; placeholder?: string; disabled?: boolean; 'aria-describedby'?: string }) {
   return (
-    <BaseSelect.Root items={options} value={value} onValueChange={(v) => onChange(String(v ?? ''))}>
-      <BaseSelect.Trigger id={id} aria-label={label} className={cn(control, 'flex h-9 cursor-default items-center justify-between gap-2 text-left data-popup-open:border-brand-500', className)}>
+    <BaseSelect.Root items={options} value={value} disabled={disabled} onValueChange={(v) => onChange(String(v ?? ''))}>
+      <BaseSelect.Trigger id={id} aria-label={label} aria-describedby={describedBy} className={cn(control, 'data-disabled:bg-surface-3 data-disabled:text-ink-500 flex h-9 cursor-default items-center justify-between gap-2 text-left data-popup-open:border-brand-500', className)}>
         <BaseSelect.Value className="truncate data-placeholder:text-ink-500" placeholder={placeholder} />
         <BaseSelect.Icon><Icon name="chevron-down" className="size-4 text-ink-500" /></BaseSelect.Icon>
       </BaseSelect.Trigger>

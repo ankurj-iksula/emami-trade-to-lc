@@ -4,7 +4,7 @@ import { useRef, type ReactNode } from 'react';
 import { fileUrl } from '@/api';
 import { Button } from './Button';
 
-/** A button that opens the file picker and hands the chosen file to onFile. */
+/** A button that opens the file picker and hands the chosen file to onFile. An empty accept allows any file. */
 export function FileButton({ onFile, accept = '.pdf,.docx,.png,.jpg,.jpeg', children, variant = 'secondary', busy, disabled, size }: {
   onFile: (f: File) => void; accept?: string; children: ReactNode; variant?: 'primary' | 'secondary' | 'ghost'; busy?: boolean; disabled?: boolean; size?: 'sm' | 'md';
 }) {

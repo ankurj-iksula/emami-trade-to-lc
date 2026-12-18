@@ -1,14 +1,21 @@
 // Purpose: demo mailbox items for the mock adapter, newest first. They show every link state the
 // mailbox needs: linked by the system (to confirm), confirmed by a user, not linked with the
 // candidate trades and the reason, a duplicate TC, a possible revision and an email the system
-// could not identify. The only emails the system sends are RFQs and LC packs (Q-P-X20-1).
+// could not identify. The emails the system sends are quote requests and copies of LC documents (Q-P-X20-1).
 import type { Mail } from '@/api/types';
 
 type In = Pick<Mail, 'id' | 'from' | 'name' | 'subject' | 'type' | 'confidence' | 'time' | 'body'> & Partial<Mail>;
-const m = (x: In): Mail => ({ box: 'in', state: 'new', unread: true, linkState: x.trade ? 'auto' : 'none', trade: null, step: null, ...x });
+const m = (x: In): Mail => ({ box: 'in', state: 'new', unread: true, linkState: x.trade ? 'auto' : 'none', trade: null, step: null, ...x, files: x.files ?? (x.file ? [{ file: x.file, size: x.size ?? null, fileId: x.fileId ?? x.id }] : []) });
 const done = { state: 'done', unread: false, linkState: 'confirmed' } as const;
 
 export const mails: Mail[] = [
+  m({ id: 'eml-28', from: 'finance.user@emamiagrotech.example', name: 'Finance User', subject: 'Funding calendar September 2025', type: 'plan', confidence: 88, time: '26 Aug 2025, 10:20',
+    file: 'Funding calendar Sep 2025.xlsx', size: '24 KB, Excel file', scanned: false, fileId: 'att-28', linkState: 'auto', kind: 'The system does not know the columns of this file',
+    body: 'Dear team,\n\nPlease find the funding calendar for September 2025.\n\nRegards,\nFinance' }),
+  m({ id: 'eml-27', from: 'finance.user@emamiagrotech.example', name: 'Finance User', subject: 'RE: Quote request: 520/10000001, Northfield Commodities', type: 'quote', confidence: 94, time: '26 Aug 2025, 09:40', trade: 'T-208', step: 4,
+    body: 'LC line: LC-04\nConfirmation (bank and rate): Zurcher Kantonalbank, 0.46% per year\nInterim funding (bank and rate): Central Bank of India, SOFR + 1.00%\nValid until: 10 Sep 2025' }),
+  m({ id: 'eml-25', from: 'finance.user@emamiagrotech.example', name: 'Finance User', subject: 'LC plan 25 Aug 2025', type: 'plan', confidence: 97, time: '25 Aug 2025, 10:05', ...done,
+    file: 'LC plan 25 Aug 2025.xlsx', size: '28 KB, Excel file', scanned: false, fileId: 'att-25', body: 'Dear team,\n\nPlease find the latest LC plan.\n\nRegards,\nFinance' }),
   m({ id: 'eml-20', from: 'news@oilworld-markets.example', name: 'Oil World Markets', subject: 'Weekly vegetable oils market report, week 34', type: 'other', confidence: 41, time: '25 Aug 2025, 11:05',
     unlinkedReason: 'The system could not tell what kind of email this is. Set its type or mark it as not relevant.',
     body: 'Dear reader,\n\nPlease find this week\'s market report on soybean, palm and sunflower oil prices.\n\nOil World Markets' }),
@@ -44,8 +51,8 @@ export const mails: Mail[] = [
     body: 'Dear Emami Trade Team,\n\nPlease find the trade certificate EMA-TC-AUG25-218 for 6,500 MT CDSBO, Brazil origin, shipment September 2025. Note the price amendment by hand on page 1.\n\nRegards,\nBayline Singapore Pte Ltd' }),
   m({ id: 'eml-4', from: 'execution@verdania.example', name: 'Verdania', subject: 'NEW VESSEL - MT STAR POLARIS - Ref Ctr VER-SC-77120 - 4,000 MT CDSBO to Kandla', type: 'vn', confidence: 92, time: '20 Aug 2025, 08:30', trade: 'T-223', step: 3,
     body: 'Dear Emami team,\n\nWe nominate MT Star Polaris (IMO 9412366) to lift 4,000 MT CDSBO from Rosario under contract VER-SC-77120. ETA load port 12 Sep 2025.\n\nQ88 to follow from the owners.\n\nVerdania execution' }),
-  m({ id: 'eml-6', from: 'tradeops.london@citi.example', name: 'Citi London', subject: 'Quote CITI-TF-8812 - Supplier credit RFQ - USD 2.94M (Carrow / Citi India)', type: 'quote', confidence: 95, time: '19 Aug 2025, 17:20', trade: 'T-216', step: 4,
-    body: 'Dear Treasury team,\n\nOur indicative terms: 6M SOFR + 32 bps, handling USD 150 per claim, no prepayment charge. Valid until 28 Aug 2025.\n\nCiti London, Trade Finance' }),
+  m({ id: 'eml-26', from: 'finance.user@emamiagrotech.example', name: 'Finance User', subject: 'RE: Quote request: CIS-25-30188, Carrow International', type: 'quote', confidence: 95, time: '25 Aug 2025, 17:40', trade: 'T-216', step: 4, ...done,
+    body: 'LC line: LC-05\nConfirmation (bank and rate): Citi London, 0.32% per year\nInterim funding (bank and rate): Citi India, SOFR + 0.95%\nRA funding (bank and rate): Citi India, 6.95% per year\nValid until: 12 Sep 2025\n\nLC line: LC-06\nConfirmation (bank and rate): Axis Bank, Singapore, 0.45% per year\nValid until: 04 Sep 2025' }),
   m({ id: 'eml-9', from: 'operations@northfield.example', name: 'Northfield Commodities', subject: 'NOMINATION MT AURORA - Ref Ctr 10000001 - 5,000 MT CDSBO to Kandla', type: 'vn', confidence: 95, time: '19 Aug 2025, 09:40', trade: 'T-208', step: 3, ...done,
     file: 'Q88_Aurora.docx', size: '220 KB, Word file', scanned: false, fileId: 'att-9',
     body: 'Dear Sirs,\n\nWe nominate MT Aurora (IMO 9100009) obn or sub for Ref Ctr 10000001, 5,000 MT CDSBO to Kandla. The Q88 is attached.\n\nADM operations' }),
@@ -64,6 +71,6 @@ export const mails: Mail[] = [
   m({ id: 'eml-7', from: 'trade@unionbankofindia.example', name: 'Union Bank of India', subject: 'LC issuance confirmation - UBI/LC/25/00231 - Northfield / UBI', type: 'lc', confidence: 97, time: '24 Jun 2025, 11:02', ...done,
     file: 'LC_UBI-LC-25-00231.pdf', size: '96 KB, 3 pages', scanned: false, fileId: 'att-7', linkState: 'none', unlinkedReason: 'The LC number is not on an open trade in the system.',
     body: 'We confirm issuance of LC UBI/LC/25/00231 for USD 3,450,000 in favour of Northfield Commodities SA.\n\nUnion Bank of India, Industrial Finance Branch' }),
-  { id: 'eml-31', box: 'out', from: 'trade@unionbankofindia.example', name: 'To: Union Bank of India', subject: 'RFQ: T-208 - USD 2,336,000 - CDSBO', type: 'quote', confidence: 100, time: '21 Aug 2025, 11:16', trade: 'T-208', step: 4, state: 'done', unread: false, kind: 'RFQ sent by the system', linkState: 'confirmed',
-    body: 'RFQ sent from the trade mailbox using the RFQ to bank template.' },
+  { id: 'eml-31', files: [], box: 'out', from: 'finance@emamiagrotech.example', name: 'To: Finance', subject: 'Quote request: 520/10000001, Northfield Commodities', type: 'quote', confidence: 100, time: '25 Aug 2025, 18:30', trade: 'T-208', step: 4, state: 'done', unread: false, kind: 'Quote request sent by the system', linkState: 'confirmed',
+    body: 'Dear finance team,\n\nPlease get a funding quote for the LC lines LC-01, LC-02, LC-03 and LC-04.\n\nRegards,\nTrade to LC' },
 ];

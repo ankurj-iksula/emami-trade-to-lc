@@ -1,30 +1,10 @@
-// Purpose: small pieces shared by the Step 5 panels: the draft's field list worked out from the
-// trade detail (same rule as the server), status tones, the source chip and the Excel download.
-import { useMemo } from 'react';
-import { byRef } from '@/api/domain';
-import { swiftFields, termsFromFields, SOURCE_LABEL, type VesselRef } from '@/api/rules/lc';
-import type { Pack, PackState, SourceTag, SwiftField, TradeDetail, Tone } from '@/api/types';
+// Purpose: small pieces shared by the Step 5 panels: what the declarations of an LC application
+// still need, status tones, the source chip and the Excel download.
+import { packStatus, SOURCE_LABEL } from '@/api/rules/lc';
+import type { Pack, PackState, SourceTag, Tone } from '@/api/types';
 import { notify } from '@/components/ui/toast';
 import { cn } from '@/lib/cn';
 import { useWork } from '../context';
-
-/** The vessel approved in step 3 (Q-S5-A04-2), or null. */
-export function approvedVesselOf(t: TradeDetail): VesselRef | null {
-  const n = t.nominations.find((x) => x.status === 'approved');
-  return n ? { name: n.vesselName, imo: n.imo } : null;
-}
-
-/** The MT 700 field list of one draft, with the user's edits applied. */
-export function useFields(pack: Pack): SwiftField[] {
-  const { t, m } = useWork();
-  return useMemo(() => {
-    const bank = byRef(m.banks, pack.bank);
-    const supplier = byRef(m.suppliers, t.supplier);
-    if (pack.swift?.length) return pack.swift; // live mode: the server's own list, the one it checks on submit
-    if (!bank || !supplier) return [];
-    return swiftFields({ terms: termsFromFields(t.contractFields), contractNo: t.contractNo ?? null, pack, bank, supplier, banks: m.banks, vessel: approvedVesselOf(t) });
-  }, [t, m, pack]);
-}
 
 /** The contract's expiry rule, shown beside the expiry date (Q-S5-F12-1). */
 export function useExpiryRule(): string | null {
@@ -33,10 +13,19 @@ export function useExpiryRule(): string | null {
   return f && f.found !== false && f.value?.trim() ? f.value.trim() : null;
 }
 
-/** One tone per meaning (polish rule R6): only an issued LC is done; everything before it is in progress. */
-export const STATE_TONE: Record<PackState, Tone> = {
-  draft: 'neutral', submitted: 'info', approved: 'info', sent: 'info', issued: 'ok', onHold: 'warn', cancelled: 'neutral',
+/** Names of the FEMA form values still empty, as the user reads them. */
+export const femaName = (key: string) => { const s = key.replace(/_/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
+export const femaGaps = (p: Pack) => Object.entries(p.declarations.femaValues).filter(([, v]) => !v.trim()).map(([k]) => k);
+/** How many of the four declarations are still open. */
+export const openDeclarations = (p: Pack) => {
+  const d = p.declarations;
+  return [d.fema && !femaGaps(p).length, !!d.ogl?.trim(), d.insuranceValue != null && d.insuranceValue > 0, !!d.policyFileId].filter((ok) => !ok).length;
 };
+
+/** One tone per meaning (polish rule R6): only an issued LC is done; everything before it is in progress. */
+const STATE_TONE: Record<PackState, Tone> = { draft: 'neutral', documents: 'info', submitted: 'info', approved: 'info', given: 'info', issued: 'ok' };
+export const packTone = (p: Pick<Pack, 'state'>): Tone => STATE_TONE[p.state] ?? 'neutral';
+export { packStatus };
 
 /** Where a value comes from. One quiet style for every source; only a value typed on the draft is
  *  marked, because the approver should look at it. */

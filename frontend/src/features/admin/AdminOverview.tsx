@@ -53,20 +53,21 @@ function AdminOverviewBody() {
 
   const issuing = d.banks.filter((b) => b.role === 'Issuing');
   const noTemplates = issuing.filter((b) => b.templates.length === 0);
-  const noRfq = issuing.filter((b) => !b.rfqTemplateId || !b.email);
+  const noRfq = issuing.filter((b) => !b.email || (company.data?.askBanks !== false && !b.rfqTemplateId));
   const noDocuments = d.suppliers.filter((s) => s.status === 'Active' && !hasDocuments(s));
   // Banks whose templates are loaded but whose wording for fields 48, 71B or 78 is missing.
   const noText = issuing.filter((b) => b.templates.length > 0 && !(b.bankText?.presentation?.trim() && b.bankText?.charges?.trim() && b.bankText?.instructions?.trim()));
   const draftSuppliers = d.suppliers.filter((s) => s.status === 'Draft');
   const emptyLists = lists.data ? [lists.data.classSocieties.length ? null : 'approved class societies', lists.data.oglStatuses.length ? null : 'OGL statuses'].filter(Boolean) as string[] : [];
-  const missing = [[d.banks, 'banks', 'An RFQ needs at least one bank.'], [d.suppliers, 'suppliers', 'An LC draft needs the supplier of the trade and its documents required (46A).'], [d.commodities, 'commodities', 'A trade confirmation can be confirmed only after the user chooses a commodity from this list.'], [d.ports, 'ports', 'This is a reference list. No step waits for it.']] as const;
+  const missing = [[d.banks, 'banks', 'An LC line needs its bank from this list.'], [d.suppliers, 'suppliers', 'An LC draft needs the supplier of the trade and its documents required (46A).'], [d.commodities, 'commodities', 'A trade confirmation can be confirmed only after the user chooses a commodity from this list.'], [d.ports, 'ports', 'In step 3 the discharge port of a vessel is matched to this list.']] as const;
   const attention: Attention[] = [
-    ...missing.filter(([list]) => !list.length).map(([, name, why]) => ({ to: `/admin/${name}`, tone: name === 'ports' ? 'info' as const : 'warn' as const, title: `No ${name} yet`, detail: `${why} Open the list to add them.` })),
-    ...(company.data && !company.data.applicant.trim() ? [{ to: '/admin/templates', tone: 'warn' as const, title: 'The LC applicant is not set', detail: 'Field 50 is empty on every LC draft, and a draft cannot be submitted without it. Fill it in the company details.' }] : []),
+    ...missing.filter(([list]) => !list.length).map(([, name, why]) => ({ to: `/admin/${name}`, tone: 'warn' as const, title: `No ${name} yet`, detail: `${why} Open the list to add them.` })),
+    ...(company.data && !company.data.applicant.trim() ? [{ to: '/admin/templates', tone: 'warn' as const, title: 'The LC applicant is not set', detail: 'Field 50 is empty on every LC draft, and a draft cannot be submitted without it. Fill it in the company settings.' }] : []),
+    ...(company.data && !company.data.financeEmail.trim() ? [{ to: '/admin/templates', tone: 'warn' as const, title: 'The email address of finance is not set', detail: 'No request for a quote or for the go-ahead can go to finance without it. Fill it in the company settings.' }] : []),
     ...(mb.data && (!mb.data.address || !mb.data.connected) ? [{ to: '/admin/mailbox', tone: 'bad' as const, title: mb.data.address ? 'The mailbox is not connected' : 'No mailbox connected', detail: 'No new emails are being read. Ask IT to check the Microsoft 365 connection.' }] : []),
     ...(noTemplates.length ? [{ to: '/admin/banks', tone: 'warn' as const, title: `${plural(noTemplates.length, 'issuing bank')} with no LC document templates`, detail: noTemplates.map((b) => b.short).join(', ') + '. LC drafts cannot be made for these banks until their Word templates are loaded.' }] : []),
     ...(noText.length ? [{ to: '/admin/banks', tone: 'warn' as const, title: `${plural(noText.length, 'issuing bank')} with LC field texts missing`, detail: noText.map((b) => b.short).join(', ') + '. Fields 48, 71B or 78 show as to fill on every LC draft for these banks until the text is added.' }] : []),
-    ...(noRfq.length ? [{ to: '/admin/banks', tone: 'warn' as const, title: `${plural(noRfq.length, 'issuing bank')} with no RFQ template or contact email`, detail: noRfq.map((b) => b.short).join(', ') + '. An RFQ cannot be sent to these banks.' }] : []),
+    ...(noRfq.length ? [{ to: '/admin/banks', tone: 'warn' as const, title: `${plural(noRfq.length, 'issuing bank')} with no contact email or quote request template`, detail: noRfq.map((b) => b.short).join(', ') + '. A quote request or a copy of the LC documents cannot be sent to these banks.' }] : []),
     ...(noDocuments.length ? [{ to: '/admin/suppliers', tone: 'warn' as const, title: `${plural(noDocuments.length, 'active supplier')} with no documents required (46A)`, detail: noDocuments.map((s) => s.short).join(', ') + '. LC drafts cannot be made for these suppliers until the documents required are added.' }] : []),
     ...(draftSuppliers.length ? [{ to: '/admin/suppliers?status=Draft', tone: 'warn' as const, title: `${plural(draftSuppliers.length, 'supplier')} in draft`, detail: draftSuppliers.map((s) => s.short).join(', ') + '. A new trade is linked only to an active supplier.' }] : []),
     ...(emptyLists.length ? [{ to: emptyLists.includes('OGL statuses') && emptyLists.length === 1 ? '/admin/templates' : '/admin/rules', tone: 'info' as const, title: `The list of ${emptyLists.join(' and the list of ')} is empty`, detail: 'While a list is empty, users check that value by hand or type it.' }] : []),
@@ -74,14 +75,14 @@ function AdminOverviewBody() {
 
   const masters: Area[] = [
     { to: '/admin/suppliers', icon: 'users', title: 'Suppliers', size: String(d.suppliers.length), about: 'LC type, issuing banks, documents required and additional conditions.' },
-    { to: '/admin/banks', icon: 'bank', title: 'Banks and templates', size: String(d.banks.length), about: 'SWIFT, contact email, RFQ template, LC document templates and LC field texts.' },
+    { to: '/admin/banks', icon: 'bank', title: 'Banks and templates', size: String(d.banks.length), about: 'SWIFT, contact email, quote request template, LC document templates and LC field texts.' },
     { to: '/admin/vessels', icon: 'ship', title: 'Vessels', size: String(d.vessels.length), about: 'Vessel particulars, for reference. Step 3 reads the Q88 of each nomination.' },
     { to: '/admin/commodities', icon: 'box', title: 'Commodities', size: String(d.commodities.length), about: 'The list users choose from in step 1, with HS codes and quality standards.' },
-    { to: '/admin/ports', icon: 'anchor', title: 'Ports', size: String(d.ports.length), about: 'Load and discharge ports, for reference.' },
+    { to: '/admin/ports', icon: 'anchor', title: 'Ports', size: String(d.ports.length), about: 'Load and discharge ports with their codes. Step 3 matches the discharge port to this list.' },
   ];
   const setup: Area[] = [
-    { to: '/admin/rules', icon: 'shield', title: 'Vessel checks', size: lists.data ? plural(lists.data.classSocieties.length, 'class society', 'class societies') : undefined, about: 'What step 3 checks, the approved class societies and the vessel age limit.' },
-    { to: '/admin/templates', icon: 'template', title: 'Email templates and lists', about: 'Emails sent to banks, company details, OGL statuses and reference rates.' },
+    { to: '/admin/rules', icon: 'shield', title: 'Vessel checks', size: lists.data ? plural(lists.data.classSocieties.length, 'class society', 'class societies') : undefined, about: 'What step 3 checks, the approved class societies and the limits for vessel age and demurrage.' },
+    { to: '/admin/templates', icon: 'template', title: 'Email templates and lists', about: 'Emails to finance and banks, company settings and OGL statuses.' },
     { to: '/admin/mailbox', icon: 'mail', title: 'Mailbox and reading', size: mb.data ? `${mb.data.thresholds.medium}% / ${mb.data.thresholds.high}%` : undefined, about: 'Mailbox connection and confidence thresholds.' },
   ];
   const access: Area[] = [

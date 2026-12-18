@@ -1,12 +1,12 @@
-// Purpose: the admin lists (OGL statuses, reference rates) and the company values (LC applicant,
-// RFQ copy address). Saved values are used by steps 4 and 5 at once and go to the audit log.
+// Purpose: the list of OGL statuses and the company settings (LC applicant, address of finance, copy
+// address, the second check of the LC documents, asking banks from the system). Saved values are used by steps 4 and 5 at once and go to the audit log.
 import { useState } from 'react';
 import { useAccess, useCompany, useLists, useSaveCompany, useSaveLists } from '@/api';
 import type { Company, Lists } from '@/api/types';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Card, CardBody, CardFooter, CardHeader } from '@/components/ui/Card';
 import { ErrorState, Skeleton } from '@/components/ui/display';
-import { Field, Input, Textarea } from '@/components/ui/form';
+import { Field, Input, Switch, Textarea } from '@/components/ui/form';
 import { notify, notifyError } from '@/components/ui/toast';
 
 const APPLICANT_CHARS = 400;
@@ -20,14 +20,7 @@ const OGL: ListText = {
   add: 'Add a status', button: 'Add status', hint: 'Drafts that already carry a status keep it.',
   required: 'Enter the status as it should appear on the LC documents.', repeated: 'This status is already in the list.',
 };
-const RATES: ListText = {
-  title: 'Reference rates', meta: 'Users pick one of these on each bank quote',
-  empty: 'The list is empty. Until a rate is added here, users type the name of the reference rate on each quote.',
-  add: 'Add a reference rate', button: 'Add rate', hint: 'Quotes that already carry a rate keep it.',
-  required: 'Enter the name of the rate.', repeated: 'This rate is already in the list.',
-};
-
-function ListCard({ field, text: s }: { field: 'oglStatuses' | 'referenceRates'; text: ListText }) {
+function ListCard({ field, text: s }: { field: 'oglStatuses'; text: ListText }) {
   const lists = useLists();
   const save = useSaveLists();
   const { canEdit } = useAccess('admin');
@@ -79,30 +72,45 @@ function ListCard({ field, text: s }: { field: 'oglStatuses' | 'referenceRates';
   );
 }
 
+type Values = Omit<Company, 'mailDomain'>;
+
 function CompanyForm({ saved }: { saved: Company }) {
   const save = useSaveCompany();
   const { canEdit } = useAccess('admin');
-  const [c, setC] = useState({ applicant: saved.applicant, rfqCc: saved.rfqCc });
-  const dirty = c.applicant !== saved.applicant || c.rfqCc !== saved.rfqCc;
-  const cc = c.rfqCc.trim().toLowerCase();
-  const err = cc && !(/^[^@\s]+@[^@\s]+$/.test(cc) && cc.endsWith(`@${saved.mailDomain.toLowerCase()}`)) ? `Use an address that ends in @${saved.mailDomain}.` : undefined;
-  const submit = () => save.mutate([{ applicant: c.applicant.trim(), rfqCc: cc }], { onSuccess: () => notify('Company details saved', { description: 'New LC drafts and RFQ emails use them.' }), onError: notifyError });
+  const { mailDomain, ...start } = saved;
+  const [c, setC] = useState<Values>(start);
+  const dirty = (Object.keys(start) as (keyof Values)[]).some((k) => c[k] !== start[k]);
+  const set = (p: Partial<Values>) => setC((x) => ({ ...x, ...p }));
+  const mail = (v: string) => v.trim().toLowerCase();
+  /** Both addresses stay inside the company. */
+  const bad = (v: string) => (mail(v) && !(/^[^@\s]+@[^@\s]+$/.test(mail(v)) && mail(v).endsWith(`@${mailDomain.toLowerCase()}`)) ? `Use an address that ends in @${mailDomain}.` : undefined);
+  const errCc = bad(c.rfqCc), errFin = bad(c.financeEmail);
+  const submit = () => save.mutate([{ ...c, applicant: c.applicant.trim(), rfqCc: mail(c.rfqCc), financeEmail: mail(c.financeEmail) }], { onSuccess: () => notify('Company settings saved', { description: 'They are used from now on. The change is in the audit log.' }), onError: notifyError });
   return (
     <>
-      <CardBody className="grid gap-x-6 gap-y-4 md:grid-cols-2">
+      <CardBody className="grid gap-x-6 gap-y-5 md:grid-cols-2">
         <Field label="LC applicant (field 50)" hint="The name and address printed as the applicant on every new LC draft.">
-          {(id, d) => <Textarea id={id} aria-describedby={d} maxLength={APPLICANT_CHARS} value={c.applicant} readOnly={!canEdit} onChange={(e) => setC({ ...c, applicant: e.target.value })} />}
+          {(id, d) => <Textarea id={id} aria-describedby={d} maxLength={APPLICANT_CHARS} value={c.applicant} readOnly={!canEdit} onChange={(e) => set({ applicant: e.target.value })} />}
         </Field>
-        <Field label="Copy address for RFQ emails" error={err} hint="Gets a copy of every RFQ sent to a bank. Leave it empty for no copy.">
-          {(id, d) => <Input id={id} aria-describedby={d} invalid={!!err} inputMode="email" value={c.rfqCc} readOnly={!canEdit} onChange={(e) => setC({ ...c, rfqCc: e.target.value })} />}
-        </Field>
+        <div className="space-y-5">
+          <Field label="Email address of finance" error={errFin} hint="The requests for the go-ahead go to this address. The quote requests go there too, while the system does not ask the banks.">
+            {(id, d) => <Input id={id} aria-describedby={d} invalid={!!errFin} inputMode="email" maxLength={254} value={c.financeEmail} readOnly={!canEdit} onChange={(e) => set({ financeEmail: e.target.value })} />}
+          </Field>
+          <Field label="Copy address for emails to banks" error={errCc} hint="Gets a copy of every quote request sent to a bank. Leave it empty for no copy.">
+            {(id, d) => <Input id={id} aria-describedby={d} invalid={!!errCc} inputMode="email" maxLength={254} value={c.rfqCc} readOnly={!canEdit} onChange={(e) => set({ rfqCc: e.target.value })} />}
+          </Field>
+        </div>
+        <div className="space-y-1.5"><Switch checked={c.packCheck} disabled={!canEdit} onChange={(packCheck) => set({ packCheck })} label="A second person approves the LC documents here" />
+          <p className="text-sm text-ink-500">{c.packCheck ? 'On: the documents can go to the bank only after a different user approves them in the system.' : 'Off: the check is done on paper, when the documents are signed.'}</p></div>
+        <div className="space-y-1.5"><Switch checked={c.askBanks} disabled={!canEdit} onChange={(askBanks) => set({ askBanks })} label="Ask banks for quotes from the system" />
+          <p className="text-sm text-ink-500">{c.askBanks ? 'On: finance checks and sends the quote request to each bank in step 4, and compares the replies there.' : 'Off: the system asks finance by email, and finance asks the banks itself. The final quote comes back by email.'}</p></div>
       </CardBody>
       {canEdit && (
         <CardFooter>
           <span className="text-sm text-ink-500">{dirty ? 'Unsaved changes' : 'No changes'}</span>
           <div className="ml-auto flex gap-2">
-            <Button disabled={!dirty} onClick={() => setC({ applicant: saved.applicant, rfqCc: saved.rfqCc })}>Discard</Button>
-            <Button variant="primary" icon="save" disabled={!dirty || !!err} busy={save.isPending} onClick={submit}>Save details</Button>
+            <Button disabled={!dirty} onClick={() => setC(start)}>Discard</Button>
+            <Button variant="primary" icon="save" disabled={!dirty || !!errCc || !!errFin} busy={save.isPending} onClick={submit}>Save settings</Button>
           </div>
         </CardFooter>
       )}
@@ -110,21 +118,18 @@ function CompanyForm({ saved }: { saved: Company }) {
   );
 }
 
-/** Company values, OGL statuses and reference rates, below the email templates. */
+/** Company settings and OGL statuses, below the email templates. */
 export function AdminLists() {
   const company = useCompany();
   return (
     <div className="mt-6 space-y-6">
       <Card>
-        <CardHeader title="Company details" meta="Used on LC drafts and RFQ emails" />
+        <CardHeader title="Company settings" meta="Used on LC drafts, emails and the approval of LC documents" />
         {company.isPending ? <CardBody><Skeleton className="h-24" /></CardBody>
           : company.error ? <CardBody><ErrorState error={company.error} onRetry={() => void company.refetch()} /></CardBody>
-            : <CompanyForm key={company.data.applicant + company.data.rfqCc} saved={company.data} />}
+            : <CompanyForm key={JSON.stringify(company.data)} saved={company.data} />}
       </Card>
-      <div className="grid items-start gap-6 xl:grid-cols-2">
-        <ListCard field="oglStatuses" text={OGL} />
-        <ListCard field="referenceRates" text={RATES} />
-      </div>
+      <ListCard field="oglStatuses" text={OGL} />
     </div>
   );
 }

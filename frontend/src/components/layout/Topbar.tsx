@@ -3,6 +3,7 @@
 import { Link, useNavigate } from 'react-router';
 import { Popover } from '@base-ui/react/popover';
 import { api, useHasTeam, useMe, useTrades } from '@/api';
+import { tradeText } from '@/features/trades/TradeRef';
 import { cn } from '@/lib/cn';
 import { Icon } from '../ui/Icon';
 import { Avatar } from '../ui/display';
@@ -29,7 +30,7 @@ function Notifications() {
                   <Popover.Close render={<button type="button" />} onClick={() => nav(`/trades/${t.id}/${t.current}`)}
                     className="flex w-full items-start gap-3 px-4 py-2.5 text-left hover:bg-surface-2">
                     <span className="num mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-brand-50 text-xs font-semibold text-brand-700">{t.current}</span>
-                    <span className="min-w-0 text-base"><span className="font-medium">{t.id}</span> <span className="text-ink-600">{t.next}</span></span>
+                    <span className="min-w-0 text-base"><span className="block font-medium">{tradeText(t)}</span><span className="block text-ink-600">{t.next}</span></span>
                   </Popover.Close>
                 </li>
               ))}

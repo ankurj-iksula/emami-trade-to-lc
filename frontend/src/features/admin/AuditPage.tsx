@@ -2,6 +2,7 @@
 // old and the new value (S1-W05, S4-A08, S5-W05). Read-only.
 // Inputs: audit entries. Output: a filtered table and an Excel export of exactly what is shown.
 // Scope: filters are kept in the URL so a filtered view can be shared. No CSV or PDF export.
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { useAudit } from '@/api';
 import { Card } from '@/components/ui/Card';
@@ -10,10 +11,22 @@ import { Empty, ErrorState, Mono, PageSkeleton } from '@/components/ui/display';
 import { Select } from '@/components/ui/form';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { when } from '@/lib/format';
+import { useTradeNames } from '@/features/trades/TradeRef';
 import { activeFilters, useExcelExport } from '@/features/mis/excel';
 import { AdminHeader, SearchBox, Toolbar, useUrlParam } from './shared';
 
 const ALL = 'all';
+/** A value can be a whole clause text of 100 lines: it shows short, with the rest one click away. */
+const LONG = 240;
+function Value({ text }: { text?: string | null }) {
+  const [all, setAll] = useState(false);
+  if (!text) return <span className="text-ink-500">Empty</span>;
+  const long = text.length > LONG || text.split('\n').length > 6;
+  return (
+    <div className="max-w-sm whitespace-pre-line break-words"><div className={long && !all ? 'line-clamp-5' : undefined}>{text}</div>
+      {long && <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className="mt-1 text-sm font-medium text-brand-700 hover:underline">{all ? 'Show less' : 'Show all'}</button>}</div>
+  );
+}
 const isTrade = (ref: string) => /^T-\d+$/.test(ref);
 
 export default function AuditPage() {
@@ -23,6 +36,7 @@ export default function AuditPage() {
   const [ref, setRef] = useUrlParam('ref', ALL);
   const [edits, setEdits] = useUrlParam('edits', ALL);
   const excel = useExcelExport();
+  const names = useTradeNames();
   if (!allowed) return (
     <>
       <AdminHeader title="Audit log" />
@@ -58,7 +72,7 @@ export default function AuditPage() {
         {data.length === 0 ? <Empty icon="history" title="No entries yet">Every change a user makes is recorded here.</Empty>
         : rows.length === 0 ? <Empty title="No entries match">Try another person or area, or clear the search.</Empty> : (
           <Table label="Audit log">
-            <THead><Th className="w-44">Time</Th><Th className="w-44">Who</Th><Th>What</Th>{values && <><Th>Field</Th><Th>Old value</Th><Th>New value</Th></>}<Th className="w-28">Reference</Th></THead>
+            <THead><Th className="w-44">Time</Th><Th className="w-44">Who</Th><Th>What</Th>{values && <><Th>Field</Th><Th>Old value</Th><Th>New value</Th></>}<Th className="w-40">Reference</Th></THead>
             <TBody>
               {rows.map((e, i) => (
                 <Tr key={i}>
@@ -67,10 +81,10 @@ export default function AuditPage() {
                   <Td label="What">{e.what}</Td>
                   {values && <>
                   <Td label="Field">{e.field ?? <span className="sr-only">None</span>}</Td>
-                  <Td label="Old value">{e.field ? (e.from ?? <span className="text-ink-500">Empty</span>) : <span className="sr-only">None</span>}</Td>
-                  <Td label="New value">{e.field ? (e.to ?? <span className="text-ink-500">Empty</span>) : <span className="sr-only">None</span>}</Td>
+                  <Td label="Old value">{e.field ? <Value text={e.from} /> : <span className="sr-only">None</span>}</Td>
+                  <Td label="New value">{e.field ? <Value text={e.to} /> : <span className="sr-only">None</span>}</Td>
                   </>}
-                  <Td label="Reference" className="whitespace-nowrap">{isTrade(e.ref) ? <Link to={`/trades/${e.ref}/6`} className="font-medium text-brand-700 hover:underline"><Mono>{e.ref}</Mono></Link> : e.ref}</Td>
+                  <Td label="Reference" className="whitespace-nowrap">{isTrade(e.ref) ? <Link to={`/trades/${e.ref}/6`} className="font-medium text-brand-700 hover:underline"><Mono>{e.ref}</Mono></Link> : e.ref}{isTrade(e.ref) && names.tc(e.ref) && <span className="block max-w-[11rem] truncate text-sm text-ink-500" title={names.tc(e.ref)}>{names.tc(e.ref)}</span>}</Td>
                 </Tr>
               ))}
             </TBody>

@@ -1,5 +1,5 @@
 // Purpose: the demo trade list for the mock adapter. Step data lives in seed123.ts (steps 1 to 3),
-// seedFinancing.ts (step 4) and seedPacks.ts (step 5). Together the trades show every state of
+// seedPlan.ts (step 4) and seedPacks.ts (step 5). Together the trades show every state of
 // steps 1 to 3: T-208 is the BRD sample, the others each carry one exception path.
 // vessel holds the IMO number of the approved vessel.
 import type { Trade } from '@/api/types';
@@ -10,7 +10,7 @@ export const trades: T[] = [
   { id: 'T-208', contractStatus: 'confirmed', receivedAt: '13 Aug 2025 09:12', confirmedBy: 'Trade User', confirmedAt: '13 Aug 2025 11:40', tc: 'NF/TC/0208/25', supplier: 'northfield', broker: 'Harbour Line Brokers Pte Ltd', brokerEmail: 'ops@harbourline.example', commodity: 'cdsbo', qty: 5000, tol: 2, price: 1168,
     origin: 'Argentine origin', basis: 'CNF Kandla', shipment: '01 Aug 2025 to 31 Aug 2025', payment: 'Irrevocable, confirmed LC at sight', contractNo: '520/10000001', vessel: '9100009', loadPort: 'sanlorenzo', port: 'kandla',
     eta: '06 Sep 2025', received: '13 Aug 2025', owner: 'Trade User', current: 5, status: { 1: 'done', 2: 'done', 3: 'done', 4: 'done', 5: 'active' },
-    doneNotes: { 1: 'Confirmed by Trade User, 13 Aug 2025', 2: 'Approved with 3 accepted differences, 18 Aug 2025', 3: 'MT Aurora approved by Trade Approver with 5 lines accepted with a reason, 25 Aug 2025', 4: 'Allocation approved by Treasury User, 26 Aug 2025' } },
+    doneNotes: { 1: 'Confirmed by Trade User, 13 Aug 2025', 2: 'Approved with 3 accepted differences, 18 Aug 2025', 3: 'MT Aurora approved by Trade Approver with 5 lines accepted with a reason, 25 Aug 2025', 4: 'Financing completed by Treasury User, 26 Aug 2025' } },
   // Scanned TC read with OCR: the email body differs from the PDF and the payment terms are not found.
   { id: 'T-218', contractStatus: 'awaited', receivedAt: '20 Aug 2025 08:47', tc: 'EMA-TC-AUG25-218', supplier: 'bayline', broker: 'Bayline Singapore (direct)', brokerEmail: 'broker@bayline-singapore.example', commodity: 'cdsbo', qty: 6000, tol: 2, price: 1165,
     origin: 'Brazil', basis: 'CNF Kandla', shipment: '01 Sep 2025 to 30 Sep 2025', payment: '', port: 'kandla', received: '20 Aug 2025', owner: 'Trade User', current: 1, status: { 1: 'active' }, doneNotes: {} },

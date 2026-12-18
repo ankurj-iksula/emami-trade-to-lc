@@ -1,4 +1,4 @@
-// Purpose: pure business rules shared by every area (step names, allocation band, next action
+// Purpose: pure business rules shared by every area (step names, quantity band, next action
 // text). Vessel checks are in rules/vessel.ts and LC fields in rules/lc.ts. The backend owns the real rules; the test data uses these, and the
 // screens use the small display helpers. No side effects.
 import type { Access, Area, MailType, StepNo, Trade } from './types';
@@ -11,8 +11,8 @@ export const NEXT_ACTION: Record<StepNo, string> = {
   1: 'Review the extracted trade confirmation',
   2: 'Reconcile the sales contract',
   3: 'Decide on the nominated vessel',
-  4: 'Allocate banks, compare quotes and approve',
-  5: 'Prepare, approve and send the LC drafts',
+  4: 'Link the LC lines and give the finance go-ahead',
+  5: 'Make the LC documents and give them to the bank',
 };
 
 /** Quantity times price; 0 while either is not read, so a total counts only known values. */
@@ -53,7 +53,7 @@ export const byRef = <T extends { id: string; name: string }>(list: T[], ref: st
   list.find((x) => x.id === ref) ?? (ref ? list.find((x) => x.name.toLowerCase() === ref.trim().toLowerCase()) : undefined);
 
 /** Who may link or re-type an email: mailbox editors, and the team that works on the email's step
- *  (Treasury for a bank quote). */
-const MAIL_AREA: Partial<Record<MailType, Area>> = { tc: 'trade', sc: 'trade', vn: 'vessel', q88: 'vessel', vu: 'vessel', quote: 'financing', lc: 'lc' };
+ *  (Treasury and Finance for a funding quote). */
+const MAIL_AREA: Partial<Record<MailType, Area>> = { plan: 'lc_plan', tc: 'trade', sc: 'trade', vn: 'vessel', q88: 'vessel', vu: 'vessel', quote: 'financing', lc: 'lc' };
 export const mayChangeMail = (type: MailType, access: Partial<Record<Area, Access>> | undefined) =>
   access?.mailbox === 'edit' || access?.[MAIL_AREA[type] ?? 'mailbox'] === 'edit';

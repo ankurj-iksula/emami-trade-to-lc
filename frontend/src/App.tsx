@@ -53,6 +53,7 @@ export const router = createBrowserRouter([
       { path: '/mailbox', element: <MailboxPage /> },
       { path: '/trades', element: <TradesPage /> },
       { path: '/trades/:id/:step?', element: <TradeWorkspace /> },
+      { path: '/plan', element: <Guard area="lc_plan" title="LC plan">{lazyPage(() => import('@/features/plan/PlanPage'))}</Guard> },
       { path: '/lcs', element: <Guard area="lc" title="LC register">{lazyPage(() => import('@/features/lcs/LcRegisterPage'))}</Guard> },
       { path: '/reports', element: <Guard area="mis" title="MIS and reports">{lazyPage(() => import('@/features/mis/MisPage'))}</Guard> },
       { path: '/admin', element: lazyPage(() => import('@/features/admin/AdminOverview')) },

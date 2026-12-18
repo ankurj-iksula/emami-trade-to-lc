@@ -1,11 +1,11 @@
 // Purpose: My work. Leads with what needs the signed-in user's role today (needsMe is worked out from
-// the role's edit rights on the trade's current step), then the financing requests for Treasury and
+// the role's edit rights on the trade's current step), then the open financing for Treasury and
 // Finance, where every trade sits in the five steps, the LCs by status and recent activity.
 // Every row opens the exact record.
 import { useQueries } from '@tanstack/react-query';
 import { clock } from '@/lib/clock';
 import { Link, useNavigate } from 'react-router';
-import { api, keys, useAccess, useAudit, useLcs, useMails, useMasters, useMe, useTrades } from '@/api';
+import { api, keys, useAccess, useAudit, useLcs, useMails, useMasters, useMe, usePlan, useTrades } from '@/api';
 import { byRef, tradeValue } from '@/api/domain';
 import { STEP_NAMES } from '@/api/domain';
 import type { LcStatus, StepNo, Trade, TradeDetail } from '@/api/types';
@@ -17,6 +17,8 @@ import { Icon, type IconName } from '@/components/ui/Icon';
 import { cn } from '@/lib/cn';
 import { fmt, mt, plural, usdM, when } from '@/lib/format';
 import { STEP_AREA } from '@/features/trades/workspace/context';
+import { needsLc } from '@/features/plan/shared';
+import { tradeText, useTradeNames } from '@/features/trades/TradeRef';
 
 const STEP_ICON: Record<StepNo, IconName> = { 1: 'file', 2: 'file-check', 3: 'ship', 4: 'coins', 5: 'bank' };
 const greeting = () => { const h = clock().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
@@ -69,7 +71,7 @@ function ActionList({ trades }: { trades: Trade[] }) {
                 <Link to={`/trades/${t.id}/${t.current}`} className="flex items-center gap-4 px-5 py-3 transition-colors hover:bg-surface-2">
                   <span className={cn('grid size-9 shrink-0 place-items-center rounded-lg', waiting ? 'bg-warn-soft text-warn' : 'bg-brand-50 text-brand-700')}><Icon name={waiting ? 'clock' : STEP_ICON[t.current]} className="size-4.5" /></span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-base font-medium">{t.id} {byRef(m?.suppliers ?? [], t.supplier)?.short ?? t.supplier}, {((c) => c?.code || c?.name || t.commodity)(byRef(m?.commodities ?? [], t.commodity))}{t.qty ? ` ${fmt(t.qty)} MT` : ', quantity not found yet'}</span>
+                    <span className="block truncate text-base font-medium">{[tradeText(t), byRef(m?.suppliers ?? [], t.supplier)?.short ?? t.supplier, [((c) => c?.code || c?.name || t.commodity)(byRef(m?.commodities ?? [], t.commodity)), t.qty && `${fmt(t.qty)} MT`].filter(Boolean).join(' '), !t.qty && 'quantity not found yet'].filter(Boolean).join(', ')}</span>
                     <span className="block truncate text-sm text-ink-600">{t.next}</span>
                   </span>
                   <span className="text-right max-sm:hidden"><span className="block text-xs text-ink-500">{waiting ? 'Waiting' : `Step ${t.current}`}</span>{tradeValue(t) > 0 ? <span className="num block whitespace-nowrap text-sm font-medium">{usdM(tradeValue(t))}</span> : <span className="block text-sm text-ink-500">Not found yet</span>}</span>
@@ -84,39 +86,38 @@ function ActionList({ trades }: { trades: Trade[] }) {
   );
 }
 
-function financeState(d: TradeDetail, me?: string): { text: string; tone: 'info' | 'warn' | 'ok' | 'neutral' } {
-  const f = d.financing;
-  if (!f) return { text: 'Not made yet', tone: 'neutral' };
-  if (f.status === 'closed') return { text: 'Closed. A new request is needed', tone: 'neutral' };
-  if (f.status === 'approved') return { text: `Approved by ${f.approvedBy ?? 'not recorded'}`, tone: 'ok' };
-  if (f.status === 'submitted') return f.preparedBy === me ? { text: 'You submitted it. Waiting for another user to approve', tone: 'neutral' } : { text: `Waiting for your approval. Submitted by ${f.preparedBy ?? 'not recorded'}`, tone: 'info' };
-  const quoted = f.banks.filter((b) => f.quotes[b]).length;
-  if (f.returnReason) return { text: 'Returned for changes', tone: 'warn' };
-  if (!f.banks.length) return { text: 'Add banks and send the RFQs', tone: 'info' };
-  return { text: `${quoted} of ${plural(f.banks.length, 'bank')} quoted`, tone: 'info' };
+/** Where the financing of a trade stands: what is missing first, then the quotes and go-aheads. */
+function financeState(d: TradeDetail): { text: string; tone: 'info' | 'warn' | 'ok' | 'neutral' } {
+  const need = d.lines.filter(needsLc);
+  if (!d.lines.length) return { text: d.suggestedLines.length ? `${plural(d.suggestedLines.length, 'LC line')} may belong to it` : 'No LC line is linked yet', tone: 'neutral' };
+  if (!d.lineTotals.ok) return { text: 'The LC quantity does not fit the contract', tone: 'warn' };
+  const go = need.filter((l) => l.quote && !l.quote.goAhead).length, wait = need.filter((l) => !l.quote).length;
+  if (go) return { text: `${plural(go, 'LC')} ${go === 1 ? 'needs' : 'need'} the go-ahead`, tone: 'warn' };
+  if (wait) return { text: `${plural(wait, 'LC')} without a quote`, tone: 'info' };
+  return { text: d.current < 4 ? `Ready, waits for step ${d.current}` : 'Ready to complete', tone: 'ok' };
 }
 
-/** Treasury and Finance: the open financing requests, with where each one stands. */
-function FinancingRequests({ trades }: { trades: Trade[] }) {
-  const me = useMe().data;
-  const list = trades.filter((t) => t.status[4] === 'active');
+/** Treasury and Finance: every trade whose financing is open, at any step, with where it stands (D33). */
+function FinancingOpen({ trades }: { trades: Trade[] }) {
+  const open = trades.filter((t) => t.status[4] !== 'done' && t.status[5] !== 'done').sort((a, b) => b.current - a.current);
+  const list = open.slice(0, 8);
   const details = useQueries({ queries: list.map((t) => ({ queryKey: keys.trade(t.id), queryFn: () => api.trade(t.id) })) });
   return (
     <Card>
-      <CardHeader title="Financing requests" meta="Made when a vessel is approved" />
-      {list.length === 0 ? <Empty icon="coins" title="No financing request is open">A request appears here when the vessel of a confirmed contract is approved.</Empty> : (
+      <CardHeader title="Financing to prepare" meta={open.length > list.length ? `${list.length} of ${plural(open.length, 'trade')}` : undefined} actions={<Link to="/plan" className="text-sm font-medium text-brand-700 hover:underline">Open LC plan</Link>} />
+      {list.length === 0 ? <Empty icon="coins" title="No financing is open">A trade appears here until every LC of it has the finance go-ahead.</Empty> : (
         <ul>{list.map((t, i) => {
           const d = details[i]?.data;
-          const s = d ? financeState(d, me?.name) : null;
+          const s = d ? financeState(d) : null;
           return (
             <li key={t.id} className="border-b border-line last:border-b-0">
               <Link to={`/trades/${t.id}/4`} className="flex items-center gap-4 px-5 py-3 transition-colors hover:bg-surface-2">
                 <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-50 text-brand-700"><Icon name="coins" className="size-4.5" /></span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-base font-medium">{t.id}, contract {d?.financing?.contractNo ?? t.contractNo ?? 'not recorded'}, vessel {d?.financing?.vessel ?? 'not recorded'}</span>
-                  {s ? <span className="mt-1 block"><Badge tone={s.tone}>{s.text}</Badge></span> : details[i]?.isError ? <span className="block text-sm text-bad">This request could not be loaded.</span> : <Skeleton className="mt-1 h-5 w-48" />}
+                  <span className="block truncate text-base font-medium">{tradeText(t)}{t.contractNo ? `, contract ${t.contractNo}` : ''}</span>
+                  {s ? <span className="mt-1 block"><Badge tone={s.tone}>{s.text}</Badge></span> : details[i]?.isError ? <span className="block text-sm text-bad">The financing of this trade could not be loaded.</span> : <Skeleton className="mt-1 h-5 w-48" />}
                 </span>
-                <span className="num whitespace-nowrap text-sm text-ink-600 max-sm:hidden">{mt(t.qty)}</span>
+                <span className="num whitespace-nowrap text-sm text-ink-600 max-sm:hidden">{t.qty ? mt(t.qty) : 'Not found yet'}</span>
                 <Icon name="chevron" className="text-ink-400" />
               </Link>
             </li>);
@@ -126,20 +127,44 @@ function FinancingRequests({ trades }: { trades: Trade[] }) {
   );
 }
 
-const LC_STATUSES: LcStatus[] = ['Draft', 'Submitted for approval', 'Approved', 'Sent to bank', 'Issued'];
+/** Finance changed the plan: the open questions and the LC lines that are not linked to a trade. */
+function PlanCard() {
+  const plan = usePlan();
+  if (!plan.allowed || !plan.data || !plan.data.lines.length) return null;
+  const asks = plan.data.openQuestions, free = plan.data.lines.filter((l) => l.state === 'free').length;
+  const row = 'flex items-center justify-between gap-3 px-5 py-3 text-base hover:bg-surface-2';
+  return (
+    <Card>
+      <CardHeader title="LC plan" />
+      <div className="divide-y divide-line">
+        <Link to="/plan?tab=changes" className={row}><span>Changes that need an answer</span><span className={cn('num text-sm', asks ? 'font-semibold text-warn' : 'text-ink-600')}>{asks}</span></Link>
+        <Link to="/plan?group=free" className={row}><span>LC lines not linked to a trade</span><span className="num text-sm text-ink-600">{free}</span></Link>
+      </div>
+    </Card>
+  );
+}
+
+const LC_STATUSES: LcStatus[] = ['Draft', 'Submitted for approval', 'Approved', 'Given to bank', 'Issued'];
 function LcsByStatus() {
   const lcs = useLcs();
   const all = lcs.data ?? [];
+  // A draft on hold or cancelled is in no status count; each has its own line.
+  const live = all.filter((l) => !l.cancelled && !l.onHold);
+  const marked = ([['On hold', all.filter((l) => l.onHold && !l.cancelled)], ['Cancelled', all.filter((l) => l.cancelled)]] as const).filter(([, xs]) => xs.length > 0);
   return (
     <Card>
       <CardHeader title="LCs by status" />
-      {lcs.isPending ? <CardBody><Skeleton className="h-24" /></CardBody> : lcs.isError ? <ErrorState error={lcs.error} onRetry={() => lcs.refetch()} /> : all.length === 0 ? <Empty icon="bank" title="No LC yet">LC drafts appear here once the allocation of a trade is approved and the drafts are made.</Empty> : (
+      {lcs.isPending ? <CardBody><Skeleton className="h-24" /></CardBody> : lcs.isError ? <ErrorState error={lcs.error} onRetry={() => lcs.refetch()} /> : all.length === 0 ? <Empty icon="bank" title="No LC yet">An LC draft appears here when a line of the LC plan is linked to a trade.</Empty> : (
         <dl className="divide-y divide-line">
-          {LC_STATUSES.map((s) => { const xs = all.filter((l) => l.status === s); return (
+          {LC_STATUSES.map((s) => { const xs = live.filter((l) => l.status === s); return (
             <div key={s} className="flex items-center justify-between gap-3 px-5 py-3">
               <dt className="text-base">{s}</dt>
               <dd className="num text-sm text-ink-600">{plural(xs.length, 'LC')}{xs.length > 0 && `, ${usdM(xs.reduce((n, l) => n + l.amount, 0))}`}</dd>
             </div>); })}
+          {marked.map(([name, xs]) => (
+            <div key={name} className="flex items-center justify-between gap-3 px-5 py-3 text-ink-600">
+              <dt className="text-base">{name}</dt><dd className="num text-sm">{plural(xs.length, 'LC')}</dd>
+            </div>))}
         </dl>
       )}
       <div className="border-t border-line px-5 py-3"><Link to="/lcs" className="inline-flex items-center gap-1 text-sm font-medium text-brand-700 hover:underline">Open LC register<Icon name="arrow-right" className="size-3.5" /></Link></div>
@@ -149,6 +174,7 @@ function LcsByStatus() {
 
 function Activity() {
   const audit = useAudit();
+  const names = useTradeNames();
   // The audit log is for the Audit team and administrators; other roles see each trade's own history.
   if (!audit.allowed) return null;
   const items = (audit.data ?? []).slice(0, 6);
@@ -159,7 +185,7 @@ function Activity() {
         {audit.isPending ? <Skeleton className="h-24" /> : items.length === 0 ? <p className="text-base text-ink-600">No activity recorded yet.</p> : items.map((a, i) => (
           <div key={i} className="flex gap-3 text-sm">
             <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-ink-400" aria-hidden="true" />
-            <div className="min-w-0"><div className="text-ink-800"><span className="font-medium text-ink-950">{a.who}</span>: {a.what}</div><div className="text-xs text-ink-500">{when(a.t)}{/^T-\d+$/.test(a.ref) && <>, <Link className="text-brand-700 hover:underline" to={`/trades/${a.ref}/6`}>{a.ref}</Link></>}</div></div>
+            <div className="min-w-0"><div className="text-ink-800"><span className="font-medium text-ink-950">{a.who}</span>: {a.what}</div><div className="text-xs text-ink-500">{when(a.t)}{/^T-\d+$/.test(a.ref) && <>, <Link className="text-brand-700 hover:underline" to={`/trades/${a.ref}/6`}>{names.text(a.ref)}</Link></>}</div></div>
           </div>
         ))}
       </CardBody>
@@ -187,10 +213,10 @@ export function HomePage() {
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0 space-y-6">
           <ActionList trades={list} />
-          {fin && <FinancingRequests trades={list} />}
+          {fin && <FinancingOpen trades={list} />}
           <StepFlow trades={list} />
         </div>
-        <div className="min-w-0 space-y-6"><LcsByStatus /><Activity /></div>
+        <div className="min-w-0 space-y-6"><PlanCard /><LcsByStatus /><Activity /></div>
       </div>
     </>
   );

@@ -20,7 +20,7 @@ import { notify, notifyError } from '@/components/ui/toast';
 import { cn } from '@/lib/cn';
 import { plural } from '@/lib/format';
 import { useWork } from './context';
-import { BlockerStatus, FieldCard, RevisionBanner, SourceDoc } from './shared';
+import { BlockerStatus, CommodityCard, FieldCard, RevisionBanner, SourceDoc } from './shared';
 
 const DECIDED = { accepted: { label: 'Accepted', tone: 'ok' }, rejected: { label: 'Rejected', tone: 'bad' } } as const;
 
@@ -76,14 +76,14 @@ function CompareTable({ rows }: { rows: CompareRow[] }) {
   const list = diff ? rows.filter((r) => r.kind === 'var' || r.kind === 'new') : rows;
   return (
     <Card>
-      <CardHeader level={3} title="TC and contract side by side" meta="The terms both documents have" actions={<Switch checked={diff} onChange={setDiff} label="Differences only" />} />
+      <CardHeader level={3} title="TC and contract side by side" meta="Quantity, price, shipment period, payment terms, quality and origin" actions={<Switch checked={diff} onChange={setDiff} label="Differences only" />} />
       {list.length === 0 ? <p className="px-5 py-4 text-base text-ink-600">There are no differences.</p> : (
         <Table label="Trade confirmation against sales contract">
           <THead><Th>Term</Th><Th>Trade confirmation</Th><Th>Sales contract</Th><Th>Result</Th></THead>
           <TBody>{list.map((r) => (
             <Tr key={r.field} tone={r.decision === 'rejected' ? 'bad' : (r.kind === 'var' || r.kind === 'new') && !r.decision ? 'warn' : undefined}>
               <Td label="Term" strong>{r.field}</Td><Td label="TC">{r.tc}</Td><Td label="Contract">{r.contract}</Td>
-              <Td label="Result" className="whitespace-nowrap">{r.kind === 'info' ? <StateText tone="neutral">For information</StateText> : r.kind === 'match' ? <StateText tone="ok">Matches</StateText> : r.decision ? <StateText tone={DECIDED[r.decision].tone}>{DECIDED[r.decision].label}</StateText> : <StateText tone="warn">To decide</StateText>}</Td>
+              <Td label="Result" className="whitespace-nowrap">{r.kind === 'match' ? <StateText tone="ok">Matches</StateText> : r.decision ? <StateText tone={DECIDED[r.decision].tone}>{DECIDED[r.decision].label}</StateText> : <StateText tone="warn">To decide</StateText>}</Td>
             </Tr>))}
           </TBody>
         </Table>
@@ -95,7 +95,7 @@ function CompareTable({ rows }: { rows: CompareRow[] }) {
 function LineRow({ l, i }: { l: ManualLine; i: number }) {
   const { th, act, readOnly } = useWork();
   const [edit, setEdit] = useState<string | null>(null);
-  const found = l.value !== 'Not found in the contract';
+  const found = !!l.value;
   const STATE = { pending: 'To review', approved: 'Approved', edited: 'Changed', rejected: 'Rejected' } as const;
   return (
     <Tr tone={l.state === 'rejected' ? 'bad' : undefined}>
@@ -104,8 +104,8 @@ function LineRow({ l, i }: { l: ManualLine; i: number }) {
         <div className="flex flex-wrap gap-2"><Input autoFocus aria-label={`New value for ${l.key}`} value={edit} onChange={(e) => setEdit(e.target.value)} className="min-w-40 flex-1" />
           <Button size="sm" variant="primary" disabled={!edit.trim()} onClick={() => act({ type: 'setLine', index: i, state: 'edited', value: edit.trim() }, `${l.key} changed`).then((ok) => ok && setEdit(null))}>Save</Button>
           <Button size="sm" variant="ghost" onClick={() => setEdit(null)}>Cancel</Button></div>
-      ) : <span className={cn(!found && 'text-warn')}>{l.value}</span>}</Td>
-      <Td label="Confidence">{found ? <Confidence value={l.confidence} thresholds={th} checked={l.state !== 'pending'} /> : <span className="text-sm text-ink-500">Not read</span>}</Td>
+      ) : <div className="min-w-0"><span className={cn(!found && 'text-warn')}>{l.value || 'Not found in the contract'}</span>{l.manual && <Badge tone="neutral" icon="edit" className="ml-2">Entered by hand</Badge>}</div>}</Td>
+      <Td label="Confidence">{found && !l.manual ? <Confidence value={l.confidence} thresholds={th} checked={l.state !== 'pending'} /> : <span className="text-sm text-ink-500">{l.manual ? 'Typed' : 'Not read'}</span>}</Td>
       <Td label="Decision">
         <div className="flex flex-wrap items-center justify-end gap-1 max-md:justify-start">
           <StateText tone={l.state === 'rejected' ? 'bad' : l.state === 'pending' ? 'warn' : 'ok'} className="mr-1 whitespace-nowrap">{STATE[l.state]}</StateText>
@@ -144,13 +144,21 @@ export function Step2() {
   const openLines = t.manualLines.filter((l) => l.state === 'pending');
   const unchecked = t.contractFields.filter((f) => !f.checked);
   const notFound = t.contractFields.filter((f) => !f.value).length;
-  const highPending = t.manualLines.filter((l) => l.state === 'pending' && l.value !== 'Not found in the contract' && l.confidence >= th.high).length;
+  const highPending = t.manualLines.filter((l) => l.state === 'pending' && l.value && l.confidence >= th.high).length;
   const status: string[] = [];
-  if (t.noTc) { if (openLines.length) status.push(`${plural(openLines.length, 'line')} still to review.`); }
+  const rejectedLines = t.manualLines.filter((l) => l.state === 'rejected');
+  const workedDates = t.contractFields.filter((f) => f.worked && !f.checked);
+  // With no TC the commodity is chosen here, not in step 1.
+  const commodity = t.noTc ? t.contractFields.find((f) => f.key === 'commodityMaster') : undefined;
+  if (t.noTc) {
+    if (commodity && !commodity.value) status.push('Choose the commodity from the commodity master.');
+    if (openLines.length) status.push(`${plural(openLines.length, 'line')} still to review.`);
+    if (rejectedLines.length) status.push(`You rejected ${plural(rejectedLines.length, 'line')}. Correct ${rejectedLines.length === 1 ? 'it' : 'each one'}, or ask the seller for a corrected contract outside the system.`);
+  }
   else {
     if (openDiffs.length) status.push(`${plural(openDiffs.length, 'difference')} still to decide.`);
     if (rejected.length) status.push(`You rejected ${plural(rejected.length, 'difference')}. Ask the seller for a revised contract outside the system.`);
-    if (unchecked.length) status.push(`${plural(unchecked.length, 'contract term')} still to check.`);
+    if (unchecked.length) status.push(`${plural(unchecked.length, 'contract term')} still to check${workedDates.length ? ', with the shipment dates that were worked out from the month' : ''}.`);
   }
   if (t.pendingRevision?.kind === 'contract') status.push('A revised contract is waiting. Accept it or reject it first.');
   return (
@@ -162,6 +170,7 @@ export function Step2() {
         {t.noTc ? (
           <>
             <Callout tone="info" title="No trade confirmation for this contract">Review each line on its own. There is nothing to compare it with.</Callout>
+            {commodity && <CommodityCard f={commodity} />}
             <Card>
               <CardHeader level={3} title="Contract read line by line" meta={`${t.manualLines.length - openLines.length} of ${t.manualLines.length} reviewed`}
                 actions={!readOnly && highPending > 0 && <Button size="sm" icon="check" onClick={() => act({ type: 'approveHighConfidenceLines' }, `${highPending} lines approved`)}>Approve {highPending} high confidence lines</Button>} />
@@ -171,7 +180,7 @@ export function Step2() {
           </>
         ) : (
           <>
-            <p className="text-base text-ink-800">{diffs.length === 0 ? 'The contract matches the trade confirmation on every term both documents have.' : openDiffs.length ? `The contract differs from the trade confirmation on ${plural(diffs.length, 'term')}. Accept each difference with a reason, or reject it.` : `The contract differs from the trade confirmation on ${plural(diffs.length, 'term')}. Each one is decided.`}</p>
+            <p className="text-base text-ink-800">{diffs.length === 0 ? t.compare.length ? 'The contract matches the trade confirmation on every term that is compared.' : 'There is nothing to compare yet. Check each contract term below.' : openDiffs.length ? `The contract differs from the trade confirmation on ${plural(diffs.length, 'term')}. Accept each difference with a reason, or reject it.` : `The contract differs from the trade confirmation on ${plural(diffs.length, 'term')}. Each one is decided.`}</p>
             {diffs.length > 0 && <div className="space-y-4">{diffs.map((r) => <DifferenceCard key={r.field} r={r} />)}</div>}
             <CompareTable rows={t.compare} />
             <FieldCard title="Contract terms" doc="contract" fields={t.contractFields} editable={!readOnly} order={[...CONTRACT_GROUP_ORDER, 'Clause text']} />

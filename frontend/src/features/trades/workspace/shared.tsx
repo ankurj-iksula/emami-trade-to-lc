@@ -1,12 +1,13 @@
-// Purpose: pieces shared by the steps. EmailDrawer: every email the system sends (RFQ and LC pack
+// Purpose: pieces shared by the steps. EmailDrawer: every email the system sends (a quote request to a bank and the copy of the LC documents
 // only) is shown in full and can be changed before it goes. The review pieces of steps 1 to 3: one
 // extracted field with its confidence, "Not found" state, edit, undo and check; the read method of a
 // stored document; and the banner for a revised TC or contract (Q1, Q5).
 // Rule: nothing here sends or offers to send an email to a broker, seller or supplier (Q-P-X20-1).
 import { useEffect, useState, type ReactNode } from 'react';
 import { useMails } from '@/api';
-import { fieldLabel } from '@/api/rules/fields';
-import type { EmailDraft, FieldDoc, StoredDoc, TcField } from '@/api/types';
+import { byRef } from '@/api/domain';
+import { fieldLabel, NOT_GIVEN } from '@/api/rules/fields';
+import type { EmailDraft, FieldDoc, StoredDoc, TcField, TradeDetail } from '@/api/types';
 import { Button, IconButton, LinkButton } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Badge, Callout, Confidence, StateText } from '@/components/ui/display';
@@ -18,18 +19,27 @@ import { cn } from '@/lib/cn';
 import { when } from '@/lib/format';
 import { useWork } from './context';
 
+/** Latest day of shipment for an email: from the contract when it was read there, else the end of the trade's period. */
+export const latestShipment = (t: TradeDetail) => t.contractFields.find((f) => f.key === 'latestShipment' && f.found !== false)?.value?.trim() || (t.shipment.split(' to ').at(-1)?.trim() ?? '');
+
+/** Merge fields still in braces: the system had no value for them. */
+const unfilledIn = (e: Pick<EmailDraft, 'subject' | 'body'>) => [...new Set(`${e.subject} ${e.body}`.match(/\{[^{}]+\}/g) ?? [])];
+
 const EMAIL_RE = /^[^\s@,]+@[^\s@,]+\.[^\s@,]+$/;
 
-export function EmailDrawer({ open, onOpenChange, title, draft, send, sendLabel = 'Send email' }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; draft: EmailDraft; send: (d: EmailDraft) => Promise<boolean>; sendLabel?: string }) {
+export function EmailDrawer({ open, onOpenChange, title, draft, note, send, sendLabel = 'Send email' }: { open: boolean; onOpenChange: (o: boolean) => void; title: string; draft: EmailDraft; note?: ReactNode; send: (d: EmailDraft) => Promise<boolean>; sendLabel?: string }) {
   const [d, setD] = useState(draft);
   const [tried, setTried] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => { if (open) { setD(draft); setTried(false); } }, [open, draft]);
   const toBad = !EMAIL_RE.test(d.to.trim());
   const ccBad = !!d.cc.trim() && d.cc.split(/[;,]/).some((x) => x.trim() && !EMAIL_RE.test(x.trim()));
+  const left = unfilledIn(d);
+  const leftText = `The email still has ${left.join(', ')}. Type the value in its place, or delete it.`;
+  const inSubject = /\{[^{}]+\}/.test(d.subject);
   const go = async () => {
     setTried(true);
-    if (toBad || ccBad || !d.subject.trim()) return;
+    if (toBad || ccBad || !d.subject.trim() || left.length) return;
     setBusy(true); const ok = await send(d); setBusy(false);
     if (ok) onOpenChange(false);
   };
@@ -37,10 +47,11 @@ export function EmailDrawer({ open, onOpenChange, title, draft, send, sendLabel 
     <Drawer open={open} onOpenChange={onOpenChange} title={title} description="Check the email. You can change any part before it is sent from the trade mailbox."
       footer={<><Button onClick={() => onOpenChange(false)}>Cancel</Button><Button variant="primary" icon="send" busy={busy} onClick={go}>{sendLabel}</Button></>}>
       <div className="space-y-4">
+        {note}
         <Field label="To" error={tried && toBad ? 'Enter one valid email address.' : undefined}>{(id, x) => <Input id={id} aria-describedby={x} invalid={tried && toBad} value={d.to} onChange={(e) => setD({ ...d, to: e.target.value })} />}</Field>
         <Field label="Copy to" error={tried && ccBad ? 'One of these addresses is not valid.' : undefined}>{(id, x) => <Input id={id} aria-describedby={x} invalid={tried && ccBad} placeholder="Optional. Separate addresses with commas." value={d.cc} onChange={(e) => setD({ ...d, cc: e.target.value })} />}</Field>
-        <Field label="Subject" error={tried && !d.subject.trim() ? 'Enter a subject.' : undefined}>{(id) => <Input id={id} value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} />}</Field>
-        <Field label="Message">{(id) => <Textarea id={id} rows={14} value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })} />}</Field>
+        <Field label="Subject" error={tried && !d.subject.trim() ? 'Enter a subject.' : tried && inSubject ? leftText : undefined}>{(id, x) => <Input id={id} aria-describedby={x} invalid={tried && (!d.subject.trim() || inSubject)} value={d.subject} onChange={(e) => setD({ ...d, subject: e.target.value })} />}</Field>
+        <Field label="Message" error={tried && left.length > 0 && !inSubject ? leftText : undefined}>{(id, x) => <Textarea id={id} aria-describedby={x} rows={14} value={d.body} onChange={(e) => setD({ ...d, body: e.target.value })} />}</Field>
         {d.attachments.length > 0 && (
           <div>
             <div className="mb-1.5 text-sm font-medium text-ink-800">Attachments ({d.attachments.length})</div>
@@ -79,17 +90,25 @@ interface RowProps {
   choice?: boolean;
   /** An empty value needs nothing from the user any more, so it is shown quietly and not counted. */
   settled?: boolean;
+  /** For a choice: the master record the system suggests, with its name. One click uses it. */
+  suggest?: { value: string; name: string };
+  /** The vessel nomination the field belongs to (doc 'q88'); sent with every change. */
+  nomination?: string;
 }
 
 /** One extracted field: value, confidence, not found state, how it was read, and the user's actions. */
-export function FieldRow({ doc, f, editable, required, display = (v) => v, editor, extra, empty, choice, settled }: RowProps) {
+export function FieldRow({ doc, f, editable, required, display = (v) => v, editor, extra, empty, choice, settled, suggest, nomination }: RowProps) {
   const { th, act, busy } = useWork();
   const [edit, setEdit] = useState<string | null>(null);
   const label = fieldLabel(doc, f.key);
+  const on = { doc, key: f.key, ...(nomination ? { nomination } : {}) };
+  // Every vessel value must be filled: the document's value, or "Not given" when it states none.
+  const canBeNotGiven = doc === 'q88' && !choice;
+  const set = (value: string) => act({ type: 'editField', ...on, value }, `${label} changed`, { undo: choice && f.value ? { type: 'editField', ...on, value: f.value } : { type: 'revertField', ...on } });
   const save = async () => {
     if (edit == null) return;
     const v = edit.trim();
-    if (v && v !== f.value) await act({ type: 'editField', doc, key: f.key, value: v }, `${label} changed`, { undo: choice && f.value ? { type: 'editField', doc, key: f.key, value: f.value } : { type: 'revertField', doc, key: f.key } });
+    if (v && v !== f.value) await set(v);
     setEdit(null);
   };
   const diffOpen = f.bodyValue != null && !f.checked;
@@ -126,7 +145,7 @@ export function FieldRow({ doc, f, editable, required, display = (v) => v, edito
           {f.edited && <div className="mt-1 text-sm text-ink-500">Changed from <span className="line-through">{f.original ? display(f.original) : 'empty'}</span>{f.editedBy && <> by {f.editedBy}{f.editedAt && <>, {when(f.editedAt)}</>}</>}</div>}
           {f.manual && !f.edited && f.editedBy && <div className="mt-1 text-sm text-ink-500">Typed by {f.editedBy}{f.editedAt && <>, {when(f.editedAt)}</>}</div>}
           {f.raw && !f.worked && !f.edited && !choice && <div className="mt-1 text-sm text-ink-500">Read as: {f.raw}</div>}
-          {!f.value && !f.manual && !(empty && !empty.hint) && <div className="mt-1 text-sm text-ink-600">{empty ? empty.hint : required ? 'Type it from the original document. You cannot confirm without it.' : editable ? 'Type it if the document gives it, or confirm that it is not there.' : 'The document does not give it.'}</div>}
+          {!f.value && !f.manual && !(empty && !empty.hint) && <div className="mt-1 text-sm text-ink-600">{empty ? empty.hint : canBeNotGiven ? (editable ? `Type it from the original document. If the document does not say, choose ${NOT_GIVEN}.` : 'The document does not give it.') : required ? 'Type it from the original document. You cannot confirm without it.' : editable ? 'Type it if the document gives it, or confirm that it is not there.' : 'The document does not give it.'}</div>}
           {f.bodyValue != null && (diffOpen ? (
             <div className="mt-2 text-sm text-ink-800">
               <StateText tone="warn">The email body and the PDF differ</StateText>
@@ -136,11 +155,12 @@ export function FieldRow({ doc, f, editable, required, display = (v) => v, edito
               </dl>
               <p className="mt-1.5 text-ink-600">The PDF value is used until you pick one.</p>
               {editable && <div className="mt-2 flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => act({ type: 'pickValue', doc, key: f.key, from: 'pdf' }, `PDF value used for ${label}`)}>Use the PDF value</Button>
-                <Button size="sm" onClick={() => act({ type: 'pickValue', doc, key: f.key, from: 'body' }, `Email body value used for ${label}`)}>Use the email body value</Button>
+                <Button size="sm" onClick={() => act({ type: 'pickValue', ...on, from: 'pdf' }, `PDF value used for ${label}`)}>Use the PDF value</Button>
+                <Button size="sm" onClick={() => act({ type: 'pickValue', ...on, from: 'body' }, `Email body value used for ${label}`)}>Use the email body value</Button>
               </div>}
             </div>
           ) : <div className="mt-1 text-sm text-ink-500">The email body said {display(f.bodyValue)}. The PDF said {display(f.original)}. {f.value === f.bodyValue ? 'The email body value is used.' : 'The PDF value is used.'}</div>)}
+          {!f.value && suggest && <div className="mt-1 text-sm text-ink-600">Suggested from the nomination: <span className="font-medium text-ink-950">{suggest.name}</span></div>}
           {extra}
         </div>
       )}
@@ -148,12 +168,15 @@ export function FieldRow({ doc, f, editable, required, display = (v) => v, edito
         <div className="flex h-8 items-center sm:justify-self-end">{f.found && <Confidence value={f.confidence} thresholds={th} checked={f.checked} />}</div>
         <div className="flex h-8 items-center sm:justify-self-center">
           {editable && edit == null && (f.edited || f.manual
-            ? <IconButton size="sm" icon="undo" label={`Undo change to ${label}`} onClick={() => act({ type: 'revertField', doc, key: f.key }, `${label} restored`)} />
-            : <IconButton size="sm" icon="edit" label={`${choice ? (f.value ? 'Change' : 'Choose') : f.value ? 'Edit' : 'Type'} ${label}`} onClick={() => setEdit(f.value)} />)}
+            ? <IconButton size="sm" icon="undo" label={`Undo change to ${label}`} onClick={() => act({ type: 'revertField', ...on }, `${label} restored`)} />
+            : <IconButton size="sm" icon="edit" label={`${choice ? (f.value ? 'Change' : 'Choose') : f.value ? 'Edit' : 'Type'} ${label}`} onClick={() => setEdit(f.value || suggest?.value || '')} />)}
         </div>
         <div className="flex h-8 items-center sm:justify-self-end">
           {f.checked ? checkedMark
-            : editable && edit == null && !diffOpen && (f.value || !required) && <Button size="sm" onClick={() => act({ type: 'checkField', doc, key: f.key })}><Icon name="check" className="text-ok" />{f.value ? 'Check' : 'Not in the document'}</Button>}
+            : !editable || edit != null || diffOpen ? null
+            : !f.value && choice ? suggest && <Button size="sm" busy={busy} onClick={() => void set(suggest.value)}>Use {suggest.name}</Button>
+            : !f.value && canBeNotGiven ? <Button size="sm" busy={busy} onClick={() => void set(NOT_GIVEN)}>{NOT_GIVEN}</Button>
+            : (f.value || !required) && <Button size="sm" onClick={() => act({ type: 'checkField', ...on })}><Icon name="check" className="text-ok" />{f.value ? 'Check' : 'Not in the document'}</Button>}
         </div>
       </div>
     </li>
@@ -194,6 +217,39 @@ export function MasterSelect({ label, value, onChange, options }: { label: strin
   return <Select label={label} value={value} onChange={onChange} options={options} placeholder="Choose one" />;
 }
 
+/** How the choice from the commodity master is shown and changed. It is made in step 1, or in step 2
+ *  for a contract with no TC. The system may suggest a record; a user chooses it (Q-S1-F02-1). */
+export function useCommodityRow(doc: 'tc' | 'contract', closed: boolean): (f: TcField) => Partial<RowProps> {
+  const { m, act, readOnly } = useWork();
+  const name = (id: string) => byRef(m.commodities, id)?.name ?? id;
+  const options = m.commodities.map((c) => ({ value: c.id, label: c.code ? `${c.name} (${c.code})` : c.name }));
+  return (f) => ({
+    required: !closed,
+    display: name,
+    choice: true,
+    settled: closed && !f.value,
+    empty: closed ? { text: 'No commodity was chosen for this trade' } : { text: 'Not chosen yet', hint: options.length ? `Choose the commodity from the commodity master. You cannot ${doc === 'tc' ? 'confirm' : 'approve'} without it.` : 'The commodity master is empty. Ask an administrator to add the commodity first (Admin, Commodities).' },
+    editor: (v, set) => <MasterSelect label={fieldLabel(doc, f.key)} value={v} onChange={set} options={options} />,
+    extra: !closed && !f.value && f.raw ? (
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-600">The system suggests {name(f.raw)}. You choose.
+        {!readOnly && <Button size="sm" onClick={() => act({ type: 'editField', doc, key: f.key, value: f.raw! }, 'Commodity chosen', { undo: { type: 'revertField', doc, key: f.key } })}>Use the suggestion</Button>}
+      </div>
+    ) : undefined,
+  });
+}
+
+/** The commodity choice of a contract with no TC, as a card of its own on step 2. */
+export function CommodityCard({ f }: { f: TcField }) {
+  const { t, readOnly } = useWork();
+  const row = useCommodityRow('contract', t.status[2] === 'done');
+  return (
+    <Card>
+      <CardHeader level={3} title="Commodity" meta="Reports group trades by the commodity you choose here." />
+      <ul><FieldRow doc="contract" f={f} editable={!readOnly} {...row(f)} /></ul>
+    </Card>
+  );
+}
+
 /** A revised TC or contract is waiting next to the current one (Q1, Q5). Accepting reopens the step. */
 export function RevisionBanner({ kind }: { kind: 'tc' | 'contract' }) {
   const { t, act, confirm, canEdit } = useWork();
@@ -205,11 +261,13 @@ export function RevisionBanner({ kind }: { kind: 'tc' | 'contract' }) {
   const step = kind === 'tc' ? 1 : 2;
   const changes = r.changes ?? [];
   const n = changes.length;
-  const summary = n ? `It changes ${n} ${n === 1 ? 'term' : 'terms'}: ${changes.map((c) => c.label).join(', ')}.` : '';
+  // A document that was rejected and arrives again unchanged: the list of changes is there, but empty.
+  const same = r.changes != null && n === 0;
+  const summary = n ? `It changes ${n} ${n === 1 ? 'term' : 'terms'}: ${changes.map((c) => c.label).join(', ')}.` : same ? `It has the same values as the rejected ${what}.` : '';
   return (
     <div data-open>
     <Callout tone="warn" title={`A revised ${what} arrived on ${when(r.receivedAt)}`}>
-      <p>It is held next to the current {what}. It does not replace the current {what} until you accept it.</p>
+      <p>It is held next to the current {what}. It does not replace the current {what} until you accept it.{r.waiting > 1 && ` ${r.waiting} revised documents wait on this trade. Decide this one first; the next one then opens here.`}</p>
       {n > 0 ? (
         <ul className="mt-2 space-y-1" aria-label={`Changes in the revised ${what}`}>
           {changes.map((c) => (
@@ -219,14 +277,16 @@ export function RevisionBanner({ kind }: { kind: 'tc' | 'contract' }) {
             </li>
           ))}
         </ul>
+      ) : same ? (
+        <p className="mt-2 font-medium">Same values as the rejected {what}.</p>
       ) : mail ? (
         <p className="mt-2 text-sm text-ink-600">The email says: {mail.body.split('\n').filter(Boolean).slice(1, 2).join(' ') || mail.subject}</p>
       ) : null}
-      {mail && n > 0 && <p className="mt-2 text-sm text-ink-600">From the email: {mail.subject}</p>}
+      {mail && (n > 0 || same) && <p className="mt-2 text-sm text-ink-600">From the email: {mail.subject}</p>}
       {canEdit && (
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button variant="danger" onClick={() => confirm({ title: `Reject the revised ${what}?`, body: `The current ${what} stays as it is. The revised ${what} is kept in the mailbox. ${summary}`.trim(), confirm: 'Reject the revision', reasonLabel: 'Why are you rejecting it?', danger: true }, (reason) => act({ type: 'decideRevision', accept: false, reason }, `Revised ${what} rejected. The current ${what} stays.`))}>Reject the revision</Button>
-          <Button variant="primary" onClick={() => confirm({ title: `Accept the revised ${what}?`, body: `${summary} The revised values replace the current ones. Step ${step} and every later step open again and must be approved again. Nothing already sent to a bank is recalled.`.trim(), confirm: 'Accept and reopen', reasonLabel: 'Why are you accepting it?' }, (reason) => act({ type: 'decideRevision', accept: true, reason }, `Revised ${what} accepted. Step ${step} is open again.`))}>Accept the revision</Button>
+          <Button variant="danger" onClick={() => confirm({ title: `Reject the revised ${what}?`, body: `The current ${what} stays as it is. The revised ${what} is kept in the mailbox. ${summary}`.trim(), confirm: 'Reject the revision', reasonLabel: 'Why are you rejecting it?', danger: true }, (reason) => act({ type: 'decideRevision', accept: false, reason, reading: r.reading }, `Revised ${what} rejected. The current ${what} stays.`))}>Reject the revision</Button>
+          <Button variant="primary" onClick={() => confirm({ title: `Accept the revised ${what}?`, body: `${summary}${same ? '' : ' The revised values replace the current ones.'} Step ${step} and every later step open again and must be approved again. Nothing already sent to a bank is recalled.`.trim(), confirm: 'Accept and reopen', reasonLabel: 'Why are you accepting it?' }, (reason) => act({ type: 'decideRevision', accept: true, reason, reading: r.reading }, `Revised ${what} accepted. Step ${step} is open again.`))}>Accept the revision</Button>
         </div>
       )}
     </Callout>

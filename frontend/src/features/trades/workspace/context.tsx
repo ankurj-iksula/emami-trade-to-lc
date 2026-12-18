@@ -28,9 +28,9 @@ export const STEP_AREA: Record<StepNo, Area> = { 1: 'trade', 2: 'trade', 3: 'ves
 const ROLE_NOTE: Record<StepNo, string> = {
   1: 'Only the Trade team confirms trade confirmations.',
   2: 'Only the Trade team approves contracts.',
-  3: 'Only the Trade and Import and export teams approve vessels.',
-  4: 'Only the Treasury and Finance teams change and approve the allocation.',
-  5: 'Only the Trade and Import and export teams prepare and approve LC drafts.',
+  3: 'Only the Trade team approves vessels.',
+  4: 'Only the Treasury and Finance teams enter funding quotes and give the go-ahead.',
+  5: 'Only the Trade and Import and export teams prepare the LC applications.',
 };
 
 export function useWork() {
@@ -54,7 +54,9 @@ export function WorkProvider({ t, m, th, step, children }: { t: TradeDetail; m: 
   const confirm: Work['confirm'] = (o, then) => { setDlg({ o, then }); setOpen(true); };
   const access = useAccess(STEP_AREA[step]);
   const roleNote = access.canEdit ? undefined : ROLE_NOTE[step];
-  const readOnly = t.status[step] === 'done' || t.status[step] === 'waiting' || !access.canEdit;
+  // Steps 4 and 5 work line by line, so a completed step can still change; the server opens it again (D32, D33).
+  const closed = step < 4 && (t.status[step] === 'done' || t.status[step] === 'waiting');
+  const readOnly = closed || !access.canEdit;
 
   return (
     <Ctx.Provider value={{ t, m, th, busy: mut.isPending, readOnly, step, act, confirm, me: access.me, canEdit: access.canEdit, roleNote }}>
@@ -76,6 +78,6 @@ export function useLookups() {
     commodity: byRef(m.commodities, t.commodity) ?? { id: '', code: '', hs: null, name: said(t.commodity), origins: null, spec: null } as Commodity,
     port: byRef(m.ports, t.port) ?? { ...m.ports[0], id: '', name: said(t.port) } as Port,
     vessel: m.vessels.find((v) => v.imo === t.vessel),
-    bank: (id: string): Bank => m.banks.find((b) => b.id === id) ?? { id, name: `Bank ${id}`, short: `Bank ${id}`, swift: '', branch: null, email: '', role: 'Issuing', rfqTemplateId: null, templates: [], limitM: null, usedM: null, bankText },
+    bank: (id: string | null | undefined): Bank => byRef(m.banks, id) ?? { id: id ?? '', name: id ? `Bank ${id}` : 'Bank not known yet', short: id ? `Bank ${id}` : 'Bank', swift: '', branch: null, email: '', role: 'Issuing', rfqTemplateId: null, templates: [], bankText },
   };
 }

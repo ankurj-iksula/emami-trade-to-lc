@@ -20,6 +20,7 @@ import { Toolbar } from '@/features/admin/shared';
 import { activeFilters, useExcelExport } from '@/features/mis/excel';
 import { cn } from '@/lib/cn';
 import { fmt, plural, usdM } from '@/lib/format';
+import { tcText, TradeRef } from './TradeRef';
 
 export function StepTrack({ t }: { t: Trade }) {
   return (
@@ -97,7 +98,7 @@ export function TradesPage() {
             <TBody>
               {list.map((t) => (
                 <Tr key={t.id} className="max-md:bg-surface" onClick={() => nav(`/trades/${t.id}/${t.current}`)} tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && nav(`/trades/${t.id}/${t.current}`)}>
-                  <Td label="Trade" strong><span className="min-w-0"><span className="block">{t.id}</span><span className="block max-w-[10rem] truncate text-sm font-normal text-ink-500" title={t.contractNo ?? t.tc}>{t.contractNo ?? t.tc}</span></span></Td>
+                  <Td label="Trade"><span className="min-w-0"><TradeRef id={t.id} tc={tcText(t.tc)} />{t.contractNo && <span className="block max-w-[11rem] truncate text-sm text-ink-500" title={`Contract ${t.contractNo}`}>Contract {t.contractNo}</span>}</span></Td>
                   <Td label="TC"><TcState t={t} /></Td>
                   <Td label="Supplier"><span className="min-w-0"><span className="block md:whitespace-nowrap">{sup(t.supplier)?.name ?? (t.supplier || 'Supplier not found')}</span><span className="block text-sm text-ink-500" title={com(t.commodity)?.name}>{[com(t.commodity)?.code || com(t.commodity)?.name || t.commodity, t.origin].filter(Boolean).join(', ') || 'Commodity not found'}</span></span></Td>
                   <Td label="Value" num className="whitespace-nowrap"><span><span className="block">{tradeValue(t) ? usdM(tradeValue(t)) : <span className="text-ink-500">Not found yet</span>}</span><span className="block text-sm text-ink-500">{t.qty ? `${fmt(t.qty)} MT` : 'Quantity not found yet'}</span></span></Td>

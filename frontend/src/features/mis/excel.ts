@@ -1,8 +1,8 @@
 // Purpose: one-click Excel export of the view on screen (S6-A06, S4-D01). The server writes the file
 // with exactly the rows and columns of the view for the filters given; the browser downloads it.
-// Used by the MIS page, the audit log and the step 4 allocation. No PDF export exists anywhere.
+// Used by the MIS page, the audit log, the LC plan and the LC register. No PDF export exists anywhere.
 import { useExportView } from '@/api';
-import type { ExportView } from '@/api/types';
+import type { ExportFilters, ExportView } from '@/api/types';
 import { notify, notifyError } from '@/components/ui/toast';
 
 function download(url: string, fileName: string) {
@@ -13,7 +13,7 @@ function download(url: string, fileName: string) {
 /** Returns run(view, filters) and which view is being exported now. */
 export function useExcelExport() {
   const ex = useExportView();
-  const run = (view: ExportView, filters: Record<string, string>, rows?: number) => ex.mutate([view, filters], {
+  const run = (view: ExportView, filters: ExportFilters, rows?: number) => ex.mutate([view, filters], {
     onSuccess: (f) => {
       download(f.url, f.fileName);
       notify('Excel file ready', { description: rows != null ? `${f.fileName}, ${rows} ${rows === 1 ? 'row' : 'rows'}` : f.fileName });
