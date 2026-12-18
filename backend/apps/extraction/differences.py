@@ -58,24 +58,42 @@ def differs(key: str, file_value: str, body_value: str) -> bool:
 def same_amount(left: str, right: str) -> bool:
     """Purpose:  Say whether two amounts are the same apart from how they are written.
     Inputs:   left, right - values such as "5000 MT. (FIVE THOUSAND)" and "5,000 MT".
-    Output:   True when the numbers and any percentages agree and one side has all unit words of the other.
+    Output:   True when the numbers, any percentages and the unit words agree.
     Errors:   none.
     Security: none.
     Scope:    default Q2
     """
-    # Percentages of both sides; tolerance has its own field, so one side may leave it out.
-    left_percent, right_percent = (numbers(text, PERCENT) for text in (left, right))
-    # Both give one and they disagree.
-    if left_percent and right_percent and left_percent != right_percent:
-        # "+/-2%" is not "+/-5%".
-        return False
     # Numbers in the order written.
-    if numbers(left) != numbers(right) or not numbers(left):
-        # A real difference, or no number at all.
-        return False
-    # Unit and currency words of both sides.
+    amount = numbers(left)
+    # All three must agree; no number at all is never the same amount.
+    return bool(amount) and amount == numbers(right) and same_percent(left, right) and same_unit(left, right)
+
+
+def same_percent(left: str, right: str) -> bool:
+    """Purpose:  Say whether the percentages of two amounts agree.
+    Inputs:   left, right - amounts.
+    Output:   True when they are equal or one side gives none (tolerance has its own field).
+    Errors:   none.
+    Security: none.
+    Scope:    default Q2
+    """
+    # Percentages of both sides.
+    both = [numbers(text, PERCENT) for text in (left, right)]
+    # "+/-2%" is not "+/-5%", but one side may leave it out.
+    return [] in both or both[0] == both[1]
+
+
+def same_unit(left: str, right: str) -> bool:
+    """Purpose:  Say whether two amounts use the same unit and currency words.
+    Inputs:   left, right - amounts.
+    Output:   True when one side has all words of the other: "5000 KG" is not "5,000 MT".
+    Errors:   none.
+    Security: none.
+    Scope:    default Q2
+    """
+    # Words of both sides.
     left_words, right_words = (set(WORD.findall(text.lower())) for text in (left, right))
-    # The shorter text adds nothing new: "5000 KG" is not "5,000 MT".
+    # The shorter text adds nothing new.
     return left_words <= right_words or right_words <= left_words
 
 
