@@ -38,9 +38,22 @@ R1_COLUMNS = [
     "Fields edited",
     "Status",
 ]
+# Column titles of R2.
+R2_COLUMNS = [
+    "Trade ID",
+    "TC number",
+    "Contract",
+    "Field",
+    "TC value",
+    "Contract value",
+    "Outcome",
+    "Decision",
+    "Reason",
+]
 # Column titles of R4.
 R4_COLUMNS = [
     "Trade ID",
+    "TC number",
     "Bank",
     "Allocated MT",
     "Funding code",
@@ -52,6 +65,20 @@ R4_COLUMNS = [
     "Remarks",
     "Status",
 ]
+
+
+def tc_numbers() -> dict[str, str]:
+    """Purpose:  The broker's TC number of every trade, for tables that hold only the Trade ID.
+    Inputs:   none.
+    Output:   {trade id text: TC number}; a trade without one is left out.
+    Errors:   none.
+    Security: none.
+    Scope:    defaults Q-S1-F01-1, Q-S6-F01-1 (both numbers on every report)
+    """
+    # Trades that have one.
+    found = Trade.objects.exclude(tc_reference="").values_list("pk", "tc_reference")
+    # By id text.
+    return {str(pk): number for pk, number in found}
 
 
 def trade_scope(filters: dict) -> list[str]:
@@ -160,12 +187,11 @@ def r2_reconciliation(filters: dict, _user) -> tuple:
     """
     # Lines with their contracts.
     lines = ReconciliationLine.objects.select_related("contract__trade").order_by("contract__trade_id", "pk")
-    # Table.
-    columns = ["Trade ID", "Contract", "Field", "TC value", "Contract value", "Outcome", "Decision", "Reason"]
     # Rows.
     data = [
         [
             line.contract.trade_id,
+            line.contract.trade.tc_reference,
             line.contract.trade.contract_reference,
             line.label,
             line.tc_value,
@@ -177,7 +203,7 @@ def r2_reconciliation(filters: dict, _user) -> tuple:
         for line in scoped(lines, "contract__trade_id", filters)
     ]
     # Report.
-    return "Contract reconciliation", columns, data
+    return "Contract reconciliation", R2_COLUMNS, data
 
 
 def r3_vessel_checks(filters: dict, _user) -> tuple:
@@ -189,13 +215,16 @@ def r3_vessel_checks(filters: dict, _user) -> tuple:
     Scope:    BRD S3-A04 (checks worked out by the Step 3 module)
     """
     # Nominations linked to a trade.
-    nominations = scoped(VesselNomination.objects.exclude(trade=None).order_by("-pk"), "trade_id", filters)
+    nominations = VesselNomination.objects.exclude(trade=None).select_related("trade").order_by("-pk")
     # Table.
-    columns = ["Trade ID", "Vessel", "IMO", "Nomination status", "Check", "Result", "Value", "Note"]
+    columns = ["Trade ID", "TC number", "Vessel", "IMO", "Nomination status"]
+    # And the check line.
+    columns += ["Check", "Result", "Value", "Note"]
     # One row per check line.
     data = [
-        [n.trade_id, n.vessel_name, n.imo_number, n.get_status_display(), c.name, c.result, c.actual, c.note]
-        for n in nominations
+        [n.trade_id, n.trade.tc_reference, n.vessel_name, n.imo_number, n.get_status_display()]
+        + [c.name, c.result, c.actual, c.note]
+        for n in scoped(nominations, "trade_id", filters)
         for c in checks_of(n)
     ]
     # Report.
@@ -211,11 +240,11 @@ def r4_quotes(filters: dict, _user) -> tuple:
     Scope:    BRD S4-A04, S4-A05
     """
     # Quotes with their bank lines.
-    quotes = BankQuote.objects.select_related("allocation__bank", "allocation__request").order_by("-pk")
+    quotes = BankQuote.objects.select_related("allocation__bank", "allocation__request__trade")
     # The bank and LC status filters hold for the quote's own bank line.
     quotes = own_rows(quotes, filters, "allocation__bank_id", "allocation__lc_application__status")
     # Rows.
-    data = [r4_row(q) for q in scoped(quotes, "allocation__request__trade_id", filters)]
+    data = [r4_row(q) for q in scoped(quotes.order_by("-pk"), "allocation__request__trade_id", filters)]
     # Report.
     return "Financing quotes", R4_COLUMNS, data
 
@@ -231,6 +260,7 @@ def r4_row(q: BankQuote) -> list:
     # Cells.
     return [
         q.allocation.request.trade_id,
+        q.allocation.request.trade.tc_reference,
         str(q.allocation.bank),
         q.allocation.allocated_mt,
         q.funding_code,
@@ -267,18 +297,23 @@ def r9_audit(filters: dict, user) -> tuple:
     """
     # Rows with actors, newest first, capped.
     rows = AuditEntry.objects.select_related("actor").filter(trade_ref__in=audit_scope(filters))
-    # Cost right.
-    costs = sees_costs(user)
+    # Cost right, and the TC number of each trade.
+    costs, numbers = sees_costs(user), tc_numbers()
     # Table.
-    columns = ["Time", "User", "Action", "What", "Field", "From", "To", "Record", "Trade ID"]
+    columns = ["Time", "User", "Action", "What", "Field", "From", "To", "Record", "Trade ID", "TC number"]
+    # Rows with the trade's two numbers.
+    data = [
+        [*r9_row(r, costs), numbers.get(r.trade_ref, "")]
+        for r in rows.order_by("-created_at", "-pk")[:ROW_LIMIT]
+    ]
     # Report.
-    return "Audit trail", columns, [r9_row(r, costs) for r in rows.order_by("-created_at", "-pk")[:ROW_LIMIT]]
+    return "Audit trail", columns, data
 
 
 def r9_row(r: AuditEntry, costs: bool) -> list:
     """Purpose:  One R9 row.
     Inputs:   r - the audit row with its actor; costs - may see quote values.
-    Output:   the cells, in column order.
+    Output:   the cells, in column order, up to the Trade ID.
     Errors:   none.
     Security: Q-S6-A06-1 - quote values read "Hidden" without the right.
     Scope:    BRD S6-F17

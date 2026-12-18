@@ -751,7 +751,8 @@
     ],
     "acceptance_criteria": [
       "Given a bank reply that states a confirmation cost, when the reply is read, then the value is stored against that bank's allocation line and shown in the comparison.",
-      "Given Treasury edits the confirmation cost before approval, when the allocation is approved, then the edited value, not the extracted one, flows to the LC step."
+      "Given Treasury edits the confirmation cost before approval, when the allocation is approved, then the edited value, not the extracted one, flows to the LC step.",
+      "Given a bank's cost statement that came outside its reply, when Treasury uploads it for the trade and attaches it to that bank, then it is shown beside the bank's quote, it is the same after submission, and a user without the financing view right neither sees nor opens it."
     ],
     "exclusions": [
       "Confirmation-cost validation against bank statements is not done (P-X13).",
@@ -2907,7 +2908,8 @@
     ],
     "acceptance_criteria": [
       "Given a trade with a contract, a vessel, a Financing Request and two LC drafts, when a user filters MIS by its Trade ID, then all of these records are shown and no record of another trade.",
-      "Given one TC email received more than once, when MIS is opened, then the trade is counted once."
+      "Given one TC email received more than once, when MIS is opened, then the trade is counted once.",
+      "Given a confirmed trade, when a report or export that lists trades is opened, then it shows the Trade ID and the broker's TC number side by side."
     ],
     "exclusions": [],
     "assumptions": [

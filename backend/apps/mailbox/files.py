@@ -18,7 +18,7 @@ from rest_framework.request import Request
 from apps.core.errors import AccessDenied, NotFound
 from apps.core.providers import file_store
 from apps.core.roles import Area, can_view
-from apps.mailbox.links import reading_trades
+from apps.mailbox.links import kept_kind, reading_trades
 from apps.mailbox.models import Attachment, DocumentKind, InboundEmail
 from apps.trades.api import trades_for
 
@@ -110,6 +110,20 @@ def require_kind_view(user, kind: str) -> None:
         raise missing()
 
 
+def file_kind(item: Attachment) -> str:
+    """Purpose:  The document kind of a stored file.
+    Inputs:   item - the Attachment.
+    Output:   the kind of its email's reading, else of its own reading, else of the kept file; or "".
+    Errors:   none.
+    Security: one answer used by every check on who may open a file (OWASP A01).
+    Scope:    defaults Q-S6-A06-1, Q-S4-D04-1
+    """
+    # Its email first.
+    read = reading_kind("email_id", item.email_id) or reading_kind("attachment_id", item.pk)
+    # Else what it was kept as.
+    return read or kept_kind(item)
+
+
 def attachment_trade(item: Attachment) -> int | None:
     """Purpose:  The trade a stored file belongs to.
     Inputs:   item - the Attachment.
@@ -141,7 +155,7 @@ def attachment_resolver(pk: int, user) -> tuple[str, str, bytes]:
     # Access to the file's trade, and to quotes.
     require_trade_view(user, attachment_trade(item))
     # A bank quote file only for financing viewers.
-    require_kind_view(user, reading_kind("email_id", item.email_id) or reading_kind("attachment_id", item.pk))
+    require_kind_view(user, file_kind(item))
     # File parts.
     return item.filename, item.content_type, file_store().read(item.blob_path)
 

@@ -20,6 +20,8 @@ AVERAGE_COST = "Average confirmation cost (simple average)"
 # Column titles of R5.
 R5_COLUMNS = [
     "Trade ID",
+    "TC number",
+    "Vessel",
     "Bank",
     "LC number",
     "Quantity (MT)",
@@ -113,7 +115,7 @@ def bank_names() -> dict[str, str]:
 
 def r5_row(lc: LCApplication) -> list:
     """Purpose:  One R5 row.
-    Inputs:   lc - the LC draft with its bank.
+    Inputs:   lc - the LC draft with its bank and trade.
     Output:   the cells, in R5_COLUMNS order.
     Errors:   none.
     Security: none.
@@ -122,6 +124,8 @@ def r5_row(lc: LCApplication) -> list:
     # Cells.
     return [
         lc.trade_id,
+        lc.trade.tc_reference,
+        lc.vessel_name,
         str(lc.bank),
         lc.lc_number,
         lc.quantity_mt,
@@ -141,10 +145,10 @@ def r5_lcs(filters: dict, _user) -> tuple:
     Security: none (no funding code or confirmation cost in this report).
     Scope:    BRD S5-A01, S6-F13 to S6-F15
     """
-    # LCs with a screen status, with their banks, newest first.
-    lcs = LCApplication.objects.filter(status__in=LC_STATUS).select_related("bank").order_by("-pk")
+    # LCs with a screen status, with their banks and trades.
+    lcs = LCApplication.objects.filter(status__in=LC_STATUS).select_related("bank", "trade")
     # The bank and status filters hold for the LC itself, not only for its trade.
-    lcs = scoped(own_rows(lcs, filters, "bank_id", "status"), "trade_id", filters)
+    lcs = scoped(own_rows(lcs.order_by("-pk"), filters, "bank_id", "status"), "trade_id", filters)
     # Report.
     return "LC register", R5_COLUMNS, [r5_row(lc) for lc in lcs]
 

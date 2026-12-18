@@ -9,7 +9,7 @@ from django.db import models
 
 from apps.core.models import TrackedModel
 from apps.extraction.models import Extraction
-from apps.mailbox.models import InboundEmail, OutboundEmail
+from apps.mailbox.models import Attachment, InboundEmail, OutboundEmail
 from apps.masters.models import Bank
 from apps.trades.models import Trade
 from apps.vessels.models import VesselNomination
@@ -94,6 +94,10 @@ class BankAllocation(TrackedModel):
     )
     # When that reply arrived.
     reply_at = models.DateTimeField(null=True, blank=True)
+    # The bank's confirmation cost statement, stored with its quote (Q-S4-D04-1).
+    cost_statement = models.ForeignKey(
+        Attachment, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
     # False once Treasury removed the bank; the line, its RFQ and its quote are kept for the record.
     active = models.BooleanField(default=True)
 

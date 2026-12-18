@@ -105,7 +105,7 @@ paths:
               required: [file, kind]
               properties:
                 file: { type: string, format: binary, description: "PDF, DOCX, PNG or JPEG; size limit set in settings" }
-                kind: { $ref: "#/components/schemas/DocumentKind" }
+                kind: { type: string, description: "A DocumentKind, q88, insurance_policy or cost_statement. The last two are kept unread and need a trade; cost_statement may also be an Excel file." }
                 trade: { type: string, description: Optional trade id to attach the document to. }
       responses:
         "201": { description: Stored and queued for reading, content: { application/json: { schema: { $ref: "#/components/schemas/Mail" } } } }
@@ -328,7 +328,8 @@ paths:
       summary: Exports one screen to Excel with exactly the filters of that screen.
       description: >-
         trades takes step, supplier, view (open, mine, waiting) and q. lcs takes status, bank, supplier and q.
-        audit takes who, ref, edits ("edits") and q. allocation takes trade. pack takes trade and bank.
+        audit takes who, ref, edits ("edits") and q. allocation takes trade. pack takes trade, bank and,
+        when the bank has an LC for more than one vessel, lc (its id).
         mis-compare takes kind (suppliers or banks), pick and the MIS filters. Every other view takes the MIS filters.
       parameters: [ { name: view, in: path, required: true, schema: { type: string, enum: [trades, allocation, pack, lcs, audit, mis, mis-suppliers, mis-banks, mis-compare, mis-measures] } } ]
       requestBody:
@@ -514,7 +515,7 @@ components:
             checks: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, crit: { type: string }, actual: { type: string }, result: { type: string, enum: [pass, warn, fail] }, note: { type: string } } } }
             accepted: { type: object, additionalProperties: { type: boolean } }
             vesselEmails: { type: array, items: { type: object, properties: { t: { type: string }, from: { type: string }, what: { type: string }, kind: { type: string } } } }
-            financing: { type: [object, "null"] }  # the first of financings
+            financing: { type: [object, "null"] }  # the first of financings; costStatement by bank is {fileId, name} or null
             financings: { type: array, items: { type: object, properties: { id: { type: string }, vessel: { type: [string, "null"] }, nomination: { type: string }, vesselQty: { type: [number, "null"] } } } }  # one for each vessel, newest first
             vessels: { type: array, items: { type: object, properties: { nomination: { type: string }, checks: { type: array, items: { type: object } }, accepted: { type: object }, vesselEmails: { type: array, items: { type: object } } } } }  # one for each vessel, newest first
             packs: { type: array, items: { type: object, properties: { bank: { type: string }, vessel: { type: [string, "null"] }, id: { type: string }, state: { type: string, enum: [draft, submitted, approved, sent, issued] }, onHold: { type: boolean }, cancelled: { type: boolean }, cancelReason: { type: [string, "null"] }, sendFailure: { type: [string, "null"] }, fundingCode: { type: [string, "null"] }, confPct: { type: [number, "null"] }, swift: { type: array, items: { $ref: "#/components/schemas/SwiftField" } }, problems: { type: array, items: { type: string } }, docs: { type: array, items: { $ref: "#/components/schemas/PackDoc" } }, declarations: { type: object, properties: { femaValues: { type: object, additionalProperties: { type: string } } } }, generatedAt: { type: [string, "null"] }, lcNo: { type: [string, "null"] } } } }
@@ -538,6 +539,7 @@ components:
         - { type: object, required: [type, bank, qty], properties: { type: { const: setAllocation }, request: { type: string, description: Id of the financing request; needed when the trade has several vessels }, bank: { type: string }, qty: { type: number } } }
         - { type: object, required: [type, qty], properties: { type: { const: setVesselQuantity }, qty: { type: number, description: MT on this vessel; 0 takes it away }, request: { type: string, description: Id of the financing request; needed when the trade has several vessels } } }
         - { type: object, required: [type, nomination], properties: { type: { const: keepVessel }, nomination: { type: string, description: Id of a substituted vessel that also carries the contract } } }
+        - { type: object, required: [type, bank, fileId], properties: { type: { const: setCostStatement }, bank: { type: string }, fileId: { type: [string, "null"], description: A bank file of this trade; null takes it off }, request: { type: string, description: Id of the financing request; needed when the trade has several vessels } } }
         - { type: object, required: [type, bank, email], properties: { type: { const: sendRfq }, request: { type: string, description: Id of the financing request; needed when the trade has several vessels }, bank: { type: string }, email: { $ref: "#/components/schemas/EmailDraft" } } }
         - { type: object, required: [type], properties: { type: { const: lockAllocation }, reason: { type: string } } }
         - { type: object, required: [type, bank, key, value], properties: { type: { const: editSwift }, lc: { type: string, description: Id of the LC; needed when the bank has an LC for more than one vessel }, bank: { type: string }, key: { type: string }, value: { type: string } } }
@@ -595,6 +597,7 @@ components:
     Lc:
       type: object
       properties:
+        tc: { type: string }  # the broker's TC number, beside the Trade ID
         no: { type: string }
         issued: { type: string }
         bank: { type: string }

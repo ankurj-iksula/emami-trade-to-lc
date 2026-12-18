@@ -157,7 +157,7 @@ REPORTS = {
 VIEWS = {
     "trades": Entry("Trades", "", screens.trade_list, require_any_role, clean=screens.clean_trades),
     "allocation": Entry("Allocation", "", view_exports.allocation, finance_viewer, True),
-    "pack": Entry("LC pack", "", view_exports.pack_fields, lc_viewer),
+    "pack": Entry("LC pack", "", view_exports.pack_fields, lc_viewer, clean=view_exports.clean_pack),
     "lcs": Entry("LC register", "", screens.lc_register, lc_viewer, clean=screens.clean_lcs),
     "audit": Entry("Audit trail", "", screens.audit_log, require_audit_view, True, screens.clean_audit),
     "mis": Entry("MIS", "", mistables.mis_rows, mis_viewer, True),

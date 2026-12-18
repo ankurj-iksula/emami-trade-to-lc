@@ -5,6 +5,7 @@ Scope: SOW steps 1-5 (mail intake view, unlinked list), D12/D13 (manual upload)
 """
 
 from apps.extraction.models import Extraction
+from apps.mailbox.models import Attachment, DocumentKind
 from apps.trades.models import SalesContract, TradeConfirmation
 from apps.vessels.models import VesselEvent, VesselNomination
 
@@ -15,6 +16,21 @@ LINKED_RECORDS = (
     (VesselNomination, "trade_id"),
     (VesselEvent, "nomination__trade_id"),
 )
+
+# Document kind a kept file counts as: who may open it and where it shows follow from it.
+KEPT_AS = {"cost_statement": DocumentKind.BANK_QUOTE}
+
+
+def kept_kind(item: Attachment) -> str:
+    """Purpose:  The document kind a file kept without reading counts as.
+    Inputs:   item - the stored file.
+    Output:   the kind; "" for a file that is read, or that has no kind of its own (a policy copy).
+    Errors:   none.
+    Security: OWASP A01 - a bank's cost statement is as private as its quote (default Q-S6-A06-1).
+    Scope:    default Q-S4-D04-1
+    """
+    # Only some kept files have one.
+    return KEPT_AS.get(item.kept_as, "")
 
 
 def trade_by_reading(reading_ids: list[int]) -> dict[int, int]:

@@ -6,10 +6,12 @@ Scope: SOW step 6 automation line 6 (Excel export of any view); BRD S5-A05, S4-D
 
 from apps.core.errors import NotFound, ValidationFailed
 from apps.financing.models import BankAllocation
+from apps.financing.records import LIVE
 from apps.lc.fields import field_view
 from apps.lc.models import LCApplication
-from apps.lc.packs import base_of
+from apps.lc.packs import base_of, flags_of
 from apps.reports.mis import all_rows
+from apps.reports.misfilters import check_keys, text_filters, trade_number
 from apps.reports.stats import UNLINKED_SCOPE, measures
 from apps.reports.values import related
 from apps.trades.api import trades_for
@@ -32,7 +34,7 @@ NO_DATA = "No data yet"
 
 def number_of(filters: dict, key: str) -> int:
     """Purpose:  Read one required id from the export filters.
-    Inputs:   filters - the export filters; key - "trade" or "bank".
+    Inputs:   filters - the export filters; key - "trade", "bank" or "lc".
     Output:   the id.
     Errors:   ValidationFailed when it is missing or not a number.
     Security: OWASP A03 - digits only.
@@ -48,29 +50,59 @@ def number_of(filters: dict, key: str) -> int:
     return int(text)
 
 
+def clean_pack(raw) -> dict[str, str]:
+    """Purpose:  Check the filters of the LC pack export: trade, bank, and the LC when one is named.
+    Inputs:   raw - the filters sent.
+    Output:   the checked filters, the trade as its number.
+    Errors:   ValidationFailed for another key, a long value or a bad trade.
+    Security: OWASP A03 - fixed keys and sizes; the ids are checked in number_of.
+    Scope:    BRD S5-A05; default Q-S4-A02-1 (a bank may have an LC for each vessel)
+    """
+    # Text values only, empty ones dropped.
+    filters = text_filters(raw)
+    # Known keys and short values.
+    check_keys(filters, ("trade", "bank", "lc"))
+    # The trade as its number.
+    return filters | ({"trade": trade_number(filters["trade"])} if "trade" in filters else {})
+
+
+def pack_of(filters: dict, user) -> LCApplication:
+    """Purpose:  The LC draft an export is about.
+    Inputs:   filters - from clean_pack; user - who asks.
+    Output:   the LC named, else the bank's newest one on the trade, a cancelled one last.
+    Errors:   ValidationFailed for missing ids; NotFound for a trade the user cannot see or no draft.
+    Security: OWASP A01 - only a trade visible to the user.
+    Scope:    BRD S5-A05; default Q-S4-A02-1
+    """
+    # That bank's drafts on a trade the user can see.
+    apps = LCApplication.objects.filter(
+        trade__in=trades_for(user), trade_id=number_of(filters, "trade"), bank_id=number_of(filters, "bank")
+    )
+    # One is named.
+    if "lc" in filters:
+        # Only that one.
+        apps = apps.filter(pk=number_of(filters, "lc"))
+    # Standing ones first, then the newest.
+    found = sorted(apps.select_related("bank"), key=lambda app: (flags_of(app)["cancelled"], -app.pk))
+    # None.
+    if not found:
+        # Same answer as a missing view.
+        raise NotFound(code="EXPORT_NOT_FOUND", message="There is no LC draft for this trade and bank.")
+    # The first.
+    return found[0]
+
+
 def pack_fields(filters: dict, user) -> tuple:
     """Purpose:  One LC draft's MT 700 fields with value and source, for Excel.
-    Inputs:   filters - {"trade", "bank"}; user - who asks (the LC view right is checked by the caller).
+    Inputs:   filters - {"trade", "bank", "lc"}; user - who asks (the LC view right is checked by the
+              caller).
     Output:   (title, columns, rows).
     Errors:   ValidationFailed for missing ids; NotFound for a trade the user cannot see or no draft.
     Security: OWASP A01 - only a trade visible to the user.
     Scope:    BRD S5-A05
     """
-    # The draft of that bank on a trade the user can see.
-    app = (
-        LCApplication.objects.filter(
-            trade__in=trades_for(user),
-            trade_id=number_of(filters, "trade"),
-            bank_id=number_of(filters, "bank"),
-        )
-        .select_related("bank")
-        .order_by("-pk")
-        .first()
-    )
-    # None.
-    if app is None:
-        # Same answer as a missing view.
-        raise NotFound(code="EXPORT_NOT_FOUND", message="There is no LC draft for this trade and bank.")
+    # The draft.
+    app = pack_of(filters, user)
     # One row per field.
     rows = [[f["tag"], f["label"], f["value"], f["source"]] for f in field_view(app, base_of(app))]
     # Table.
@@ -83,13 +115,17 @@ def allocation(filters: dict, _user) -> tuple:
     Output:   (title, columns, rows).
     Errors:   ValidationFailed when no trade is given.
     Security: Q-S6-A06-1 - only for financing viewers (checked by the catalogue).
-    Scope:    BRD S4-D01
+    Scope:    BRD S4-D01; default Q-S4-A02-1 (a request for each vessel)
     """
-    # Active bank lines of the trade on screen, with their quotes.
-    lines = BankAllocation.objects.filter(active=True, request__trade_id=number_of(filters, "trade"))
+    # Active bank lines of the trade, with their quotes; a replaced vessel's request is left out.
+    lines = BankAllocation.objects.filter(
+        active=True, request__trade_id=number_of(filters, "trade"), request__status__in=LIVE
+    )
     # Table.
     columns = [
         "Trade ID",
+        "TC number",
+        "Vessel",
         "Bank",
         "Allocated (MT)",
         "Funding code",
@@ -100,8 +136,9 @@ def allocation(filters: dict, _user) -> tuple:
     ]
     # Rows (no quote yet: empty terms).
     data = [
-        [x.request.trade_id, str(x.bank), x.allocated_mt, *quote_terms(related(x, "quote"))]
-        for x in lines.select_related("bank", "request", "quote").order_by("pk")
+        [x.request.trade_id, x.request.trade.tc_reference, x.request.nomination.vessel_name]
+        + [str(x.bank), x.allocated_mt, *quote_terms(related(x, "quote"))]
+        for x in lines.select_related("bank", "request__trade", "request__nomination", "quote").order_by("pk")
     ]
     # Report.
     return "Allocation", columns, data

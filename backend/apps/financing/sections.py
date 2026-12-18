@@ -9,6 +9,7 @@ Scope: SOW step 4, BRD S4-D01, S4-W05, S4-W07, S4-A05, S4-F01..S4-F10, S4-M04;
 from apps.core.names import display_name
 from apps.core.roles import Area, can_view
 from apps.financing.closed import closed_state, newest_closed
+from apps.financing.cost_statement import statement_view
 from apps.financing.models import BankAllocation, FinancingRequest
 from apps.financing.quote_views import blank, number, quote_view, when, without_costs
 from apps.financing.records import live_requests
@@ -25,7 +26,7 @@ STATUS_VIEW = {
     FinancingRequest.Status.SUBSTITUTED: "closed",
 }
 # Rows joined to each bank line for the screen.
-LINE_JOINS = ("bank", "rfq_email", "quote__source_email", "quote__extraction")
+LINE_JOINS = ("bank", "cost_statement", "rfq_email", "quote__source_email", "quote__extraction")
 
 
 def rfq_state(line: BankAllocation) -> str:
@@ -109,16 +110,17 @@ def rfq_parts(lines: list[BankAllocation]) -> dict:
 def reply_parts(lines: list[BankAllocation]) -> dict:
     """Purpose:  The quantity asked for and the newest reply of each bank.
     Inputs:   lines - the active lines.
-    Output:   {"rfqQty", "replyAt", "replyMail"}, each by bank id; null when not known.
+    Output:   {"rfqQty", "replyAt", "replyMail", "costStatement"}, each by bank id; null when not known.
     Errors:   none.
     Security: none.
-    Scope:    defaults Q-S4-A04-3, Q-S4-A06-2
+    Scope:    defaults Q-S4-A04-3, Q-S4-A06-2, Q-S4-D04-1
     """
     # One map per value.
     return {
         "rfqQty": {str(line.bank_id): number(line.rfq_mt) for line in lines},
         "replyAt": {str(line.bank_id): when(line.reply_at) for line in lines},
         "replyMail": {str(line.bank_id): reply_mail(line) for line in lines},
+        "costStatement": {str(line.bank_id): statement_view(line) for line in lines},
     }
 
 

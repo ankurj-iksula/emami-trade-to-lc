@@ -114,6 +114,8 @@ class Attachment(TrackedModel):
     trade = models.ForeignKey(
         "trades.Trade", null=True, blank=True, on_delete=models.SET_NULL, related_name="kept_files"
     )
+    # What a file kept without reading is, for example "cost_statement"; empty for a file that is read.
+    kept_as = models.CharField(max_length=24, blank=True)
 
     class Meta:
         """Table options."""

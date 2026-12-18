@@ -239,7 +239,10 @@ def test_comparison_refuses_bad_picks(api, db):
 def two_trades(banks):
     """The same records on a confirmed trade and on one nobody confirmed."""
     # Both trades.
-    trades = [trade_with({"price": "USD 1"}, status) for status in ("confirmed", "pending")]
+    trades = [
+        trade_with({"price": "USD 1"}, status, tc_reference=f"TST-TC-{status}")
+        for status in ("confirmed", "pending")
+    ]
     # Records of each.
     for trade in trades:
         # A contract with a difference, not confirmed.
@@ -261,6 +264,8 @@ def test_reports_hold_confirmed_trades_only(two_trades, make_user, report):
     found = column_of(table_of(audit, url, {}), "Trade ID")
     # The confirmed trade only; R9 also has rows on no trade.
     assert {str(cell) for cell in found if cell} == {str(two_trades[0].pk)}
+    # Beside the broker's TC number (Q-S6-F01-1).
+    assert set(filter(None, column_of(table_of(audit, url, {}), "TC number"))) == {"TST-TC-confirmed"}
     # The other trade's own filter.
     rows = table_of(audit, url, {"trade": f"T-{two_trades[1].pk}"})[1]
     # Nothing.

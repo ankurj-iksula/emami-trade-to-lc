@@ -10,6 +10,7 @@ from django.db import transaction
 from apps.core.audit import record_action
 from apps.core.errors import NotFound, ValidationFailed
 from apps.core.roles import require_change
+from apps.mailbox.links import kept_kind
 from apps.mailbox.mails import KIND_TYPE, inbound_mails, upload_mails
 from apps.mailbox.models import Attachment, DocumentKind, InboundEmail
 from apps.mailbox.relink import confirm_link, link_to, newest_reading, refuse_other_upload, reread_as
@@ -67,8 +68,8 @@ def kind_of(document) -> str:
     if isinstance(document, InboundEmail):
         # As decided.
         return document.kind
-    # An upload has the kind of its reading.
-    return getattr(newest_reading(document), "kind", "")
+    # An upload has the kind of its reading; a kept file its own.
+    return getattr(newest_reading(document), "kind", "") or kept_kind(document)
 
 
 def check_patch(body) -> dict:

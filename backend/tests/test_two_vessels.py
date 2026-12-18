@@ -22,6 +22,7 @@ from apps.vessels.models import VesselEvent, VesselNomination
 from tests import test_step_5
 from tests.conftest import DATA
 from tests.helpers import client_for
+from tests.mis_helpers import column_of, table_of
 from tests.test_step_3 import (  # noqa: F401 - shared fixtures
     act,
     api,
@@ -281,6 +282,27 @@ def test_same_bank_gets_an_lc_for_each_vessel(split):
     named = body | {"lc": data["packs"][1]["id"]}
     # Accepted.
     assert test_step_5.act(split["users"][0], split["trade"], named).status_code == 200
+
+
+def test_exports_name_the_vessel(split):
+    """The allocation export has a row for each vessel; the LC export gives the LC that is named."""
+    # Approved, with both LCs.
+    approve_both(split)
+    # LC drafts.
+    packs = test_step_5.done(split["users"][0], split["trade"], {"type": "createLc"})["packs"]
+    # The allocation.
+    filters = {"trade": str(split["trade"].pk)}
+    # Its vessels; the bank with no quantity is listed too.
+    found = column_of(table_of(split["treasury"][0], "/api/exports/allocation", filters), "Vessel")
+    # Both.
+    assert set(found) == {"MT TEST", "MT TEST MOON"}
+    # The cells of each LC's own export.
+    cells = [
+        str(table_of(client_for(split["users"][0]), "/api/exports/pack", chosen)[1])
+        for chosen in (filters | {"bank": pack["bank"], "lc": pack["id"]} for pack in packs)
+    ]
+    # 1,200 and 800 MT at USD 1,174; the first LC is not the newest, and is found by its id.
+    assert "1,408,800" in cells[0] and "939,200" in cells[1]
 
 
 def sent_lc(world) -> LCApplication:

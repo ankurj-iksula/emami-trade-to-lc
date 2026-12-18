@@ -124,7 +124,7 @@ def mail_parts(quote: BankQuote) -> dict:
 
 
 def without_costs(view: dict) -> dict:
-    """Purpose:  The financing shape with every quote's cost values set to null.
+    """Purpose:  The financing shape with every quote's cost values and cost statement set to null.
     Inputs:   view - the full Financing dict.
     Output:   a copy whose quotes hold no cost value, now or in their edit history.
     Errors:   none.
@@ -134,7 +134,7 @@ def without_costs(view: dict) -> dict:
     # Each quote without its costs; banks that have not replied stay null.
     quotes = {bank: quote and quote_without_costs(quote) for bank, quote in view["quotes"].items()}
     # Same shape.
-    return view | {"quotes": quotes}
+    return view | {"quotes": quotes, "costStatement": dict.fromkeys(quotes)}
 
 
 def quote_without_costs(quote: dict) -> dict:

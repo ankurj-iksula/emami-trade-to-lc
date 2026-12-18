@@ -27,6 +27,7 @@ EDIT_ACTIONS = (
     "CMD_setAllocation",
     "CMD_setVesselQuantity",
     "CMD_editQuote",
+    "CMD_setCostStatement",
 )
 
 

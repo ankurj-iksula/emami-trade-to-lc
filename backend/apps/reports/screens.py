@@ -16,6 +16,7 @@ from apps.masters.models import Supplier
 from apps.masters.shapes import bank_short
 from apps.reports.misfilters import check_keys, has_text, text_filters
 from apps.reports.mistables import R5_COLUMNS, r5_row, yes_no
+from apps.reports.tables import tc_numbers
 from apps.reports.tranches import LC_STATUS
 from apps.trades.api import trades_for
 from apps.trades.detail import base_card
@@ -46,8 +47,8 @@ TRADE_COLUMNS = [
 ]
 # List values of those columns.
 TRADE_CELLS = ("id", "tc", "contractNo", "name", "known", "commodity", "qty", "price", "stage")
-# Column titles of the audit log export, as on the screen.
-AUDIT_COLUMNS = ["Time", "Who", "What", "Field", "Old value", "New value", "Reference"]
+# Column titles of the audit log export, as on the screen, then the TC number of a trade (Q-S1-F01-1).
+AUDIT_COLUMNS = ["Time", "Who", "What", "Field", "Old value", "New value", "Reference", "TC number"]
 # Row values of those columns after the time.
 AUDIT_CELLS = ("who", "what", "field", "from", "to", "ref")
 
@@ -283,9 +284,11 @@ def audit_log(filters: dict, user) -> tuple:
               only for financing viewers (Q-S6-A06-1).
     Scope:    BRD S6-F17, S6-A06
     """
+    # TC number by the way the screen writes a trade.
+    numbers = {f"T-{pk}": number for pk, number in tc_numbers().items()}
     # Rows of the screen; the time as a real time for Excel.
     data = [
-        [datetime.fromisoformat(row["t"]), *(row.get(key) for key in AUDIT_CELLS)]
+        [datetime.fromisoformat(row["t"]), *map(row.get, AUDIT_CELLS), numbers.get(row["ref"], "")]
         for row in auditlog.filtered_rows(filters, user)
     ]
     # Table.

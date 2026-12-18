@@ -6,7 +6,7 @@ Scope: SOW steps 1-5 (mail intake view), D12/D13 (manual upload), D17 (sent item
 
 from apps.core.names import display_name
 from apps.extraction.models import Extraction
-from apps.mailbox.links import reading_trades
+from apps.mailbox.links import kept_kind, reading_trades
 from apps.mailbox.models import Attachment, DocumentKind, InboundEmail, OutboundEmail
 from apps.vessels.forwarded import is_forwarded
 from apps.vessels.timeline import candidates_for
@@ -273,7 +273,7 @@ def upload_mails(items) -> list[dict]:
     # Reading kind and trade per file; a kept file has its own trade.
     readings = reading_trades("attachment_id", [item.pk for item in items])
     # Shapes.
-    return [upload_mail(item, readings.get(item.pk, ("", item.trade_id))) for item in items]
+    return [upload_mail(item, readings.get(item.pk, (kept_kind(item), item.trade_id))) for item in items]
 
 
 def all_mails(limit: int = 300) -> list[dict]:

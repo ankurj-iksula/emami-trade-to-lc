@@ -2034,6 +2034,7 @@
 - **Acceptance criteria:**
   - Given a bank reply that states a confirmation cost, when the reply is read, then the value is stored against that bank's allocation line and shown in the comparison.
   - Given Treasury edits the confirmation cost before approval, when the allocation is approved, then the edited value, not the extracted one, flows to the LC step.
+  - Given a bank's cost statement that came outside its reply, when Treasury uploads it for the trade and attaches it to that bank, then it is shown beside the bank's quote, it is the same after submission, and a user without the financing view right neither sees nor opens it.
 - **Exclusions:**
   - Confirmation-cost validation against bank statements is not done (P-X13).
   - Multi-currency financing computations are not done (P-X11).
@@ -4110,6 +4111,7 @@
 - **Acceptance criteria:**
   - Given a trade with a contract, a vessel, a Financing Request and two LC drafts, when a user filters MIS by its Trade ID, then all of these records are shown and no record of another trade.
   - Given one TC email received more than once, when MIS is opened, then the trade is counted once.
+  - Given a confirmed trade, when a report or export that lists trades is opened, then it shows the Trade ID and the broker's TC number side by side.
 - **Assumptions:**
   - Default for Q-S6-F01-1: MIS shows both the system's Trade ID and the broker's TC number, as for Q-S1-F01-1.
   - Default for Q1: A repeated TC number never creates a second trade and never replaces the first TC on its own. If it arrives with identical content, the email is stored and linked to the existing trade as a duplicate. If any field is different, it is held as a possible revision next to the first TC, and a user chooses to accept it (its values replace the earlier ones and the step is reopened) or to ignore it.

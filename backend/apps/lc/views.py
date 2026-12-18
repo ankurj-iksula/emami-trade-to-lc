@@ -44,6 +44,7 @@ def lc_row(app: LCApplication, show_financing: bool) -> dict:
             "tenorDays": app.tenor_days,
             "status": shown_state(app).label,
             "trade": str(trade.pk),
+            "tc": trade.tc_reference,
             "vessel": app.vessel_name or None,
         }
     )
