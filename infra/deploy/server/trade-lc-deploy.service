@@ -1,0 +1,12 @@
+# One check of GitHub; deploys when the workshop branch has a new version.
+[Unit]
+Description=Trade to LC auto deploy
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/trade-lc/app/infra/deploy/server/deploy.sh
+TimeoutStartSec=45min
+# The other projects on this server go first.
+Nice=10
