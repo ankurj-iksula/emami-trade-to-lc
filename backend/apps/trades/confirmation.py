@@ -10,30 +10,28 @@ from apps.core.engines.commands import Command, fixed_area, refuse, register
 from apps.core.roles import Area
 from apps.extraction import review
 from apps.extraction.models import Extraction
+from apps.extraction.routing import link_email
 from apps.trades import commodity_choice, fields, revision, steps
 from apps.trades.apply import apply_values
 from apps.trades.detail import register_section
 from apps.trades.models import ReviewStatus, Stage, Trade, TradeConfirmation
 
 
-def find_live(reference: str) -> Trade | None:
-    """Purpose:  Find a live trade that already has this Trade Confirmation number.
+def find_trade(reference: str) -> Trade | None:
+    """Purpose:  Find the trade that already has this Trade Confirmation number, whatever its state.
     Inputs:   reference - the TC number as read.
     Output:   the trade, or None.
     Errors:   none.
     Security: none.
-    Scope:    BRD S1-A01 (no duplicate trades); default Q1
+    Scope:    BRD S1-A01; default Q1 (a repeated number never makes a second trade, also after the
+              first TC was rejected)
     """
     # No number, no match.
     if not reference:
         # Nothing to compare.
         return None
-    # Same number on a trade whose confirmation was not rejected.
-    return (
-        Trade.objects.filter(tc_reference__iexact=reference)
-        .exclude(confirmation__status=ReviewStatus.REJECTED)
-        .first()
-    )
+    # Oldest trade with the same number.
+    return Trade.objects.filter(tc_reference__iexact=reference).order_by("pk").first()
 
 
 def same_values(trade: Trade, extraction: Extraction) -> bool:
@@ -44,33 +42,112 @@ def same_values(trade: Trade, extraction: Extraction) -> bool:
     Security: none.
     Scope:    default Q1 (duplicate vs revision)
     """
-    # First reading of the trade.
-    first = getattr(trade, "confirmation", None) and trade.confirmation.extraction
-    # Compare value sets.
-    return bool(first) and review.values_of(first) == review.values_of(extraction)
+    # The reading in use and every reading that waits.
+    known = [tc_reading(trade), *Extraction.objects.filter(pk__in=held_tcs(trade))]
+    # Values as the documents write them, so a user's edit never makes a copy look different.
+    return any(review.read_values(item) == review.read_values(extraction) for item in known if item)
 
 
-def on_trade_confirmation(extraction: Extraction) -> TradeConfirmation | None:
-    """Purpose:  Make a trade and its pending confirmation from a new TC reading.
-    Inputs:   extraction - the new TC reading.
-    Output:   the new confirmation, or None for a duplicate or a possible revision.
+def held_tcs(trade: Trade) -> list[int]:
+    """Purpose:  The readings of the revised TCs that wait on a trade.
+    Inputs:   trade - the trade.
+    Output:   reading ids.
     Errors:   none.
+    Security: none.
+    Scope:    default Q1
+    """
+    # TC notes only.
+    return [note["reading"] for note in revision.held_of(trade) if note["kind"] == "tc"]
+
+
+def repeated(trade: Trade, extraction: Extraction) -> None:
+    """Purpose:  Keep a TC that arrived again on the trade it belongs to: a copy, or a possible revision.
+    Inputs:   trade - the trade; extraction - the new reading.
+    Output:   none.
+    Errors:   InvalidTransition when the trade never had a TC.
+    Security: OWASP A09 - both are written to the trade's history.
+    Scope:    BRD S1-A01; default Q1
+    """
+    # A contract-only trade has no TC to compare with.
+    if tc_reading(trade) is None:
+        # Plain sentence.
+        refuse("This trade started from a contract and has no trade confirmation to compare with.")
+    # A different TC waits for the user.
+    if not same_values(trade, extraction):
+        # Held for a decision, and linked.
+        revision.hold(trade, "tc", extraction)
+        # Nothing else.
+        return
+    # The copy is stored with the trade.
+    link_email(extraction, trade)
+    # The email says which document it repeats.
+    mark_duplicate(extraction, tc_reading(trade))
+    # History line.
+    record_action(None, "TC_DUPLICATE", trade, f"Reading {extraction.pk}")
+
+
+def mark_duplicate(extraction: Extraction, first: Extraction) -> None:
+    """Purpose:  Note on an email that its TC is a copy of an earlier one.
+    Inputs:   extraction - the copy; first - the reading it repeats.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q1 (stored and linked to the existing trade as a duplicate)
+    """
+    # Uploads have no email to mark.
+    if extraction.email is None:
+        # Done.
+        return
+    # Mail id of the earlier document.
+    extraction.email.duplicate_of = f"in-{first.email_id}" if first.email_id else f"up-{first.attachment_id}"
+    # Save one column.
+    extraction.email.save(update_fields=["duplicate_of"])
+
+
+def detach(extraction: Extraction, user) -> None:
+    """Purpose:  Take a TC off its trade before a user links it elsewhere or changes its type.
+    Inputs:   extraction - the TC reading; user - who acts.
+    Output:   none.
+    Errors:   InvalidTransition when the trade was confirmed from this TC.
+    Security: OWASP A04 - a confirmed TC is never moved; A09 - the history keeps it.
+    Scope:    default Q1 (nothing is deleted: the trade made from it stays, with its TC rejected)
+    """
+    # A waiting revision is simply released.
+    holder = revision.holder_of(extraction)
+    # Held on a trade.
+    if holder is not None:
+        # No longer waits there.
+        revision.release(holder, extraction.pk)
+    # The record made from this reading, if any.
+    record = TradeConfirmation.objects.select_related("trade").filter(extraction=extraction).first()
+    # Nothing made, or already rejected.
+    if record is None or record.status == ReviewStatus.REJECTED:
+        # Done.
+        return
+    # Confirmed records do not move.
+    if record.status == ReviewStatus.CONFIRMED:
+        # Plain sentence.
+        refuse(f"Trade {record.trade_id} was confirmed from this document. Reopen its step 1 first.")
+    # The trade stays, with its TC rejected.
+    set_state(record.trade, ReviewStatus.REJECTED, Extraction.Status.REJECTED, user)
+
+
+def on_trade_confirmation(extraction: Extraction, trade: Trade | None = None) -> TradeConfirmation | None:
+    """Purpose:  Make a trade and its pending confirmation from a new TC reading.
+    Inputs:   extraction - the new TC reading; trade - the trade a user chose for it, or None.
+    Output:   the new confirmation, or None for a duplicate or a possible revision.
+    Errors:   see repeated.
     Security: OWASP A09 - duplicates and revisions are written to the trade's history.
     Scope:    BRD S1-A01, S1-A02; default Q1 (never replaced automatically)
     """
     # Number as read.
     reference = review.values_of(extraction).get("contract_no", "")[:80]
-    # Earlier trade with that number.
-    live = find_live(reference)
+    # The chosen trade, else the earlier trade with that number.
+    earlier = trade or find_trade(reference)
     # A repeat is recorded on the earlier trade, never replaces it.
-    if live:
-        # An identical repeat is only noted; a different one waits for the user (default Q1).
-        if same_values(live, extraction):
-            # History line.
-            record_action(None, "TC_DUPLICATE", live, f"Reading {extraction.pk}")
-        else:
-            # Held for a decision.
-            revision.hold(live, "tc", extraction)
+    if earlier:
+        # Copy or possible revision.
+        repeated(earlier, extraction)
         # No new trade.
         return None
     # New trade at Step 1.

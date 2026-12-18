@@ -6,10 +6,15 @@ Scope: SOW steps 1-5 (mail intake view, unlinked list), D12/D13 (manual upload)
 
 from apps.extraction.models import Extraction
 from apps.trades.models import SalesContract, TradeConfirmation
-from apps.vessels.models import VesselNomination
+from apps.vessels.models import VesselEvent, VesselNomination
 
-# Step records that keep the reading they were made from, and their trade.
-LINKED_RECORDS = (TradeConfirmation, SalesContract, VesselNomination)
+# Step records that keep the reading they were made from, and the path to their trade.
+LINKED_RECORDS = (
+    (TradeConfirmation, "trade_id"),
+    (SalesContract, "trade_id"),
+    (VesselNomination, "trade_id"),
+    (VesselEvent, "nomination__trade_id"),
+)
 
 
 def trade_by_reading(reading_ids: list[int]) -> dict[int, int]:
@@ -23,9 +28,9 @@ def trade_by_reading(reading_ids: list[int]) -> dict[int, int]:
     # One query per step table.
     pairs = [
         pair
-        for model in LINKED_RECORDS
+        for model, trade_path in LINKED_RECORDS
         for pair in model.objects.filter(extraction_id__in=reading_ids).values_list(
-            "extraction_id", "trade_id"
+            "extraction_id", trade_path
         )
     ]
     # Lookup.

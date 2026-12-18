@@ -26,7 +26,7 @@ class VesselsConfig(AppConfig):
         Scope:    SOW step 3; ADR-001
         """
         # Imported here: models are ready only now.
-        from apps.extraction.routing import register  # noqa: PLC0415 - Django app start-up
+        from apps.extraction.routing import register, register_detacher  # noqa: PLC0415 - Django app start-up
         from apps.mailbox.models import DocumentKind  # noqa: PLC0415 - Django app start-up
         from apps.vessels import intake, step, timeline  # noqa: PLC0415 - Django app start-up
 
@@ -36,3 +36,7 @@ class VesselsConfig(AppConfig):
         register(DocumentKind.VESSEL_NOMINATION, intake.on_vessel_nomination)
         # Follow-up emails.
         register(DocumentKind.VESSEL_UPDATE, timeline.on_vessel_update)
+        # How each leaves its trade when a user corrects the link.
+        register_detacher(DocumentKind.VESSEL_NOMINATION, intake.detach)
+        # Follow-up emails.
+        register_detacher(DocumentKind.VESSEL_UPDATE, timeline.detach)

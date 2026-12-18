@@ -282,6 +282,18 @@ def values_of(extraction: Extraction) -> dict[str, str]:
     return {item.key: item.final_value for item in fields if item.final_value}
 
 
+def read_values(extraction: Extraction) -> dict[str, str]:
+    """Purpose:  Give the values of a document exactly as they were read, without the user's edits.
+    Inputs:   extraction - the document.
+    Output:   key to value; empty values are left out.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q1 (is a second document a copy of the first?)
+    """
+    # As read.
+    return {item.key: item.extracted_value for item in extraction.fields.all() if item.extracted_value}
+
+
 def labels_of(extraction: Extraction) -> dict[str, str]:
     """Purpose:  Give the labels of a document's fields in screen order.
     Inputs:   extraction - the document.

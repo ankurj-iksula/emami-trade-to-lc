@@ -5,8 +5,10 @@ Scope: SOW steps 1-5 (mail intake view), D12/D13 (manual upload), D17 (sent item
 """
 
 from apps.core.names import display_name
+from apps.extraction.models import Extraction
 from apps.mailbox.links import reading_trades
 from apps.mailbox.models import Attachment, DocumentKind, InboundEmail, OutboundEmail
+from apps.vessels.timeline import candidates_for
 
 # Screen type and step of each document kind.
 KIND_TYPE = {
@@ -93,7 +95,7 @@ def inbound_head(email: InboundEmail) -> dict:
         "kind": email.get_kind_display() if email.kind else "Not read yet",
         "body": email.body_text[:BODY_MAX],
         "unlinkedReason": email.failure_reason or None,
-        "duplicateOf": None,
+        "duplicateOf": email.duplicate_of or None,
         "bank": None,
         "notRelevant": email.not_relevant,
     }
@@ -123,8 +125,8 @@ def upload_mail(item: Attachment, reading: tuple) -> dict:
     Security: only the uploader's address and name are shown.
     Scope:    D12, D13 (manual upload)
     """
-    # Kind and trade of the file's reading.
-    kind, trade_id = reading
+    # Kind and trade of the file's reading; a revision that waits has only the file's own trade.
+    kind, trade_id = reading[0], reading[1] or item.trade_id
     # Screen type and step.
     kind_type, step = KIND_TYPE.get(kind, ("other", None))
     # Who uploaded it.
@@ -146,7 +148,7 @@ def upload_mail(item: Attachment, reading: tuple) -> dict:
         "kind": "Manual upload",
         "body": "",
         "linkState": link_state(True, trade_id),
-        "notRelevant": False,
+        "notRelevant": item.not_relevant,
     }
 
 
@@ -193,7 +195,39 @@ def inbound_mails(emails) -> list[dict]:
     # Reading trade per email.
     readings = reading_trades("email_id", [email.pk for email in emails])
     # Shapes.
-    return [inbound_mail(email, readings.get(email.pk, (None, None))[1]) for email in emails]
+    rows = [inbound_mail(email, readings.get(email.pk, (None, None))[1]) for email in emails]
+    # Trades to pick from, for vessel updates that are not linked.
+    return with_candidates(rows)
+
+
+def waits_for_trade(row: dict) -> bool:
+    """Purpose:  Say whether a mail row is a vessel update that no trade has taken yet.
+    Inputs:   row - a Mail dict.
+    Output:   True when it needs a user.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S3-F01-1
+    """
+    # Right type, no trade.
+    return row["type"] == "vu" and not row["trade"]
+
+
+def with_candidates(rows: list[dict]) -> list[dict]:
+    """Purpose:  Add the trades a user can pick from to every vessel update that is not linked.
+    Inputs:   rows - Mail dicts of received emails.
+    Output:   the same rows; "candidates" holds trade ids.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S3-F01-1 (the candidate trades are shown in the unlinked list)
+    """
+    # Unlinked vessel updates by email id.
+    waiting = {int(row["id"][3:]): row for row in filter(waits_for_trade, rows)}
+    # Their readings, oldest first so the newest wins.
+    for reading in Extraction.objects.filter(email_id__in=waiting).order_by("pk"):
+        # Trades with that vessel and an open voyage.
+        waiting[reading.email_id]["candidates"] = [str(pk) for pk in candidates_for(reading)]
+    # Same rows.
+    return rows
 
 
 def upload_mails(items) -> list[dict]:

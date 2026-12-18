@@ -75,6 +75,8 @@ class InboundEmail(TrackedModel):
     link_confirmed = models.BooleanField(default=False)
     # A user marked the email as not relevant; it stays stored (Q-S1-A01-1).
     not_relevant = models.BooleanField(default=False)
+    # Mail id of the earlier document this TC is a copy of, for example "in-12" (Q1).
+    duplicate_of = models.CharField(max_length=20, blank=True)
 
     class Meta:
         """Table options."""
@@ -104,7 +106,9 @@ class Attachment(TrackedModel):
     sha256 = models.CharField(max_length=64, db_index=True)
     # User who uploaded it by hand; empty for mailbox files.
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT)
-    # Trade a hand-uploaded file is kept for without being read (for example an insurance policy).
+    # A user marked a hand-uploaded file as not relevant; it stays stored (Q-S3-A06-1).
+    not_relevant = models.BooleanField(default=False)
+    # Trade a hand-uploaded file belongs to, read or kept as it is (for example an insurance policy).
     trade = models.ForeignKey(
         "trades.Trade", null=True, blank=True, on_delete=models.SET_NULL, related_name="kept_files"
     )

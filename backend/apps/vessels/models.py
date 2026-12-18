@@ -59,7 +59,9 @@ class VesselNomination(TrackedModel):
     # Total discharged so far, in metric tonnes.
     discharged_mt = models.DecimalField(max_digits=12, decimal_places=3, default=0)
     # Fields read from the nomination email and Q88.
-    extraction = models.ForeignKey(Extraction, null=True, blank=True, on_delete=models.PROTECT)
+    extraction = models.ForeignKey(
+        Extraction, null=True, blank=True, on_delete=models.PROTECT, related_name="nominations"
+    )
     # Review state.
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
     # A user confirmed or chose the link to the trade (Q-S3-F09-1).
@@ -120,6 +122,10 @@ class VesselEvent(models.Model):
     port = models.CharField(max_length=200, blank=True)
     # Email the event came from.
     source_email = models.ForeignKey(InboundEmail, null=True, blank=True, on_delete=models.SET_NULL)
+    # Reading the event was made from; empty for the nomination entry.
+    extraction = models.ForeignKey(
+        Extraction, null=True, blank=True, on_delete=models.PROTECT, related_name="vessel_events"
+    )
     # Plain sentence shown on the timeline.
     note = models.CharField(max_length=300, blank=True)
     # When a user accepted a port change; empty otherwise.
@@ -132,3 +138,15 @@ class VesselEvent(models.Model):
         db_table = "vessels_event"
         # Arrival order.
         ordering = ["id"]
+
+    @property
+    def trade(self) -> Trade | None:
+        """Purpose:  The trade of the event, so the mailbox can link the email or file to it.
+        Inputs:   none.
+        Output:   the trade of its nomination.
+        Errors:   none.
+        Security: none.
+        Scope:    BRD S3-A06
+        """
+        # Through the nomination.
+        return self.nomination.trade

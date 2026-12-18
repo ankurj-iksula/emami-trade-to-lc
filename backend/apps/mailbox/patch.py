@@ -1,51 +1,74 @@
-"""Module: mailbox / one email's link, type and relevance.
-Applies a MailPatch: link the email to a trade (or unlink it), confirm the system's link, read it
-again as another type, or mark it not relevant. The email is always kept (Q-S1-A01-1).
+"""Module: mailbox / one document's link, type and relevance.
+Applies a MailPatch to an email or a file uploaded by hand: link it to a trade (or unlink it),
+confirm the system's link, read it again as another type, or mark it not relevant. The document is
+always kept (Q-S1-A01-1). The link and type changes themselves are in relink.py.
 Scope: contract updateMail -> PATCH /api/mails/{id}; SOW steps 1-5 (unlinked list)
 """
 
 from django.db import transaction
 
 from apps.core.audit import record_action
-from apps.core.errors import InvalidTransition, NotFound, ValidationFailed
+from apps.core.errors import NotFound, ValidationFailed
 from apps.core.roles import require_change
-from apps.extraction.routing import HANDLERS
-from apps.mailbox.links import reading_trades
-from apps.mailbox.mails import KIND_TYPE, inbound_mails
-from apps.mailbox.models import DocumentKind, InboundEmail
-from apps.mailbox.uploads import accepts_trade, chosen_trade, route_to
+from apps.mailbox.mails import KIND_TYPE, inbound_mails, upload_mails
+from apps.mailbox.models import Attachment, DocumentKind, InboundEmail
+from apps.mailbox.relink import confirm_link, link_to, newest_reading, refuse_other_upload, reread_as
 from apps.trades.steps import STEP_AREA
 
-# Screen type to document kind; "q88" and "lc" are not kinds an inbound email is read as.
+# Most digits a record id may have.
+ID_MAX_DIGITS = 18
+# Screen type to document kind; "lc" is not a kind an inbound email is read as.
 TYPE_KIND = {
     screen: kind for kind, (screen, _step) in KIND_TYPE.items() if kind != DocumentKind.VESSEL_UPDATE
 }
 # Vessel updates keep their own screen type.
 TYPE_KIND |= {"vu": DocumentKind.VESSEL_UPDATE, "other": DocumentKind.OTHER}
+# A Q88 is read as a nomination, the kind that holds its fields.
+TYPE_KIND |= {"q88": DocumentKind.VESSEL_NOMINATION}
 # Keys a patch may carry.
 PATCH_KEYS = frozenset({"trade", "type", "notRelevant", "confirmLink"})
 
 
-def email_of(mail_id: str) -> InboundEmail:
-    """Purpose:  Load and lock the received email a patch changes.
-    Inputs:   mail_id - "in-<id>".
-    Output:   the email, locked for the transaction.
+def document_of(mail_id: str):
+    """Purpose:  Load and lock the email or uploaded file a patch changes.
+    Inputs:   mail_id - "in-<id>" for an email, "up-<id>" for a file uploaded by hand.
+    Output:   the InboundEmail or Attachment, locked for the transaction.
     Errors:   NotFound for any other id.
-    Security: OWASP A01 - same answer for a missing email and an id of another form.
+    Security: OWASP A01 - same answer for a missing document and an id of another form.
     Scope:    PATCH /api/mails/{id}
     """
-    # Number part of the id.
-    number = mail_id[3:] if mail_id.startswith("in-") else ""
-    # Email or nothing.
-    email = (
-        InboundEmail.objects.select_for_update().filter(pk=int(number)).first() if number.isdigit() else None
+    # Prefix and number.
+    prefix, _, number = mail_id.partition("-")
+    # Rows of that prefix; only uploads have no email.
+    rows = {"in": InboundEmail.objects, "up": Attachment.objects.filter(email=None)}.get(prefix)
+    # The row, locked.
+    found = (
+        rows.select_for_update().filter(pk=int(number)).first()
+        if rows is not None and number.isdigit() and len(number) <= ID_MAX_DIGITS
+        else None
     )
     # Missing.
-    if email is None:
+    if found is None:
         # Typed error.
         raise NotFound(code="NOT_FOUND", message="The record was not found.")
     # Found.
-    return email
+    return found
+
+
+def kind_of(document) -> str:
+    """Purpose:  The document kind that decides who may change it.
+    Inputs:   document - InboundEmail or Attachment.
+    Output:   the kind; "" for a file that was never read.
+    Errors:   none.
+    Security: none.
+    Scope:    PATCH /api/mails/{id}
+    """
+    # An email keeps its kind itself.
+    if isinstance(document, InboundEmail):
+        # As decided.
+        return document.kind
+    # An upload has the kind of its reading.
+    return getattr(newest_reading(document), "kind", "")
 
 
 def check_patch(body) -> dict:
@@ -102,97 +125,6 @@ def require_kind_right(user, kind: str) -> None:
         require_change(user, STEP_AREA[step])
 
 
-def reread_as(email: InboundEmail, kind: str) -> str:
-    """Purpose:  Read an email again as the type a user chose and hand it to its step module.
-    Inputs:   email - the locked email; kind - chosen document kind.
-    Output:   the audit note.
-    Errors:   UpstreamFailed when reading fails; whatever the step module raises.
-    Security: the user's choice replaces the classifier's; the old reading is kept.
-    Scope:    contract MailPatch.type (Q-S1-A01-1)
-    """
-    # Imported here to keep the jobs module out of URL loading.
-    from apps.extraction.jobs import extraction_service  # noqa: PLC0415 - avoids import cycle at start-up
-
-    # Chosen kind, fully certain.
-    email.kind, email.kind_confidence, email.status = kind, 1.0, InboundEmail.Status.IGNORED
-    # Not a trade document: kept, nothing to read.
-    if kind != DocumentKind.OTHER:
-        # Service with the configured adapters.
-        service = extraction_service()
-        # Fields for review.
-        reading = service.extract(
-            kind, service.email_text(email), {"email": email, "attachment": email.attachments.first()}
-        )
-        # Step module links it.
-        email.status = (
-            InboundEmail.Status.LINKED if route_to(reading, None) else InboundEmail.Status.EXTRACTED
-        )
-    # Note.
-    return f"Type set to {email.get_kind_display()}"
-
-
-def link_to(email: InboundEmail, value) -> str:
-    """Purpose:  Link an email to the trade a user chose, or unlink it.
-    Inputs:   email - the locked email; value - trade id, or None to unlink.
-    Output:   the audit note.
-    Errors:   ValidationFailed, NotFound for a bad trade id.
-    Security: an unlinked reading goes to its module with the chosen trade, when the module takes one.
-    Scope:    contract MailPatch.trade (unlinked list)
-    """
-    # Chosen trade, or None.
-    trade = chosen_trade(value)
-    # Link and its confirmation.
-    email.trade, email.link_confirmed = trade, trade is not None
-    # The newest reading, when it is still unlinked and its module takes a chosen trade.
-    reading = open_reading(email) if trade else None
-    # Hand it to its module with the trade.
-    if reading is not None:
-        # Module with the chosen trade.
-        route_to(reading, trade)
-    # Note.
-    return f"Linked to trade {trade.pk}" if trade else "Link removed"
-
-
-def open_reading(email: InboundEmail):
-    """Purpose:  The email's newest reading when it may still be handed to its module with a trade.
-    Inputs:   email - the locked email.
-    Output:   the reading, or None when the email is linked, has no reading, or its module links by itself.
-    Errors:   none.
-    Security: a linked reading is never routed twice.
-    Scope:    contract MailPatch.trade (unlinked list)
-    """
-    # Newest reading.
-    reading = email.extractions.order_by("-pk").first()
-    # Module of its kind.
-    handler = HANDLERS.get(getattr(reading, "kind", ""))
-    # Linked emails and modules without a trade parameter are left alone.
-    usable = handler is not None and email.status != InboundEmail.Status.LINKED and accepts_trade(handler)
-    # Reading or None.
-    return reading if usable else None
-
-
-def confirm_link(email: InboundEmail) -> str:
-    """Purpose:  Confirm the trade link the system made.
-    Inputs:   email - the locked email.
-    Output:   the audit note.
-    Errors:   InvalidTransition when the email has no link to confirm.
-    Security: none.
-    Scope:    contract MailPatch.confirmLink (Q-S3-F09-1)
-    """
-    # The chosen link, else the one the reading made.
-    trade_id = email.trade_id or reading_trades("email_id", [email.pk]).get(email.pk, (None, None))[1]
-    # Nothing to confirm.
-    if trade_id is None:
-        # Plain message.
-        raise InvalidTransition(
-            code="MAIL_NO_LINK", message="This email is not linked to a trade yet. Choose a trade."
-        )
-    # Confirmed link.
-    email.trade_id, email.link_confirmed = trade_id, True
-    # Note.
-    return f"Link to trade {trade_id} confirmed"
-
-
 def patch_mail(mail_id: str, body, user) -> dict:
     """Purpose:  Apply one MailPatch and answer with the updated Mail.
     Inputs:   mail_id - "in-<id>"; body - the MailPatch; user - who changes it.
@@ -205,49 +137,79 @@ def patch_mail(mail_id: str, body, user) -> dict:
     data = check_patch(body)
     # Change, save and audit together.
     with transaction.atomic():
-        # Locked email.
-        email = email_of(mail_id)
-        # Right on the email's current step, and on the chosen type's step.
-        for kind in (email.kind, TYPE_KIND.get(data.get("type"), "")):
+        # Locked email or file.
+        document = document_of(mail_id)
+        # Right on the document's current step, and on the chosen type's step.
+        for kind in (kind_of(document), TYPE_KIND.get(data.get("type"), "")):
             # Each check.
             require_kind_right(user, kind)
         # Each change in a fixed order.
-        notes = apply_patch(email, data)
+        notes = apply_patch(document, data, user)
         # Save the row.
-        email.save()
+        document.save()
         # One audit row.
-        record_action(user, "EMAIL_UPDATED", email, "; ".join(notes) or "No change")
+        record_action(user, "EMAIL_UPDATED", document, "; ".join(notes) or "No change")
     # Fresh shape.
-    return inbound_mails(InboundEmail.objects.prefetch_related("attachments").filter(pk=email.pk))[0]
+    return shape_of(document)
 
 
-def apply_patch(email: InboundEmail, data: dict) -> list[str]:
-    """Purpose:  Apply the checked changes to one email; type first so a link uses the new reading.
-    Inputs:   email - the locked email; data - checked body.
+def shape_of(document) -> dict:
+    """Purpose:  The changed document as a fresh Mail row.
+    Inputs:   document - InboundEmail or Attachment.
+    Output:   the Mail dict.
+    Errors:   none.
+    Security: see mails.py.
+    Scope:    PATCH /api/mails/{id}
+    """
+    # An email with its files.
+    if isinstance(document, InboundEmail):
+        # One row.
+        return inbound_mails(InboundEmail.objects.prefetch_related("attachments").filter(pk=document.pk))[0]
+    # An uploaded file with its uploader.
+    return upload_mails(Attachment.objects.select_related("uploaded_by").filter(pk=document.pk))[0]
+
+
+def apply_patch(document, data: dict, user) -> list[str]:
+    """Purpose:  Apply the checked changes to one document; type first so a link uses the new reading.
+    Inputs:   document - the locked email or file; data - checked body; user - who changes it.
     Output:   one audit sentence per change.
-    Errors:   see reread_as, link_to and confirm_link.
+    Errors:   see relink.py.
     Security: rights were checked by the caller.
     Scope:    contract updateMail
     """
     # Type, then link.
-    notes = [reread_as(email, TYPE_KIND[data["type"]])] if "type" in data else []
+    notes = [change_type(document, TYPE_KIND[data["type"]], user)] if "type" in data else []
     # Link or unlink.
-    notes += [link_to(email, data["trade"])] if "trade" in data else []
+    notes += [link_to(document, data["trade"], user)] if "trade" in data else []
     # Confirm the link.
-    notes += [confirm_link(email)] if data.get("confirmLink") else []
+    notes += [confirm_link(document)] if data.get("confirmLink") else []
     # Relevance mark.
-    return notes + ([mark_relevance(email, data["notRelevant"])] if "notRelevant" in data else [])
+    return notes + ([mark_relevance(document, data["notRelevant"])] if "notRelevant" in data else [])
 
 
-def mark_relevance(email: InboundEmail, not_relevant: bool) -> str:
-    """Purpose:  Mark an email as not relevant, or relevant again. It is never deleted.
-    Inputs:   email - the locked email; not_relevant - the mark.
+def change_type(document, kind: str, user) -> str:
+    """Purpose:  Read a document again as another type, when that type fits it.
+    Inputs:   document - the locked email or file; kind - chosen kind; user - who chose.
+    Output:   the audit note.
+    Errors:   see relink.refuse_other_upload and relink.reread_as.
+    Security: none.
+    Scope:    contract MailPatch.type
+    """
+    # An upload always keeps a type.
+    refuse_other_upload(document, kind)
+    # Read again.
+    return reread_as(document, kind, user)
+
+
+def mark_relevance(document, not_relevant: bool) -> str:
+    """Purpose:  Mark a document as not relevant, or relevant again. It is never deleted.
+    Inputs:   document - the locked email or file; not_relevant - the mark.
     Output:   the audit note.
     Errors:   none.
     Security: keep data rather than delete.
-    Scope:    contract MailPatch.notRelevant (Q-S1-A01-1)
+    Scope:    contract MailPatch.notRelevant (Q-S1-A01-1, Q-S3-A06-1)
     """
     # The mark.
-    email.not_relevant = not_relevant
+    document.not_relevant = not_relevant
     # Note.
     return "Marked not relevant" if not_relevant else "Marked relevant"

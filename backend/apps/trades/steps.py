@@ -136,12 +136,10 @@ def no_waiting_revision(trade: Trade, step: int) -> None:
     Security: OWASP A04 - the server enforces what the screen shows; nothing is approved over a revision.
     Scope:    defaults Q1, Q5
     """
-    # The waiting revision, if any.
-    note = trade.step_notes.get("revision") or {}
-    # Its step: a TC belongs to Step 1, a contract to Step 2.
-    owner = REVISION_STEP.get(note.get("kind"))
-    # It blocks its own step and every later one.
-    if owner is not None and owner <= step:
+    # Steps of the waiting revisions: a TC belongs to Step 1, a contract to Step 2.
+    owners = [REVISION_STEP[note["kind"]] for note in trade.step_notes.get("revisions") or []]
+    # Each blocks its own step and every later one.
+    if any(owner <= step for owner in owners):
         # Plain sentence.
         refuse("Accept or reject the revised document first.", code="REVISION_PENDING")
 

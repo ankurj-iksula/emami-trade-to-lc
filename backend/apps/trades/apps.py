@@ -25,7 +25,7 @@ class TradesConfig(AppConfig):
         Scope:    SOW steps 1-2; ADR-001
         """
         # Imported here: models are ready only now.
-        from apps.extraction.routing import register  # noqa: PLC0415 - Django app start-up
+        from apps.extraction.routing import register, register_detacher  # noqa: PLC0415 - Django app start-up
         from apps.mailbox.models import DocumentKind  # noqa: PLC0415 - Django app start-up
         from apps.trades import confirmation, contract, draft_terms, fields, lifecycle, revision, trade_files  # noqa: PLC0415 - Django app start-up
 
@@ -45,5 +45,9 @@ class TradesConfig(AppConfig):
         contract.register_step()
         # Step 1 documents.
         register(DocumentKind.TRADE_CONFIRMATION, confirmation.on_trade_confirmation)
+        # How a TC leaves its trade.
+        register_detacher(DocumentKind.TRADE_CONFIRMATION, confirmation.detach)
         # Step 2 documents.
         register(DocumentKind.SALES_CONTRACT, contract.on_sales_contract)
+        # How a contract leaves its trade.
+        register_detacher(DocumentKind.SALES_CONTRACT, contract.detach)

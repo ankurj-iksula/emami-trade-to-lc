@@ -7,12 +7,12 @@ Scope: SOW step 2, BRD S2-A01..S2-A05; defaults Q3, Q4, Q5 in docs/OPEN_QUESTION
 """
 
 from apps.core.audit import record_action
-from apps.core.engines.commands import Command, fixed_area, register
+from apps.core.engines.commands import Command, fixed_area, refuse, register
 from apps.core.errors import NotFound, ValidationFailed
 from apps.core.roles import Area
 from apps.extraction import review
 from apps.extraction.models import Extraction
-from apps.trades import contract_keys, fields, revision, steps
+from apps.trades import contract_keys, fields, links, revision, steps
 from apps.trades.apply import apply_values
 from apps.trades.detail import register_section
 from apps.trades.models import ReconciliationLine, ReviewStatus, SalesContract, Stage, Trade
@@ -33,40 +33,22 @@ DECISIONS = frozenset({"accepted", "rejected"})
 NEEDS_REASON = DECISIONS
 
 
-def mentions(trade: Trade, texts: list[str]) -> bool:
-    """Purpose:  Say whether any text names the trade's TC number.
-    Inputs:   trade - a trade; texts - contract number, email subject and body.
-    Output:   True when the TC number appears.
-    Errors:   none.
-    Security: none.
-    Scope:    default Q3 (link by contract number, then by TC number in the email)
-    """
-    # Only trades with a number can match.
-    number = trade.tc_reference.lower()
-    # Any text containing it.
-    return bool(number) and any(number in text.lower() for text in texts)
-
-
 def find_trade_for(extraction: Extraction) -> Trade | None:
     """Purpose:  Find the trade a new contract belongs to.
     Inputs:   extraction - the contract reading.
-    Output:   the trade, or None (then the contract starts its own trade for the user to review).
+    Output:   the trade when exactly one fits, or None.
     Errors:   none.
     Security: none.
     Scope:    BRD S2-A01; default Q3 (no guessing by seller or quantity)
     """
     # The email the contract came in, if any.
     email = extraction.email
-    # Contract number, subject and body.
-    texts = [
-        review.values_of(extraction).get("contractNo", ""),
-        getattr(email, "subject", ""),
-        getattr(email, "body_text", ""),
-    ]
-    # Newest trades with a TC number.
-    candidates = Trade.objects.exclude(tc_reference="").order_by("-created_at", "-pk")[:500]
-    # First whose TC number appears.
-    return next((trade for trade in candidates if mentions(trade, texts)), None)
+    # Contract number as read.
+    number = review.values_of(extraction).get("contractNo", "")
+    # Number, subject and body.
+    texts = [number, getattr(email, "subject", ""), getattr(email, "body_text", "")]
+    # The contract number first, then the TC number.
+    return links.trade_by_contract([number]) or links.trade_by_tc(texts)
 
 
 def reconcile(contract: SalesContract) -> None:
@@ -97,25 +79,22 @@ def reconcile(contract: SalesContract) -> None:
     )
 
 
-def has_live_contract(trade: Trade | None) -> bool:
-    """Purpose:  Say whether a trade already has a contract that was not rejected.
-    Inputs:   trade - the trade or None.
-    Output:   True when a live contract exists.
+def waits_unlinked(extraction: Extraction, trade: Trade | None) -> bool:
+    """Purpose:  Say whether an emailed contract must wait in the unlinked list.
+    Inputs:   extraction - the reading; trade - the trade found or chosen, or None.
+    Output:   True for an email with no trade; a file uploaded by hand starts a contract-only trade.
     Errors:   none.
     Security: none.
-    Scope:    default Q5
+    Scope:    default Q3 (else a user links it by hand from an unlinked list)
     """
-    # One query.
-    return (
-        bool(trade)
-        and SalesContract.objects.filter(trade=trade).exclude(status=ReviewStatus.REJECTED).exists()
-    )
+    # Emails only.
+    return trade is None and extraction.email is not None
 
 
 def on_sales_contract(extraction: Extraction, trade: Trade | None = None) -> SalesContract | None:
     """Purpose:  Make the contract record for a new contract reading.
     Inputs:   extraction - the reading; trade - the trade chosen by a user on upload, or None.
-    Output:   the contract, or None when it is a possible revision of a live contract.
+    Output:   the contract, or None when it waits unlinked or is a possible revision.
     Errors:   none.
     Security: OWASP A09 - revisions are written to the trade's history, never applied silently.
     Scope:    BRD S2-A01, S2-A02; defaults Q3 and Q5
@@ -124,8 +103,12 @@ def on_sales_contract(extraction: Extraction, trade: Trade | None = None) -> Sal
     split_period(extraction)
     # Chosen or found trade.
     trade = trade or find_trade_for(extraction)
-    # A live contract is never replaced automatically.
-    if has_live_contract(trade):
+    # An emailed contract with no trade waits for a user.
+    if waits_unlinked(extraction, trade):
+        # In the unlinked list.
+        return None
+    # A contract is never replaced automatically, also not a rejected one.
+    if trade is not None and contract_of(trade) is not None:
         # Held for the user's decision (default Q5).
         revision.hold(trade, "contract", extraction)
         # Nothing else changes.
@@ -146,8 +129,6 @@ def create_contract(extraction: Extraction, trade: Trade | None) -> SalesContrac
     source = SalesContract.Source.LINKED if trade else SalesContract.Source.MANUAL
     # A contract with no trade starts its own trade at Step 2.
     trade = trade or Trade.objects.create(stage=Stage.CONTRACT)
-    # A corrected contract replaces a rejected one; the history keeps the old one.
-    SalesContract.objects.filter(trade=trade).delete()
     # Contract row.
     contract = SalesContract.objects.create(trade=trade, extraction=extraction, source=source)
     # Lines for a linked contract.
@@ -158,6 +139,56 @@ def create_contract(extraction: Extraction, trade: Trade | None) -> SalesContrac
     record_action(None, "CONTRACT_RECEIVED", trade, f"Sales contract received ({source})")
     # New contract.
     return contract
+
+
+def detach(extraction: Extraction, _user) -> None:
+    """Purpose:  Take a contract off its trade before a user links it to another one.
+    Inputs:   extraction - the contract reading; _user - unused.
+    Output:   none.
+    Errors:   InvalidTransition when the contract is approved.
+    Security: OWASP A04 - an approved contract is never moved.
+    Scope:    default Q3 (a user links it by hand)
+    """
+    # A waiting revision is simply released.
+    holder = revision.holder_of(extraction)
+    # Held on a trade.
+    if holder is not None:
+        # No longer waits there.
+        revision.release(holder, extraction.pk)
+    # The record made from this reading, if any.
+    record = SalesContract.objects.select_related("trade").filter(extraction=extraction).first()
+    # Nothing made.
+    if record is None:
+        # Done.
+        return
+    # Approved records do not move.
+    if record.status == ReviewStatus.CONFIRMED:
+        # Plain sentence.
+        refuse(f"This contract is approved on trade {record.trade_id}. Reopen its step 2 first.")
+    # History of the trade it leaves.
+    record_action(None, "CONTRACT_UNLINKED", record.trade, "Sales contract taken off this trade")
+    # The reading and its file stay; only the link record goes.
+    record.delete()
+    # A contract-only trade has nothing left without its contract.
+    remove_empty(record.trade)
+
+
+def remove_empty(trade: Trade) -> None:
+    """Purpose:  Remove a contract-only trade whose contract was linked to another trade.
+    Inputs:   trade - the trade the contract left.
+    Output:   none.
+    Errors:   none.
+    Security: OWASP A09 - the removal is in the audit log.
+    Scope:    default Q3 (no empty trade stays in the lists)
+    """
+    # A TC or a vessel still needs the trade.
+    if hasattr(trade, "confirmation") or trade.nominations.exists():
+        # Kept.
+        return
+    # History line before it goes.
+    record_action(None, "TRADE_REMOVED", trade, f"Empty contract-only trade {trade.pk} removed")
+    # Nothing is left on it.
+    trade.delete()
 
 
 def contract_of(trade: Trade) -> SalesContract | None:

@@ -10,6 +10,25 @@ from django.db import transaction
 
 # Kind to handler(extraction) function; filled at start-up.
 HANDLERS: dict[str, Callable] = {}
+# Kind to detach(extraction, user) function: undoes the record a reading made, before a new link.
+DETACHERS: dict[str, Callable] = {}
+
+
+def register_detacher(kind: str, detach: Callable) -> None:
+    """Purpose:  Let a step module say how a reading is taken off its trade again.
+    Inputs:   kind - DocumentKind value; detach - function(extraction, user); it refuses when the
+              record is already approved and does nothing when the reading made no record.
+    Output:   none.
+    Errors:   ValueError when two modules claim the same kind.
+    Security: OWASP A04 - an approved record is never moved.
+    Scope:    defaults Q3, Q-S3-A06-1 (a user corrects a wrong link)
+    """
+    # One owner per kind.
+    if DETACHERS.get(kind, detach) is not detach:
+        # A programming error, caught at start-up.
+        raise ValueError(f"Document kind {kind} already has a detacher.")
+    # Remember the owner.
+    DETACHERS[kind] = detach
 
 
 def register(kind: str, handler: Callable) -> None:
@@ -53,18 +72,18 @@ def route(extraction) -> bool:
 
 
 def link_email(extraction, trade) -> None:
-    """Purpose:  Link the email of a routed reading to its trade, when it has none yet.
+    """Purpose:  Link the email or the uploaded file of a routed reading to its trade.
     Inputs:   extraction - the routed reading; trade - the trade of the record made, or None.
     Output:   none.
     Errors:   none.
-    Security: none; an email already linked is never moved here.
+    Security: none; a document already linked is never moved here.
     Scope:    BRD S1-W05 (documents of a trade)
     """
-    # The email, if the reading came from one.
-    email = extraction.email
-    # Only an unlinked email with a known trade.
-    if email is not None and trade is not None and email.trade_id is None:
+    # The email, else the file uploaded by hand.
+    document = extraction.email or extraction.attachment
+    # Only an unlinked document with a known trade.
+    if document is not None and trade is not None and document.trade_id is None:
         # Link and save one column.
-        email.trade = trade
+        document.trade = trade
         # Save.
-        email.save(update_fields=["trade"])
+        document.save(update_fields=["trade"])

@@ -8,13 +8,12 @@ Scope: SOW step 3; BRD S3-W01..S3-W03, S3-D01, S3-F09, S3-A01, S3-A02; defaults 
 
 import re
 
-from django.db.models import Q
-
 from apps.core.audit import record_action
+from apps.core.engines.commands import refuse
 from apps.extraction import review
 from apps.extraction.models import Extraction
 from apps.extraction.routing import link_email
-from apps.trades.contract import mentions
+from apps.trades.links import trade_by_contract, trade_by_tc
 from apps.trades.models import Trade
 from apps.vessels.columns import columns_of
 from apps.vessels.models import VesselEvent, VesselNomination
@@ -22,8 +21,6 @@ from apps.vessels.records import current_nomination
 
 # Contract reference as written in nomination emails, for example "Ref Ctr 520/123".
 REF_CTR = re.compile(r"\bRef\.?\s*Ctr\.?\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9/\-]{2,40})", re.IGNORECASE)
-# Most trades searched for a TC number.
-TC_SEARCH_LIMIT = 500
 
 
 def email_texts(extraction: Extraction) -> list[str]:
@@ -57,56 +54,6 @@ def references(extraction: Extraction) -> list[str]:
     return list(dict.fromkeys(ref.strip()[:80] for ref in found if ref.strip()))
 
 
-def only_one(trades: list[Trade]) -> Trade | None:
-    """Purpose:  Give the trade when exactly one matched; never pick among several.
-    Inputs:   trades - the matching trades.
-    Output:   the single trade, or None.
-    Errors:   none.
-    Security: none.
-    Scope:    default Q-S3-F09-1 (a person decides rather than the system guessing)
-    """
-    # Distinct trades by id.
-    distinct = {trade.pk: trade for trade in trades}
-    # One, or none.
-    return next(iter(distinct.values())) if len(distinct) == 1 else None
-
-
-def trade_by_reference(refs: list[str]) -> Trade | None:
-    """Purpose:  The one trade whose contract reference is among the nomination's references.
-    Inputs:   refs - references from the nomination.
-    Output:   the trade, or None.
-    Errors:   none.
-    Security: none.
-    Scope:    default Q-S3-F09-1 (first key: the contract reference)
-    """
-    # No reference, no match.
-    if not refs:
-        # Nothing to search.
-        return None
-    # Any reference, ignoring case.
-    query = Q()
-    # One condition per reference.
-    for ref in refs:
-        # Same reference.
-        query |= Q(contract_reference__iexact=ref)
-    # At most two are needed to know it is not one.
-    return only_one(list(Trade.objects.exclude(contract_reference="").filter(query)[:2]))
-
-
-def trade_by_tc(texts: list[str]) -> Trade | None:
-    """Purpose:  The one trade whose TC number appears in the nomination.
-    Inputs:   texts - references, subject and body.
-    Output:   the trade, or None.
-    Errors:   none.
-    Security: none.
-    Scope:    default Q-S3-F09-1 (second key: the TC number, as for Q3)
-    """
-    # Newest trades with a TC number.
-    candidates = Trade.objects.exclude(tc_reference="").order_by("-created_at", "-pk")[:TC_SEARCH_LIMIT]
-    # Every trade whose number appears; one is needed.
-    return only_one([trade for trade in candidates if mentions(trade, texts)])
-
-
 def new_nomination(extraction: Extraction, refs: list[str]) -> VesselNomination:
     """Purpose:  Store a new, unlinked nomination with the values read.
     Inputs:   extraction - the nomination reading; refs - its contract references.
@@ -121,6 +68,74 @@ def new_nomination(extraction: Extraction, refs: list[str]) -> VesselNomination:
     return VesselNomination.objects.create(
         reference=next(iter(refs), ""), extraction=extraction, **columns_of(values)
     )
+
+
+def first_seen(extraction: Extraction, refs: list[str]) -> VesselNomination:
+    """Purpose:  Store a new nomination with its first timeline entry.
+    Inputs:   extraction - the nomination reading; refs - its contract references.
+    Output:   the saved nomination.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S3-F01..S3-F06, S3-A07
+    """
+    # New record.
+    nomination = new_nomination(extraction, refs)
+    # First timeline entry.
+    first_event(nomination)
+    # The nomination.
+    return nomination
+
+
+def detach(extraction: Extraction, _user) -> None:
+    """Purpose:  Take a nomination off its trade before a user links it to another one.
+    Inputs:   extraction - the nomination reading; _user - unused.
+    Output:   none.
+    Errors:   InvalidTransition when the vessel is already decided.
+    Security: OWASP A04 - a decided vessel is never moved; A09 - the history keeps it.
+    Scope:    default Q-S3-F09-1 (a user links it by hand)
+    """
+    # The linked record of this reading.
+    nomination = extraction.nominations.filter(trade__isnull=False).select_related("trade").first()
+    # Nothing linked.
+    if nomination is None:
+        # Done.
+        return
+    # Decided vessels do not move.
+    if nomination.status in (VesselNomination.Status.APPROVED, VesselNomination.Status.REJECTED):
+        # Plain sentence.
+        refuse(f"This vessel is already decided on trade {nomination.trade_id}. It cannot be moved.")
+    # Trade it leaves.
+    trade = nomination.trade
+    # History of that trade.
+    record_action(None, "NOMINATION_UNLINKED", trade, f"Vessel taken off: {nomination.vessel_name}")
+    # Waits without a trade, open for review again.
+    nomination.trade, nomination.link_confirmed = None, False
+    # Pending again.
+    nomination.status = VesselNomination.Status.PENDING
+    # Save.
+    nomination.save()
+    # The vessel it had taken the place of is back in play.
+    restore_earlier(trade)
+
+
+def restore_earlier(trade: Trade) -> None:
+    """Purpose:  Bring back the nomination a wrongly linked one had substituted.
+    Inputs:   trade - the trade.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S3-F09-1
+    """
+    # Newest substituted one, only when none is in play.
+    earlier = trade.nominations.filter(status=VesselNomination.Status.REPLACED).order_by("-pk").first()
+    # Nothing to bring back.
+    if earlier is None or current_nomination(trade) is not None:
+        # Done.
+        return
+    # Waits for a decision again.
+    earlier.status = VesselNomination.Status.PENDING
+    # Save.
+    earlier.save(update_fields=["status", "updated_at"])
 
 
 def first_event(nomination: VesselNomination) -> None:
@@ -187,12 +202,10 @@ def on_vessel_nomination(extraction: Extraction, trade: Trade | None = None) -> 
     """
     # References written in the nomination.
     refs = references(extraction)
-    # New nomination; a substitute never overwrites.
-    nomination = new_nomination(extraction, refs)
-    # First timeline entry.
-    first_event(nomination)
+    # The record of this reading when it waited unlinked, else a new one; a substitute never overwrites.
+    nomination = extraction.nominations.filter(trade=None).first() or first_seen(extraction, refs)
     # A user's choice, else the contract reference, else the TC number.
-    found = trade or trade_by_reference(refs) or trade_by_tc(refs + email_texts(extraction))
+    found = trade or trade_by_contract(refs) or trade_by_tc(refs + email_texts(extraction))
     # Linked only to a single match; a user's choice counts as confirmed.
     if link(nomination, found, confirmed=trade is not None):
         # History of the trade.
