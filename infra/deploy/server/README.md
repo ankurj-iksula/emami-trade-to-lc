@@ -10,24 +10,16 @@ https://trade2lc.iksulalive.com/deploy-status.txt (`DEPLOYING`, `LIVE` or `FAILE
 
 ## One-time setup
 
-Step 1, on the server: make a key that can only read this repository, and show it.
+Step 1, on the server. The repository is public, so no key is needed. This waits in the background until the
+branch `workshop` is on GitHub, then sets everything up:
 
 ```
-sudo mkdir -p /opt/trade-lc /root/.ssh
-sudo ssh-keygen -q -t ed25519 -N '' -C trade2lc-server -f /root/.ssh/trade_lc_deploy
-sudo cat /root/.ssh/trade_lc_deploy.pub
+sudo systemd-run --unit=trade-lc-setup --setenv=HOME=/root bash -c 'until [ -d /opt/trade-lc/app/.git ] || git clone -b workshop https://github.com/ankurj-iksula/emami-trade-to-lc.git /opt/trade-lc/app; do sleep 60; done; bash /opt/trade-lc/app/infra/deploy/server/setup.sh'
 ```
 
-Step 2, on GitHub: repository Settings, Deploy keys, Add deploy key. Paste the line. Leave "Allow write access" off.
+Look at it with `sudo journalctl -u trade-lc-setup -n 50`. If the server restarts while it waits, run it again.
 
-Step 3, on the server, after the branch `workshop` is on GitHub:
-
-```
-sudo git clone -b workshop -c core.sshCommand="ssh -i /root/.ssh/trade_lc_deploy -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" git@github.com:ankurj-iksula/emami-trade-to-lc.git /opt/trade-lc/app
-sudo bash /opt/trade-lc/app/infra/deploy/server/setup.sh
-```
-
-Step 4, on the server, when the status page says `LIVE`: make the first administrator.
+Step 2, on the server, when the status page says `LIVE`: make the first administrator.
 
 ```
 cd /opt/trade-lc/app
