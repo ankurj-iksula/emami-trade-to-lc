@@ -6,7 +6,7 @@ Scope: ADR-001; SOW step 5
 
 from apps.core.engines.commands import Command, fixed_area, register
 from apps.core.roles import Area
-from apps.lc import cancel, drafts, files, generate, handlers, sections, sending
+from apps.lc import cancel, drafts, files, generate, handlers, remake, sections, sending
 from apps.mailbox import outbound
 from apps.mailbox.files import register_file_kind
 from apps.mailbox.models import OutboundEmail
@@ -27,7 +27,7 @@ def register_step() -> None:
     # Drafts.
     register(Command("createLc", area, drafts.create_lc, (), ("S5-A02", "S5-A03")))
     # Drafts made again after a hold.
-    register(Command("remakeLc", area, drafts.remake_lc, ("reason",), ("S5-A03", "S5-M06")))
+    register(Command("remakeLc", area, remake.remake_lc, ("reason",), ("S5-A03", "S5-M06")))
     # One draft taken off the trade, kept for the record.
     register(Command("cancelDraft", area, cancel.cancel_draft, ("lc", "reason"), ("S5-A02",)))
     # Field edits.

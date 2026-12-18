@@ -43,6 +43,8 @@ class FinancingRequest(TrackedModel):
     )
     # Request state.
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.ALLOCATION, db_index=True)
+    # Contract quantity on this vessel in MT, when Treasury splits the contract over vessels; else empty.
+    vessel_mt = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
     # User who submitted the allocation for approval.
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"

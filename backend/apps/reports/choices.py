@@ -47,7 +47,7 @@ def vessel_choices(rows: list[dict]) -> list[dict]:
     Scope:    BRD S6-A01
     """
     # Names on the trades, by plain name.
-    found = {plain_name(row["vessel"]): (row["vessel"], False) for row in rows if row["vessel"]}
+    found = {plain_name(name): (name, False) for row in rows for name in filter(None, row["_vessels"])}
     # The master's spelling wins.
     found |= {plain_name(name): (name, True) for name in Vessel.objects.values_list("name", flat=True)}
     # In order.

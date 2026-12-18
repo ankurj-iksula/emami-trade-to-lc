@@ -14,8 +14,8 @@ from apps.core.errors import InvalidTransition
 from apps.extraction import review
 from apps.extraction.models import ExtractedField, Extraction
 from apps.financing import approval
-from apps.financing.allocation import split_open
 from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
+from apps.financing.split_checks import split_open
 from apps.financing.terms import from_reading
 from apps.mailbox.models import DocumentKind
 from apps.masters.models import Bank
@@ -159,7 +159,7 @@ def test_unreadable_validity_blocks_submission(step_4, make_user):
     # Nothing was guessed.
     assert quote.valid_until is None
     # Reason in plain words.
-    assert UNREAD in split_open(trade, request)
+    assert UNREAD in split_open(trade, [request])
     # Submission refused with that reason.
     with pytest.raises(InvalidTransition) as refused:
         # Submit.
@@ -179,10 +179,10 @@ def test_validity_typed_by_hand_or_readable_clears_the_reason(step_4):
     # Saved.
     quote.save()
     # No validity reason.
-    assert UNREAD not in split_open(trade, request)
+    assert UNREAD not in split_open(trade, [request])
     # A reply in a format that reads, replacing the quote.
     quote.delete()
     # Stored again.
     readable = store_reply(line, "Aug 31, 2999")
     # Read, and nothing to say about it.
-    assert (readable.valid_until, split_open(trade, request)) == (date(2999, 8, 31), [])
+    assert (readable.valid_until, split_open(trade, [request])) == (date(2999, 8, 31), [])

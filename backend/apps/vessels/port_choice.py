@@ -9,7 +9,7 @@ from apps.core.audit import Change
 from apps.core.errors import ValidationFailed
 from apps.masters.models import Port
 from apps.trades.models import Trade
-from apps.vessels.commands import not_done, open_nomination
+from apps.vessels.commands import not_done, vessel_of
 from apps.vessels.figures import same_place
 from apps.vessels.models import VesselNomination
 
@@ -110,9 +110,10 @@ def record_of(value) -> Port | None:
     return port
 
 
-def choose(trade: Trade, value) -> Change:
+def choose(trade: Trade, value, body: dict) -> Change:
     """Purpose:  Store the user's choice on the nomination in play.
-    Inputs:   trade; value - the port's id as text, or "" to clear the choice.
+    Inputs:   trade; value - the port's id as text, or "" to clear the choice; body - the
+              command, with "nomination" when the trade has several vessels.
     Output:   the Change for the audit trail.
     Errors:   NotFound without a nomination; InvalidTransition once the vessel is approved, unless an
               accepted port change left the choice empty; ValidationFailed for an unknown port.
@@ -120,7 +121,7 @@ def choose(trade: Trade, value) -> Change:
     Scope:    defaults Q-S3-F06-1, Q-S3-A06-2
     """
     # Nomination in play.
-    nomination = open_nomination(trade)
+    nomination = vessel_of(trade, body)
     # Port before and after.
     old, new = nomination.port, record_of(value)
     # A port that is already chosen does not change after approval.

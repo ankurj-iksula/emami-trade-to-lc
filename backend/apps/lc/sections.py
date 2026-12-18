@@ -65,6 +65,7 @@ def tranche_part(app: LCApplication) -> dict:
     return flags_of(app) | {
         "id": str(app.pk),
         "bank": str(app.bank_id),
+        "vessel": app.vessel_name or None,
         "state": shown_state(app),
         "qty": float(app.quantity_mt),
         "amount": float(app.amount),

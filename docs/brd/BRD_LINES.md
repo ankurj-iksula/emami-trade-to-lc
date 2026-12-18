@@ -2276,8 +2276,10 @@
   - The contract ships on more than one vessel. - Open question Q-S4-A02-1
 - **Acceptance criteria:**
   - Given a Financing Request for a 5,000 MT contract, when Treasury enters bank lines that total 5,000 MT, then the allocation is saved as valid.
-  - Given the same request, when the bank lines total any other quantity, then the system shows the allocation as not equal to the contract quantity and it cannot be approved.
+  - Given the same request with a contract tolerance of 2%, when the bank lines total less than 4,900 MT or more than 5,100 MT, then the system names the allowed range and the allocation cannot be submitted or approved.
   - Given a user who is not a Treasury user, when they open the Financing Request, then they cannot enter or change the allocation.
+  - Given a contract with two approved vessels, when Treasury submits the allocation, then each vessel's Financing Request has its own quantity, its bank lines total that quantity, and the vessels together are not above the contract quantity plus tolerance; otherwise the system refuses and names the vessel and the numbers.
+  - Given two vessels that together carry less than the contract quantity, when Treasury submits the allocation, then it is accepted, because the rest may ship on a later vessel.
 - **Assumptions:**
   - Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.
   - Default for Q-S4-A02-1: For a contract shipped on more than one vessel, Treasury enters the quantity for each vessel's Financing Request, and the requests together must stay within the contract quantity plus tolerance. With one vessel, the bank split totals the contract quantity within its tolerance (Q9).

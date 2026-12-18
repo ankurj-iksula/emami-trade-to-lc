@@ -13,14 +13,21 @@ from apps.core.engines.commands import refuse
 from apps.core.models import AuditEntry
 from apps.extraction import review
 from apps.extraction.models import Extraction
-from apps.financing.allocation import mt, split_open
+from apps.financing.allocation import mt
 from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
-from apps.financing.records import live_request, open_request, refresh_status
+from apps.financing.records import live_request, live_requests, open_requests, refresh_status
+from apps.financing.split_checks import split_open
 from apps.trades import steps
 from apps.trades.models import Trade
 
 # Audit actions of the commands that enter or change the split or a quote (apps/financing/wiring.py).
-EDIT_ACTIONS = ("CMD_addAllocationBank", "CMD_removeAllocationBank", "CMD_setAllocation", "CMD_editQuote")
+EDIT_ACTIONS = (
+    "CMD_addAllocationBank",
+    "CMD_removeAllocationBank",
+    "CMD_setAllocation",
+    "CMD_setVesselQuantity",
+    "CMD_editQuote",
+)
 
 
 def editors_of(request: FinancingRequest) -> set[int]:
@@ -67,26 +74,28 @@ def submit(trade: Trade, _body: dict, user) -> str:
     Security: OWASP A04 - the split and quotes are checked before submission.
     Scope:    BRD S4-A06; defaults Q-S4-A06-1, Q9, Q-S4-F03-1, Q-S4-F08-1
     """
-    # Open request.
-    request = open_request(trade)
+    # Open requests: one for each vessel, submitted together.
+    requests = open_requests(trade)
     # Same checks as approval.
-    reasons = split_open(trade, request)
+    reasons = split_open(trade, requests)
     # Refuse with every reason.
     if reasons:
         # 409.
         refuse(" ".join(reasons), code="ALLOCATION_NOT_READY")
-    # Waiting for a second user.
-    request.status, request.submitted_by, request.submitted_at = (
-        FinancingRequest.Status.SUBMITTED,
-        user,
-        timezone.now(),
-    )
-    # A new submission clears the last return reason.
-    request.return_reason = ""
-    # Save.
-    request.save()
+    # Each request.
+    for request in requests:
+        # Waiting for a second user.
+        request.status, request.submitted_by, request.submitted_at = (
+            FinancingRequest.Status.SUBMITTED,
+            user,
+            timezone.now(),
+        )
+        # A new submission clears the last return reason.
+        request.return_reason = ""
+        # Save.
+        request.save()
     # Audit sentence.
-    return f"Submitted the bank allocation for approval: {summary(request)}"
+    return f"Submitted the bank allocation for approval: {'; '.join(summary(item) for item in requests)}"
 
 
 def ready(trade: Trade) -> list[str]:
@@ -97,12 +106,12 @@ def ready(trade: Trade) -> list[str]:
     Security: OWASP A04 - one check for approveAllocation and approveStep 4.
     Scope:    BRD S4-W06, S4-A06; defaults Q-S4-A06-1, Q9, Q-S4-F03-1, Q-S4-F08-1
     """
-    # The request.
-    request = live_request(trade)
+    # The live requests.
+    requests = live_requests(trade)
     # Split and quotes, checked again (a quote may have expired since submission).
-    reasons = split_open(trade, request)
+    reasons = split_open(trade, requests)
     # Only a submitted allocation can be approved.
-    if request is not None and request.status != FinancingRequest.Status.SUBMITTED:
+    if any(request.status != FinancingRequest.Status.SUBMITTED for request in requests):
         # Plain reason.
         reasons.append("Submit the allocation for approval first.")
     # All reasons.
@@ -110,7 +119,7 @@ def ready(trade: Trade) -> list[str]:
 
 
 def approved(trade: Trade, user) -> None:
-    """Purpose:  Hook on Step 4 approval: check the second user, then mark the allocation approved.
+    """Purpose:  Hook on Step 4 approval: check the second user, then mark every request approved.
     Inputs:   trade - the trade; user - who approves.
     Output:   none.
     Errors:   InvalidTransition (409) when the approver submitted it, or entered or changed the split or
@@ -118,12 +127,20 @@ def approved(trade: Trade, user) -> None:
     Security: OWASP A01 - four eyes on the bank split.
     Scope:    BRD S4-W06, S4-A06, S4-M03; default Q-S4-A06-1
     """
-    # The request; ready() has made sure it exists.
-    request = live_request(trade)
-    # Nothing to approve (never reached after ready()).
-    if request is None:
-        # Done.
-        return
+    # One request for each vessel.
+    for request in live_requests(trade):
+        # A refusal for one undoes all.
+        approve_request(request, user)
+
+
+def approve_request(request: FinancingRequest, user) -> None:
+    """Purpose:  Mark one submitted request approved by a second user.
+    Inputs:   request - the request; user - who approves.
+    Output:   none.
+    Errors:   InvalidTransition (409), see approved.
+    Security: OWASP A01 - four eyes on the bank split.
+    Scope:    BRD S4-W06, S4-A06; default Q-S4-A06-1
+    """
     # The approver must not have submitted or changed it.
     if user.pk in editors_of(request) | {request.submitted_by_id}:
         # Plain sentence.
@@ -177,24 +194,24 @@ def approve(trade: Trade, _body: dict, user) -> str:
     return f"{sentence}: bank allocation approved"
 
 
-def submitted_request(trade: Trade) -> FinancingRequest:
-    """Purpose:  The request a returnAllocation command is about: submitted and on the open Step 4.
+def submitted_requests(trade: Trade) -> list[FinancingRequest]:
+    """Purpose:  The requests a returnAllocation command is about: submitted and on the open Step 4.
     Inputs:   trade - the trade.
-    Output:   the request.
+    Output:   the requests, at least one.
     Errors:   InvalidTransition when Step 4 is closed or nothing waits for approval.
     Security: OWASP A04.
     Scope:    default Q-S4-A06-1
     """
     # Step 4 must be open.
     steps.must_be_open(trade, 4)
-    # The request.
-    request = live_request(trade)
-    # Only a submitted one.
-    if request is None or request.status != FinancingRequest.Status.SUBMITTED:
+    # Submitted ones.
+    found = [item for item in live_requests(trade) if item.status == FinancingRequest.Status.SUBMITTED]
+    # None.
+    if not found:
         # 409.
         refuse("No allocation is waiting for approval.", code="ALLOCATION_NOT_SUBMITTED")
     # Found.
-    return request
+    return found
 
 
 def return_allocation(trade: Trade, body: dict, _user) -> str:
@@ -205,14 +222,16 @@ def return_allocation(trade: Trade, body: dict, _user) -> str:
     Security: OWASP A09 - the reason is kept on the request and in the audit trail.
     Scope:    BRD S4-A06; default Q-S4-A06-1
     """
-    # Submitted request and reason.
-    request, reason = submitted_request(trade), steps.reason_of(body)
-    # Open again, with the reason shown.
-    request.return_reason, request.submitted_by, request.submitted_at = reason, None, None
-    # Save.
-    request.save(update_fields=["return_reason", "submitted_by", "submitted_at", "updated_at"])
-    # Status from its RFQs and quotes.
-    refresh_status(request)
+    # Submitted requests and reason.
+    requests, reason = submitted_requests(trade), steps.reason_of(body)
+    # Each of them.
+    for request in requests:
+        # Open again, with the reason shown.
+        request.return_reason, request.submitted_by, request.submitted_at = reason, None, None
+        # Save.
+        request.save(update_fields=["return_reason", "submitted_by", "submitted_at", "updated_at"])
+        # Status from its RFQs and quotes.
+        refresh_status(request)
     # Audit sentence.
     return f"Returned the bank allocation: {reason}"
 

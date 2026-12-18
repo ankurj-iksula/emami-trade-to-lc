@@ -71,30 +71,49 @@ def confirmed_trades():
     # With supplier and step records.
     trades = user_confirmed().select_related("supplier", "confirmation", "contract")
     # Later steps in a fixed number of extra queries.
-    trades = trades.prefetch_related("lc_applications", "financing_requests__allocations__quote")
+    trades = trades.prefetch_related(
+        "lc_applications",
+        "financing_requests__allocations__quote",
+        "financing_requests__nomination__vessel",
+    )
     # Newest first, capped.
     return trades.order_by("-pk")[:TRADE_LIMIT]
 
 
-def vessels_of(trade_ids: list[int]) -> dict[int, tuple]:
-    """Purpose:  The approved vessel of each trade (the latest approved nomination) and its ETD.
+def vessels_of(trade_ids: list[int]) -> dict[int, dict]:
+    """Purpose:  The approved vessels of each trade and their departure dates.
     Inputs:   trade_ids - trade ids.
-    Output:   {trade id: (vessel name, ETD date or None)}.
+    Output:   {trade id: {vessel name: ETD date or None}}, in the order of the nominations.
     Errors:   none.
     Security: none.
-    Scope:    BRD S6-F07
+    Scope:    BRD S6-F07; default Q-S4-A02-1 (a contract may ship on several vessels)
     """
-    # Approved nominations, oldest first so the latest wins, with their first loading date.
+    # Approved nominations, oldest first, with their first loading date.
     rows = (
         VesselNomination.objects.filter(trade_id__in=trade_ids, status__in=VESSEL_OK)
         .annotate(first_load=Min("events__event_at", filter=Q(events__kind=VesselEvent.Kind.LOADING)))
         .order_by("pk")
     )
-    # Master name when matched, else the name as written.
-    return {
-        row.trade_id: (row.vessel.name if row.vessel_id else row.vessel_name, etd_of(row))
-        for row in rows.select_related("vessel")
-    }
+    # An empty entry per trade.
+    found = {pk: {} for pk in trade_ids}
+    # Each vessel.
+    for row in rows.select_related("vessel"):
+        # By its name.
+        found[row.trade_id][vessel_title(row)] = etd_of(row)
+    # Lookup.
+    return found
+
+
+def vessel_title(nomination) -> str:
+    """Purpose:  The name of a nominated vessel in the MIS.
+    Inputs:   nomination - the VesselNomination with its master record joined.
+    Output:   the name in the Vessel Master when matched, else the name as written.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S6-F07
+    """
+    # The master's spelling wins.
+    return nomination.vessel.name if nomination.vessel_id else nomination.vessel_name
 
 
 def etd_of(nomination):
@@ -198,9 +217,9 @@ def commodity_of(trade: Trade, lookups: dict) -> dict:
     }
 
 
-def approved_steps(trade: Trade, vessel: str | None) -> dict[str, bool]:
+def approved_steps(trade: Trade, vessels: dict) -> dict[str, bool]:
     """Purpose:  Say which of steps 1 to 3 are approved now.
-    Inputs:   trade - the trade with joins; vessel - its approved vessel, or None.
+    Inputs:   trade - the trade with joins; vessels - its approved vessels, see vessels_of.
     Output:   {date stamp: True while that step is approved}.
     Errors:   none.
     Security: none.
@@ -210,7 +229,7 @@ def approved_steps(trade: Trade, vessel: str | None) -> dict[str, bool]:
     return {
         "tcConfirmed": is_confirmed(related(trade, "confirmation")),
         "contractConfirmed": is_confirmed(related(trade, "contract")),
-        "vesselApproved": vessel is not None,
+        "vesselApproved": bool(vessels),
     }
 
 
@@ -222,10 +241,10 @@ def trade_part(trade: Trade, lookups: dict) -> dict:
     Security: none.
     Scope:    BRD S6-F01..S6-F08, S6-F16; defaults Q-S6-F05-1, Q-S6-M02-1
     """
-    # Approved vessel and its departure date.
-    vessel, departure = lookups["vessels"].get(trade.pk, (None, None))
+    # Approved vessels with their departure dates.
+    vessels = lookups["vessels"].get(trade.pk, {})
     # Steps approved now.
-    approved = approved_steps(trade, vessel)
+    approved = approved_steps(trade, vessels)
     # Row part, with the commodity and the amounts.
     return {
         "tradeId": str(trade.pk),
@@ -235,12 +254,13 @@ def trade_part(trade: Trade, lookups: dict) -> dict:
         "supplierInMaster": trade.supplier_id is not None,
         **commodity_of(trade, lookups),
         **amounts_of(trade, lookups),
-        "vessel": vessel,
+        "vessel": " and ".join(vessels) or None,
         "dischargedMt": lookups["discharged"].get(trade.pk),
         "stage": STAGES.get(trade.stage, "Trade confirmation"),
         "dates": dates_of(trade.pk, lookups, approved),
         "_supplierId": blank_text(trade.supplier_id),
-        "_onTime": on_time(departure, trade.shipment_to),
+        "_vessels": list(vessels),
+        "_onTime": on_time(list(vessels.values()), trade.shipment_to),
     }
 
 
@@ -256,20 +276,28 @@ def supplier_of(trade: Trade) -> str:
     return trade.supplier.name if trade.supplier_id else trade.seller_name
 
 
-def on_time(departure, last_day) -> bool | None:
+def on_time(departures: list, last_day) -> bool | None:
     """Purpose:  Say whether a trade shipped on time.
-    Inputs:   departure - ETD or first load date; last_day - last day of the contract shipment period.
-    Output:   True on or before the last day, False after it, None when either date is missing.
+    Inputs:   departures - ETD or first load date of each vessel, None when not known; last_day - last
+              day of the contract shipment period.
+    Output:   False when any vessel left after the last day, True when every vessel left on or before
+              it, None when that is not known yet.
     Errors:   none.
     Security: none.
-    Scope:    default Q15
+    Scope:    defaults Q15, Q-S4-A02-1
     """
-    # Unknown without both dates.
-    if departure is None or last_day is None:
+    # Dates that are known.
+    known = list(filter(None, departures))
+    # Unknown without a date on both sides.
+    if not known or last_day is None:
         # Unknown.
         return None
-    # On or before the last day.
-    return departure <= last_day
+    # One late vessel makes the contract late.
+    if max(known) > last_day:
+        # Late.
+        return False
+    # On time only when every vessel's date is known.
+    return True if len(known) == len(departures) else None
 
 
 def trade_parts(trades) -> list[tuple[Trade, dict]]:

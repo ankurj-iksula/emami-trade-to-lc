@@ -12,7 +12,7 @@ from apps.trades.models import Trade
 from apps.vessels import port_choice
 from apps.vessels.checklist import check_view, checks_of, email_imo, insurance_view, values_of
 from apps.vessels.models import VesselNomination
-from apps.vessels.records import current_nomination, day_of, when_text
+from apps.vessels.records import day_of, in_play, when_text
 from apps.vessels.timeline import timeline_of
 
 # Screen name of each stored status.
@@ -27,17 +27,20 @@ STATUS_VIEW = {
 def card(trade: Trade) -> dict:
     """Purpose:  The vessel name and latest ETA on the trade card.
     Inputs:   trade - the trade.
-    Output:   {"vessel", "eta"}; both None while nothing is nominated.
+    Output:   {"vessel", "eta"}; both None while nothing is nominated. With several vessels, every name
+              and the first arrival.
     Errors:   none.
     Security: none.
     Scope:    BRD S3-F08 (latest ETA on the trade)
     """
-    # Nomination in play.
-    nomination = current_nomination(trade)
-    # ETA day, if known.
-    eta = day_of(nomination.eta) if nomination else None
+    # Vessels in play, in the order they were nominated.
+    vessels = in_play(trade)[::-1]
+    # Their names, leaving out empty ones.
+    names = " and ".join(filter(None, (item.vessel_name for item in vessels)))
+    # First arrival day, if known.
+    first = day_of(min(filter(None, (item.eta for item in vessels)), default=None))
     # Card fields.
-    return {"vessel": nomination.vessel_name or None if nomination else None, "eta": eta and eta.isoformat()}
+    return {"vessel": names or None, "eta": first and first.isoformat()}
 
 
 def fields_view(nomination: VesselNomination) -> list[dict]:
@@ -136,20 +139,38 @@ def decision_view(nomination: VesselNomination) -> dict:
 def section(trade: Trade, _user) -> dict:
     """Purpose:  The Step 3 sections of the trade detail.
     Inputs:   trade - the trade; _user - unused.
-    Output:   {"nominations", "checks", "accepted", "vesselEmails", "voyageClosed"}.
+    Output:   {"nominations", "checks", "accepted", "vesselEmails", "voyageClosed", "vessels"}; the
+              first ones are of the newest vessel in play, "vessels" has them for each vessel in play.
     Errors:   none.
     Security: none.
-    Scope:    BRD S3-W04, S3-A03, S3-A04, S3-A07; default Q-S3-A05-1
+    Scope:    BRD S3-W04, S3-A03, S3-A04, S3-A07; defaults Q-S3-A05-1, Q-S4-A02-1
     """
-    # Nomination in play.
-    current = current_nomination(trade)
+    # Vessels in play, newest first.
+    vessels = in_play(trade)
     # Every nomination of the trade, newest first.
     nominations = trade.nominations.select_related("extraction__email", "decided_by", "port").order_by("-pk")
+    # What each vessel in play shows.
+    shown = [{"nomination": str(item.pk)} | review_view(item) for item in vessels]
+    # The newest one alone, as a trade with one vessel reads it; empty without a vessel.
+    newest = dict(shown[0]) if shown else {"nomination": None} | review_view(None)
+    # Not a key of the trade itself.
+    newest.pop("nomination")
+    # Screen shapes.
+    return {"nominations": list(map(nomination_view, nominations)), "vessels": shown} | newest
+
+
+def review_view(nomination: VesselNomination | None) -> dict:
+    """Purpose:  The checklist, accepted lines, timeline and voyage of one vessel.
+    Inputs:   nomination - a vessel in play, or None when the trade has none.
+    Output:   {"checks", "accepted", "vesselEmails", "voyageClosed"}.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S3-W04, S3-A03, S3-A07; default Q-S4-A02-1
+    """
     # Screen shapes.
     return {
-        "nominations": [nomination_view(item) for item in nominations],
-        "checks": [check_view(line) for line in checks_of(current)],
-        "accepted": dict(current.acks) if current else {},
-        "vesselEmails": timeline_of(current),
-        "voyageClosed": bool(current and current.voyage_closed_at),
+        "checks": [check_view(line) for line in checks_of(nomination)],
+        "accepted": dict(nomination.acks) if nomination else {},
+        "vesselEmails": timeline_of(nomination),
+        "voyageClosed": bool(nomination and nomination.voyage_closed_at),
     }

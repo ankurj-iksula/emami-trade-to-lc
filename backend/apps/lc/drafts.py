@@ -1,7 +1,7 @@
 """Module: lc / making LC drafts, holding them and closing Step 5.
 createLc makes one draft per bank of the approved Treasury allocation, filled with the tranche's
-locked values. A reopened earlier step puts the drafts on hold; remakeLc cancels them (kept) and
-makes new ones. Step 5 is ready when every live LC is issued.
+locked values. A reopened earlier step puts the drafts on hold (see remake.py). Step 5 is ready when
+every live LC is issued.
 Scope: BRD S5-A01, S5-A02, S5-A03, S5-W02, S5-W06, S5-M06; defaults Q-S5-A02-1, Q-S5-A03-1,
        Q-S5-A04-1, Q-S5-A04-3
 """
@@ -12,7 +12,6 @@ from apps.core.audit import record_action
 from apps.core.engines.commands import refuse
 from apps.financing.models import BankAllocation, FinancingRequest
 from apps.lc import checks
-from apps.lc.cancel import cancel
 from apps.lc.models import LCApplication
 from apps.lc.packs import Status, live_of
 from apps.lc.sources import contract_values, last_shipment_day
@@ -24,26 +23,39 @@ CENT = Decimal("0.01")
 HOLD_REASON = "An earlier step was reopened. Make the drafts again once the allocation is approved."
 
 
-def approved_request(trade) -> FinancingRequest:
-    """Purpose:  The trade's latest approved financing request.
+def approved_lines(trade):
+    """Purpose:  The bank lines with a quantity of every approved request: one request for each vessel.
     Inputs:   trade - the trade.
-    Output:   the request.
-    Errors:   InvalidTransition when Treasury has not approved an allocation.
+    Output:   queryset of BankAllocation rows, with bank and vessel joined, in the order of the vessels.
+    Errors:   none.
     Security: OWASP A04 - no LC before Treasury approval.
-    Scope:    BRD S5-A01, S5-M06
+    Scope:    BRD S5-A01, S5-M06; default Q-S4-A02-1
     """
-    # Latest approved one.
-    request = (
-        trade.financing_requests.filter(status=FinancingRequest.Status.APPROVED)
-        .order_by("-created_at", "-pk")
-        .first()
+    # Approved requests only, and lines still active.
+    lines = BankAllocation.objects.filter(
+        request__trade=trade,
+        request__status=FinancingRequest.Status.APPROVED,
+        active=True,
+        allocated_mt__gt=0,
     )
-    # None approved.
-    if request is None:
-        # Plain sentence.
-        refuse("Treasury has not approved the bank allocation yet.", code="ALLOCATION_NOT_APPROVED")
-    # The request.
-    return request
+    # First vessel first.
+    return lines.select_related("bank", "request__nomination").order_by("request_id", "pk")
+
+
+def line_name(line: BankAllocation) -> str:
+    """Purpose:  The name of a bank line in a message.
+    Inputs:   line - the bank line with its bank and vessel.
+    Output:   the bank; with the vessel when Treasury split the contract over vessels.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S4-A02-1
+    """
+    # Only a split contract needs the vessel.
+    if line.request.vessel_mt is None:
+        # The bank alone.
+        return str(line.bank)
+    # Both.
+    return f"{line.bank} ({line.request.nomination.vessel_name})"
 
 
 def quote_values(allocation: BankAllocation) -> dict:
@@ -103,16 +115,14 @@ def open_lines(trade) -> list:
     Security: none.
     Scope:    BRD S5-A03; default Q-S5-A02-1
     """
-    # Lines of the approved request, with quantity, still active.
-    lines = (
-        approved_request(trade)
-        .allocations.filter(active=True, allocated_mt__gt=0)
-        .select_related("bank", "request__nomination")
-    )
+    # Nothing approved yet.
+    if not trade.financing_requests.filter(status=FinancingRequest.Status.APPROVED).exists():
+        # Plain sentence.
+        refuse("Treasury has not approved the bank allocation yet.", code="ALLOCATION_NOT_APPROVED")
     # Lines that already have a live draft.
     taken = set(live_of(trade).values_list("allocation_id", flat=True))
     # The rest.
-    return [line for line in lines if line.pk not in taken]
+    return [line for line in approved_lines(trade) if line.pk not in taken]
 
 
 def make_drafts(trade) -> tuple[list[str], list[str]]:
@@ -130,13 +140,13 @@ def make_drafts(trade) -> tuple[list[str], list[str]]:
         # A bank without templates is skipped.
         if checks.template_block(line.bank):
             # Named in the message.
-            skipped.append(str(line.bank))
+            skipped.append(line_name(line))
             # Next line.
             continue
         # Locked values from the sources.
         LCApplication.objects.create(**draft_values(trade, line))
         # Named in the message.
-        made.append(str(line.bank))
+        made.append(line_name(line))
     # Names for the message.
     return made, skipped
 
@@ -213,34 +223,6 @@ def create_lc(trade, _body: dict, _user) -> str:
     return create_drafts(trade)
 
 
-def remake_lc(trade, body: dict, _user) -> str:
-    """Purpose:  Command remakeLc: cancel the drafts on hold (kept) and make new ones.
-    Inputs:   trade; body {"reason"}; _user - unused.
-    Output:   the audit sentence.
-    Errors:   ValidationFailed without a reason; InvalidTransition when nothing is on hold.
-    Security: OWASP A09 - the reason is kept; old drafts are cancelled, never deleted.
-    Scope:    defaults Q-S5-A03-1, Q-S5-A04-3, Q-S5-A05-1
-    """
-    # Step 5 and a reason.
-    steps.must_be_open(trade, 5)
-    # The reason, checked by the step engine's rule.
-    reason = steps.reason_of(body)
-    # Drafts on hold.
-    held = live_of(trade).filter(status=Status.ON_HOLD)
-    # Nothing to remake.
-    if not held.exists():
-        # Plain sentence.
-        refuse("No LC draft is on hold.", code="NOTHING_ON_HOLD")
-    # The drafts, read before any of them changes.
-    old = list(held.select_related("bank", "trade"))
-    # Each one.
-    for app in old:
-        # Cancelled; the bank line is freed for the new draft.
-        cancel(app, reason)
-    # New drafts.
-    return f"Cancelled {len(old)} LC drafts on hold ({reason}). {create_drafts(trade)}"
-
-
 def reopened(trade, user) -> None:
     """Purpose:  Hook: an earlier step was reopened, so live drafts not yet issued go on hold.
     Inputs:   trade; user - who reopened.
@@ -292,16 +274,9 @@ def no_draft(trade) -> list[str]:
               the other LCs are issued.
     Scope:    BRD S5-A03, S5-A09; defaults Q-S5-A02-1, Q-S5-A04-1
     """
-    # Bank lines with a quantity in an approved request.
-    lines = BankAllocation.objects.filter(
-        request__trade=trade,
-        request__status=FinancingRequest.Status.APPROVED,
-        active=True,
-        allocated_mt__gt=0,
-    )
     # Lines that have a live draft.
     taken = live_of(trade).filter(allocation__isnull=False).values("allocation_id")
     # Banks of the others.
-    names = [str(line.bank) for line in lines.exclude(pk__in=taken).select_related("bank")]
+    names = [line_name(line) for line in approved_lines(trade).exclude(pk__in=taken)]
     # One sentence for all.
     return [f"These banks have no LC draft yet: {', '.join(names)}."] if names else []

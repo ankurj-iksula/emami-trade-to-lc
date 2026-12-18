@@ -6,6 +6,7 @@ stands although its allocation was reopened (an issued one) keeps a row of its o
 Scope: BRD S6-D04, S6-F09 to S6-F15, S6-F17; defaults Q-S6-A02-1, Q13
 """
 
+from apps.reports.facts import vessel_title
 from apps.reports.stamps import minutes
 from apps.reports.values import related
 
@@ -100,24 +101,28 @@ def tranches_of(trade) -> tuple[list[dict], str | None]:
     Security: only user-approved allocations are shown (Q-S6-M01-1).
     Scope:    default Q-S6-A02-1
     """
-    # Latest approved allocation, if any.
-    latest = latest_allocation(trade)
+    # Approved allocations: one for each vessel.
+    requests = allocations(trade)
     # LC drafts that stand: not on hold, not cancelled.
     lcs = [lc for lc in trade.lc_applications.all() if lc.status in LC_STATUS]
+    # They are approved together, so the last one gives the time.
+    approved_at = getattr(next(reversed(requests), None), "approved_at", None)
     # One part per approved bank line, then the LCs with no line; else one empty part.
-    return line_parts(latest, lcs) or [dict(EMPTY)], minutes(getattr(latest, "approved_at", None))
+    return line_parts(requests, lcs) or [dict(EMPTY)], minutes(approved_at)
 
 
-def lc_of(line, lcs: list):
+def lc_of(line, lcs: list, others: set):
     """Purpose:  Take the LC of a bank line out of the trade's standing LCs.
-    Inputs:   line - the BankAllocation; lcs - the LCs not matched yet; the one found is removed.
-    Output:   the LCApplication made from this line, else one of the same bank, else None.
+    Inputs:   line - the BankAllocation; lcs - the LCs not matched yet, the one found is removed;
+              others - ids of the trade's other bank lines: each has its own LC, also for the same bank
+              on another vessel.
+    Output:   the LCApplication made from this line, else one of the same bank with no line, else None.
     Errors:   none.
     Security: none.
-    Scope:    default Q-S6-A02-1
+    Scope:    defaults Q-S6-A02-1, Q-S4-A02-1
     """
     # LCs of the same bank; one issued before a reopening is matched this way.
-    same = [lc for lc in lcs if lc.bank_id == line.bank_id]
+    same = [lc for lc in lcs if lc.bank_id == line.bank_id and lc.allocation_id not in others]
     # The one made from this line first.
     found = min(same, key=lambda lc: lc.allocation_id != line.pk, default=None)
     # Each LC is used once only.
@@ -128,18 +133,18 @@ def lc_of(line, lcs: list):
     return found
 
 
-def latest_allocation(trade):
-    """Purpose:  The latest approved financing request (allocation) of a trade.
+def allocations(trade) -> list:
+    """Purpose:  The approved financing requests (allocations) of a trade, one for each vessel.
     Inputs:   trade - the trade with financing requests prefetched.
-    Output:   the FinancingRequest, or None.
+    Output:   the FinancingRequests, first vessel first.
     Errors:   none.
     Security: only user-approved allocations count (Q-S6-M01-1).
-    Scope:    BRD S4-A03
+    Scope:    BRD S4-A03; default Q-S4-A02-1
     """
     # Approved ones.
     approved = [item for item in trade.financing_requests.all() if item.status == "approved"]
-    # Newest.
-    return max(approved, key=lambda item: item.pk, default=None)
+    # In the order they were made.
+    return sorted(approved, key=lambda item: item.pk)
 
 
 def used_lines(request) -> list:
@@ -156,15 +161,41 @@ def used_lines(request) -> list:
     return [line for line in lines if line.active and line.allocated_mt > 0]
 
 
-def line_parts(request, lcs: list) -> list[dict]:
-    """Purpose:  Tranche parts of an allocation's bank lines, then of the LCs that have no line.
-    Inputs:   request - approved FinancingRequest or None; lcs - the trade's standing LCs.
-    Output:   one part per active line with a quantity above zero, plus one per LC left over.
+def line_parts(requests: list, lcs: list) -> list[dict]:
+    """Purpose:  Tranche parts of the allocations' bank lines, then of the LCs that have no line.
+    Inputs:   requests - approved FinancingRequests; lcs - the trade's standing LCs.
+    Output:   one part per active line with a quantity above zero, plus one per LC left over. With
+              several vessels each part names its own vessel.
     Errors:   none.
     Security: none.
-    Scope:    default Q-S6-A02-1
+    Scope:    defaults Q-S6-A02-1, Q-S4-A02-1
     """
-    # Each line with its LC.
-    parts = [allocation_tranche(line, lc_of(line, lcs)) for line in used_lines(request)]
-    # LCs that stand without a line, such as an issued LC while the allocation is open again.
-    return parts + [lc_tranche(lc) for lc in lcs]
+    # The lines of every vessel.
+    lines = [line for request in requests for line in used_lines(request)]
+    # Their ids.
+    ids = {line.pk for line in lines}
+    # A part for each.
+    parts = [
+        allocation_tranche(line, lc_of(line, lcs, ids - {line.pk})) | own_vessel(line, requests)
+        for line in lines
+    ]
+    # Then the LCs that no line took.
+    return parts + list(map(lc_tranche, lcs))
+
+
+def own_vessel(line, requests: list) -> dict:
+    """Purpose:  The vessel of a tranche when the contract ships on several.
+    Inputs:   line - the bank line; requests - every approved request of the trade.
+    Output:   {"vessel", "_vessels"} with its name, or {} with one vessel (the trade part has it).
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S6-F07; default Q-S4-A02-1
+    """
+    # The trade's own vessel is enough for one.
+    if len(requests) == 1:
+        # Nothing to add.
+        return {}
+    # The vessel of its request.
+    name = next(vessel_title(item.nomination) for item in requests if item.pk == line.request_id)
+    # Shown, and found by the vessel filter.
+    return {"vessel": name or None, "_vessels": [name]}

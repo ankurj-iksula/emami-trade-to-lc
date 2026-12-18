@@ -14,7 +14,7 @@ from apps.trades.models import Trade
 from apps.vessels.columns import columns_of
 from apps.vessels.compliance import digits_of
 from apps.vessels.models import VesselEvent, VesselNomination
-from apps.vessels.records import current_nomination, plain_name
+from apps.vessels.records import in_play, plain_name
 from apps.vessels.timeline import LIVE_LIMIT, recount
 
 # How the two compared values are brought to one form (Q-S3-A04-1).
@@ -77,12 +77,36 @@ def open_match(extraction: Extraction, trade: Trade | None) -> VesselNomination 
     if trade is None:
         # The single one, or none.
         return only_pending(extraction, values)
-    # Nomination in play on the trade.
-    current = current_nomination(trade)
-    # Pending, and the same vessel or a file that names none.
-    fits = is_open(current) and (names_no_vessel(values) or same_vessel(current, values))
-    # That one or none.
-    return current if fits else None
+    # Pending vessels of the trade.
+    waiting = list(filter(is_open, in_play(trade)))
+    # A file that names no vessel can be about any of them; else the same vessel only.
+    fits = waiting if names_no_vessel(values) else matching(waiting, values)
+    # Only when there is no doubt.
+    return single(fits)
+
+
+def matching(nominations, values: dict[str, str]) -> list[VesselNomination]:
+    """Purpose:  The nominations of the vessel a reading names.
+    Inputs:   nominations - the nominations to look in; values - the values read.
+    Output:   those whose name or IMO number agrees.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S3-A04-1
+    """
+    # By name or IMO number.
+    return [item for item in nominations if same_vessel(item, values)]
+
+
+def single(found: list[VesselNomination]) -> VesselNomination | None:
+    """Purpose:  The one nomination in a list.
+    Inputs:   found - the nominations that fit.
+    Output:   the nomination, or None for none or several.
+    Errors:   none.
+    Security: OWASP A04 - never a guess between two.
+    Scope:    default Q-S3-A04-1
+    """
+    # Exactly one.
+    return found[0] if len(found) == 1 else None
 
 
 def only_pending(extraction: Extraction, values: dict[str, str]) -> VesselNomination | None:

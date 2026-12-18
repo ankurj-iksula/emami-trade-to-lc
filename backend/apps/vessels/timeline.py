@@ -23,7 +23,7 @@ from apps.vessels.models import VesselEvent, VesselNomination
 from apps.vessels.records import (
     LIVE,
     as_datetime,
-    current_nomination,
+    in_play,
     is_named,
     plain_name,
     when_text,
@@ -254,20 +254,56 @@ def apply_event(nomination: VesselNomination, event: VesselEvent) -> None:
     nomination.save(update_fields=["eta", "etd", "discharged_mt", "acks", "updated_at"])
 
 
-def voyage_of(trade: Trade) -> VesselNomination:
-    """Purpose:  The vessel of the trade a user chose for a follow-up email.
-    Inputs:   trade - the chosen trade.
+def meant_vessel(trade: Trade, vessel_name: str) -> VesselNomination:
+    """Purpose:  The vessel of a trade an email is about.
+    Inputs:   trade - the chosen trade; vessel_name - the name in the email, from plain_name.
+    Output:   the trade's only vessel, whatever the name; with several, the one with that name.
+    Errors:   InvalidTransition when the trade has no vessel, or several and none has the name.
+    Security: OWASP A04 - never a guess between two vessels.
+    Scope:    defaults Q-S3-A06-1, Q-S4-A02-1
+    """
+    # Vessels in play.
+    vessels = in_play(trade)
+    # No vessel yet.
+    if not vessels:
+        # Plain sentence.
+        refuse("This trade has no vessel yet. Link the vessel nomination first.", code="NO_VESSEL")
+    # The only one, whatever the name.
+    if len(vessels) == 1:
+        # That one.
+        return vessels[0]
+    # With several, the one with the name.
+    return named_vessel(vessels, vessel_name)
+
+
+def named_vessel(vessels: list[VesselNomination], vessel_name: str) -> VesselNomination:
+    """Purpose:  The vessel with a name among several.
+    Inputs:   vessels - the vessels in play; vessel_name - the name in the email, from plain_name.
+    Output:   the nomination, the newest when two have the name.
+    Errors:   InvalidTransition when none has the name.
+    Security: OWASP A04 - never a guess between two vessels.
+    Scope:    default Q-S4-A02-1
+    """
+    # Those with the name.
+    fits = [item for item in vessels if is_named(item, vessel_name)]
+    # None of them.
+    if not fits:
+        # Plain sentence.
+        refuse("This email names none of the trade's vessels, so it cannot be linked.", code="NO_VESSEL")
+    # The vessel.
+    return fits[0]
+
+
+def voyage_of(trade: Trade, vessel_name: str) -> VesselNomination:
+    """Purpose:  The open voyage of the trade a user chose for a follow-up email.
+    Inputs:   trade - the chosen trade; vessel_name - the name as written in the email.
     Output:   its nomination in play.
-    Errors:   InvalidTransition when the trade has no vessel or its voyage is closed.
+    Errors:   InvalidTransition when the trade has no such vessel or its voyage is closed.
     Security: OWASP A04 - a closed voyage takes no more updates.
     Scope:    defaults Q-S3-A06-1, Q-S3-F01-1
     """
-    # Nomination in play.
-    nomination = current_nomination(trade)
-    # No vessel yet.
-    if nomination is None:
-        # Plain sentence.
-        refuse("This trade has no vessel yet. Link the vessel nomination first.", code="NO_VESSEL")
+    # The vessel.
+    nomination = meant_vessel(trade, plain_name(vessel_name))
     # Closed by a user.
     if nomination.voyage_closed_at:
         # Plain sentence.
@@ -329,8 +365,10 @@ def on_vessel_update(extraction: Extraction, trade: Trade | None = None) -> Vess
     if trade is None and forward_of(extraction.email) is not None:
         # Waits in the unlinked list.
         return None
+    # Vessel name as written.
+    name = review.values_of(extraction).get("vessel_name", "")
     # The chosen trade's vessel, else the one with that name.
-    nomination = voyage_of(trade) if trade else target_of(review.values_of(extraction).get("vessel_name", ""))
+    nomination = voyage_of(trade, name) if trade else target_of(name)
     # No single match: the email and its reading stay for a user to link.
     if nomination is None:
         # Nothing linked.

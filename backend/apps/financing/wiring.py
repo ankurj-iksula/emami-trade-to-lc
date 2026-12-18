@@ -10,7 +10,17 @@ from functools import partial
 from apps.core.engines.commands import Command, fixed_area, register
 from apps.core.roles import Area
 from apps.extraction import routing
-from apps.financing import allocation, approval, closed, closed_view, quote_edit, quotes, records, rfq
+from apps.financing import (
+    allocation,
+    approval,
+    closed,
+    closed_view,
+    quote_edit,
+    quotes,
+    records,
+    rfq,
+    split_checks,
+)
 from apps.financing.sections import financing_section
 from apps.mailbox import outbound
 from apps.mailbox.models import DocumentKind, OutboundEmail
@@ -22,6 +32,7 @@ COMMANDS = (
     ("addAllocationBank", allocation.add_bank, ("bank",), ("S4-F01", "S4-A02")),
     ("removeAllocationBank", allocation.remove_bank, ("bank",), ("S4-A06",)),
     ("setAllocation", allocation.set_allocation, ("bank", "qty"), ("S4-A02", "S4-F02")),
+    ("setVesselQuantity", split_checks.set_vessel_quantity, ("qty",), ("S4-A02", "S4-M04")),
     ("sendRfq", rfq.send_rfq, ("bank", "email"), ("S4-W03", "S4-A03")),
     ("editQuote", quote_edit.edit_quote, ("bank", "key", "value"), ("S4-A06", "S4-D03")),
     ("submitAllocation", approval.submit, (), ("S4-A06",)),

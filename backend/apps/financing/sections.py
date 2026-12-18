@@ -11,7 +11,7 @@ from apps.core.roles import Area, can_view
 from apps.financing.closed import closed_state, newest_closed
 from apps.financing.models import BankAllocation, FinancingRequest
 from apps.financing.quote_views import blank, number, quote_view, when, without_costs
-from apps.financing.records import live_request
+from apps.financing.records import live_requests
 from apps.mailbox.models import OutboundEmail
 from apps.trades.models import Trade
 
@@ -178,6 +178,8 @@ def financing_view(trade: Trade, request: FinancingRequest, lines: list | None =
             "id": str(request.pk),
             "contractNo": blank(trade.contract_reference),
             "vessel": blank(request.nomination.vessel_name),
+            "nomination": str(request.nomination_id),
+            "vesselQty": number(request.vessel_mt),
             "createdAt": when(request.created_at),
             "banks": [str(line.bank_id) for line in lines],
             "alloc": {str(line.bank_id): float(line.allocated_mt) for line in lines},
@@ -191,23 +193,23 @@ def financing_view(trade: Trade, request: FinancingRequest, lines: list | None =
 
 
 def financing_section(trade: Trade, user) -> dict:
-    """Purpose:  Section "financing" of the trade screen; null when the trade has no request.
+    """Purpose:  Sections "financing" and "financings" of the trade screen.
     Inputs:   trade - the trade; user - who asks.
-    Output:   {"financing": Financing dict or None}: the live request, else the newest closed one,
-              with closedReason and closedAt; costs are null for users without the financing view
-              right.
+    Output:   {"financings": the live request of each vessel, newest first, else the newest closed one;
+              "financing": the first of them, or None}; costs are null for users without the financing
+              view right.
     Errors:   none.
     Security: OWASP A01 - funding codes, confirmation cost, margin and reference rate only for
               financing viewers (default Q-S6-A06-1).
-    Scope:    SOW step 4
+    Scope:    SOW step 4; default Q-S4-A02-1
     """
-    # The live request, else the newest closed one.
-    request = live_request(trade) or newest_closed(trade)
-    # Nothing to show.
-    if request is None:
-        # Null section.
-        return {"financing": None}
-    # Screen shape.
-    view = financing_view(trade, request)
+    # The live requests, else the newest closed one, if any.
+    requests = live_requests(trade) or list(filter(None, [newest_closed(trade)]))
+    # Screen shapes.
+    views = [financing_view(trade, request) for request in requests]
     # Costs only for financing viewers.
-    return {"financing": view if can_view(user, Area.FINANCING) else without_costs(view)}
+    if not can_view(user, Area.FINANCING):
+        # Hidden.
+        views = [without_costs(view) for view in views]
+    # All of them, and the first one alone.
+    return {"financing": next(iter(views), None), "financings": views}

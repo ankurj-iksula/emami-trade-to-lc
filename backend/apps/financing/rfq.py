@@ -117,16 +117,16 @@ def draft_of(body: dict, bank: Bank, trade: Trade) -> outbound.Draft:
     )
 
 
-def rfq_line(trade: Trade, bank: Bank) -> BankAllocation:
+def rfq_line(trade: Trade, bank: Bank, body: dict) -> BankAllocation:
     """Purpose:  The allocation line an RFQ is for: the bank on the open allocation, with a quantity.
-    Inputs:   trade - the trade; bank - the bank.
+    Inputs:   trade - the trade; bank - the bank; body - the command, see open_request.
     Output:   the line.
     Errors:   InvalidTransition when the bank has no quantity or is not set up for RFQs.
     Security: OWASP A04.
     Scope:    BRD S4-A03; defaults Q-S4-A03-1, Q-S4-M01-1
     """
     # Open request.
-    request = open_request(trade)
+    request = open_request(trade, body)
     # The bank's active line with a quantity.
     line = BankAllocation.objects.filter(request=request, bank=bank, active=True, allocated_mt__gt=0).first()
     # One RFQ per bank on the allocation.
@@ -154,7 +154,7 @@ def send_rfq(trade: Trade, body: dict, user) -> str:
     # Checked bank and its line.
     bank = bank_of(body)
     # Line on the open allocation.
-    line = rfq_line(trade, bank)
+    line = rfq_line(trade, bank, body)
     # Draft checked before anything is stored.
     draft = draft_of(body, bank, trade)
     # The server adds the reference the bank's reply is matched by.

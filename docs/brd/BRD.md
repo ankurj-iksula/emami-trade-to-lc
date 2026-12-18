@@ -111,7 +111,7 @@ Rows by kind and step:
 | Total | 29 | 26 | 34 | 40 | 71 | 41 | 65 | 306 |
 
 - Rows: 306. In the build: 248. Not in the build: 37. Not a build item: 21.
-- Acceptance criteria: 551, on the 248 rows in the build.
+- Acceptance criteria: 553, on the 248 rows in the build.
 - Open questions: 130, of which 63 are blocking and 67 are not. Each has a default the build follows (section 8).
 - Rows with a conflict between sources: 67 (section 9).
 <!-- SUMMARY:END -->

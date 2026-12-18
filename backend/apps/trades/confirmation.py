@@ -200,9 +200,9 @@ def open_field(trade: Trade, body: dict):
     return review.field_of(tc_reading(trade), body["key"])
 
 
-def choose_commodity(trade: Trade, value) -> Change:
+def choose_commodity(trade: Trade, value, _body: dict) -> Change:
     """Purpose:  Store the Commodity Master record the user chose, while Step 1 is open.
-    Inputs:   trade; value - the record's id, or "" to clear the choice.
+    Inputs:   trade; value - the record's id, or "" to clear the choice; _body - unused.
     Output:   the Change for the audit trail.
     Errors:   InvalidTransition when Step 1 is closed; ValidationFailed for an unknown record.
     Security: OWASP A04 - no change after approval.

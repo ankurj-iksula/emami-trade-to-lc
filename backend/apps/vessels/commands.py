@@ -17,9 +17,9 @@ from apps.extraction.models import Extraction
 from apps.trades import steps
 from apps.trades.models import Trade
 from apps.vessels.checklist import line_to_accept
+from apps.vessels.fleet import keep, open_nomination
 from apps.vessels.intake import link
 from apps.vessels.models import VesselEvent, VesselNomination
-from apps.vessels.records import current_nomination
 
 # Longest reason kept, the size of the audit note.
 REASON_MAX = 300
@@ -125,7 +125,7 @@ def reason_text(value) -> str:
 
 def ack_condition(trade: Trade, body: dict, _user) -> str:
     """Purpose:  Command ackCondition: accept a flagged or check-by-hand line with a reason, or withdraw it.
-    Inputs:   trade; body {"rule", "reason" (null withdraws)}; _user - unused.
+    Inputs:   trade; body {"rule", "reason" (null withdraws), "nomination" with several vessels}; _user.
     Output:   audit sentence with the reason.
     Errors:   InvalidTransition after Step 3 or when the line is a pass; NotFound.
     Security: OWASP A09 - the reason is kept in the audit trail.
@@ -133,8 +133,8 @@ def ack_condition(trade: Trade, body: dict, _user) -> str:
     """
     # Before approval only.
     not_done(trade)
-    # Nomination in play and the line named.
-    nomination, rule = open_nomination(trade), str(body["rule"])[:64]
+    # The vessel and the line named.
+    nomination, rule = vessel_of(trade, body), str(body["rule"])[:64]
     # Withdraw.
     if body["reason"] is None:
         # Forget the acceptance.
@@ -167,22 +167,32 @@ def save_acks(nomination: VesselNomination, sentence: str) -> str:
     return sentence
 
 
-def open_nomination(trade: Trade) -> VesselNomination:
-    """Purpose:  The trade's nomination in play, for a command that needs one.
-    Inputs:   trade - the trade.
+def vessel_of(trade: Trade, body: dict) -> VesselNomination:
+    """Purpose:  The vessel in play a command is about.
+    Inputs:   trade - the trade; body - with "nomination" when the trade has several vessels.
     Output:   the nomination.
-    Errors:   NotFound when none is linked.
-    Security: none.
-    Scope:    SOW step 3
+    Errors:   see fleet.open_nomination; ValidationFailed for a bad id.
+    Security: OWASP A01 - only this trade's own nominations are found.
+    Scope:    SOW step 3; default Q-S4-A02-1
     """
-    # Nomination in play.
-    nomination = current_nomination(trade)
-    # None linked yet.
-    if nomination is None:
-        # Plain message.
-        raise NotFound(code="NOMINATION_NOT_FOUND", message="No vessel is nominated for this trade yet.")
-    # Found.
-    return nomination
+    # The one named, if any.
+    named = nomination_for(trade, body) if body.get("nomination") else None
+    # It must be in play.
+    return open_nomination(trade, named)
+
+
+def keep_vessel(trade: Trade, body: dict, _user) -> str:
+    """Purpose:  Command keepVessel: the contract also ships on the vessel that was substituted.
+    Inputs:   trade; body {"nomination"}; _user - unused.
+    Output:   audit sentence.
+    Errors:   InvalidTransition after Step 3 or when the vessel was not substituted; NotFound.
+    Security: OWASP A01 - see nomination_for.
+    Scope:    default Q-S4-A02-1
+    """
+    # Before approval only.
+    not_done(trade)
+    # Back in play beside the others.
+    return keep(trade, nomination_for(trade, body))
 
 
 def not_accept(nomination: VesselNomination, reason: str, user) -> None:
@@ -263,8 +273,8 @@ def close_voyage(trade: Trade, body: dict, _user) -> str:
     Security: OWASP A09.
     Scope:    BRD S3-A07; default Q-S3-A07-1 (the system never closes a voyage on its own)
     """
-    # Checked reason and the nomination in play.
-    reason, nomination = reason_text(body["reason"]), open_nomination(trade)
+    # Checked reason and the vessel.
+    reason, nomination = reason_text(body["reason"]), vessel_of(trade, body)
     # Only an approved vessel with an open voyage.
     if nomination.status != VesselNomination.Status.APPROVED or nomination.voyage_closed_at:
         # Plain sentence.
@@ -293,5 +303,7 @@ def register_commands() -> None:
     register(Command("rejectVessel", area, reject_vessel, ("nomination", "reason"), ("S3-W07", "S3-A05")))
     # Port change.
     register(Command("acceptPortChange", area, accept_port_change, ("event",), ("S3-F06", "S3-A06")))
+    # One contract on several vessels.
+    register(Command("keepVessel", area, keep_vessel, ("nomination",), ("S3-A02", "S4-A02")))
     # Voyage closed.
     register(Command("closeVoyage", area, close_voyage, ("reason",), ("S3-A07",)))

@@ -17,8 +17,9 @@ from apps.trades.links import trade_by_contract, trade_by_tc
 from apps.trades.models import Trade
 from apps.vessels import latest_q88
 from apps.vessels.columns import columns_of
+from apps.vessels.fleet import decided, replace_earlier
 from apps.vessels.models import VesselEvent, VesselNomination
-from apps.vessels.records import current_nomination
+from apps.vessels.records import current_nomination, in_play
 from apps.vessels.timeline import forget_lines
 
 # Checklist lines that compare the vessel with the contract.
@@ -173,22 +174,18 @@ def link(nomination: VesselNomination, trade: Trade | None, confirmed: bool = Fa
     Output:   True when linked; False when it stays unlinked.
     Errors:   none.
     Security: OWASP A09 - the link and every substitution are in the trade's history.
-    Scope:    BRD S3-F09; defaults Q6, Q-S3-F09-1; a substitute never overwrites (S3-O01)
+    Scope:    BRD S3-F09; defaults Q6, Q-S3-F09-1, Q-S4-A02-1; a substitute never overwrites (S3-O01)
     """
-    # The trade's nomination in play, if any.
-    current = current_nomination(trade)
     # No trade, or the vessel is already approved: a person decides.
-    if trade is None or (current and current.status == VesselNomination.Status.APPROVED):
+    if trade is None or decided(trade):
         # Kept unlinked; the history of the trade says so when there is one.
         note = f"Vessel nomination not linked to a trade yet: {nomination.vessel_name or 'name not found'}"
         # History entry.
         record_action(None, "NOMINATION_UNLINKED", trade or nomination, note)
         # Not linked.
         return False
-    # An earlier pending nomination is kept as substituted.
-    VesselNomination.objects.filter(trade=trade, status=VesselNomination.Status.PENDING).update(
-        status=VesselNomination.Status.REPLACED
-    )
+    # The one earlier pending nomination is kept as substituted.
+    replace_earlier(trade)
     # Link.
     nomination.trade, nomination.link_confirmed = trade, confirmed
     # Save two columns.
@@ -240,18 +237,14 @@ def on_vessel_nomination(extraction: Extraction, trade: Trade | None = None) -> 
     return nomination
 
 
-def forget_contract_lines(nomination: VesselNomination | None) -> None:
+def forget_contract_lines(nomination: VesselNomination) -> None:
     """Purpose:  Withdraw the reasons of the two lines that compare the vessel with the contract.
-    Inputs:   nomination - the nomination in play, or None.
+    Inputs:   nomination - a vessel in play.
     Output:   none.
     Errors:   none.
     Security: OWASP A04 - a reason given before the contract was approved never covers its values.
     Scope:    defaults Q6, Q-S3-A05-1
     """
-    # Nothing nominated yet.
-    if nomination is None:
-        # Done.
-        return
     # Every other reason stays.
     forget_lines(nomination, CONTRACT_LINES)
     # Save two columns.
@@ -267,7 +260,9 @@ def link_waiting(trade: Trade, _user) -> None:
     Scope:    default Q6 (stored first, linked when possible)
     """
     # Reasons given before the contract was approved do not cover its quantity and port.
-    forget_contract_lines(current_nomination(trade))
+    for vessel in in_play(trade):
+        # Each vessel of the contract.
+        forget_contract_lines(vessel)
     # Without a reference nothing can match.
     if not trade.contract_reference:
         # Nothing to link.

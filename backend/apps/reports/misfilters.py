@@ -52,7 +52,7 @@ TESTS = {
         value == row["_commodityId"] if value.isdigit() else has_text(value, row["commodity"])
     ),
     "bank": lambda row, value: row["bank"] == value,
-    "vessel": lambda row, value: plain_name(value) == plain_name(row["vessel"]) != "",
+    "vessel": lambda row, value: plain_name(value) in set(map(plain_name, row["_vessels"])) - {""},
     "stage": lambda row, value: row["stage"] == value,
     "status": lambda row, value: row["lcStatus"] == value,
     "from": lambda row, value: "" < received_day(row) >= value,

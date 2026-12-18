@@ -51,6 +51,8 @@ def substitute(world) -> str:
     allocate(world, 5000)
     # The first vessel's request.
     old_id = financing(world["a"], world["trade"])["id"]
+    # The first vessel is substituted.
+    world["trade"].nominations.update(status=VesselNomination.Status.REPLACED)
     # A new approved vessel.
     VesselNomination.objects.create(trade=world["trade"], vessel_name="MT TEST MOON", status="approved")
     # Step 3's hook opens the new request and closes the old one.
@@ -114,6 +116,8 @@ def test_closed_financing_keeps_queries_constant(at_step_4, make_user, django_as
     """The closed requests and their bank lines are read in a fixed number of queries."""
     # Vessel replaced twice, so two requests are closed.
     substitute(at_step_4)
+    # The second one is substituted too.
+    at_step_4["trade"].nominations.update(status=VesselNomination.Status.REPLACED)
     # A third vessel.
     VesselNomination.objects.create(trade=at_step_4["trade"], vessel_name="MT TEST SUN", status="approved")
     # Hook again.

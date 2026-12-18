@@ -29,8 +29,8 @@ class ReviewedDoc:
     area: Area
     # Finds the open field the body names; raises when the step is not open.
     field_for: Callable[[Trade, dict], ExtractedField]
-    # Setters of values the user chooses from a master instead of reading them, by key.
-    choices: dict[str, Callable[[Trade, object], Change]] = field(default_factory=dict)
+    # Setters of values the user chooses from a master, by key; each gets the trade, value and command.
+    choices: dict[str, Callable[[Trade, object, dict], Change]] = field(default_factory=dict)
     # What else must follow when a value changed, if anything.
     changed: Callable[[Trade, dict], None] | None = None
     # A field with no value cannot be ticked; the user fills it (Q-S3-M01-1).
@@ -130,7 +130,7 @@ def edit_field(trade: Trade, body: dict, _user) -> Change:
     # Chosen from the master.
     if choose:
         # Through its setter.
-        return choose(trade, body["value"])
+        return choose(trade, body["value"], body)
     # Changed through the engine.
     return followed(trade, body, review.set_value(field_in(trade, body), body["value"]))
 
@@ -148,7 +148,7 @@ def revert_field(trade: Trade, body: dict, _user) -> Change:
     # Chosen from the master: cleared.
     if choose:
         # Through its setter.
-        return choose(trade, "")
+        return choose(trade, "", body)
     # Put back through the engine.
     return followed(trade, body, review.revert(field_in(trade, body)))
 

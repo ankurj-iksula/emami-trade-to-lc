@@ -49,12 +49,24 @@ def current_nomination(trade: Trade | None) -> VesselNomination | None:
     Security: none.
     Scope:    SOW step 3
     """
+    # Newest of those in play.
+    return next(iter(in_play(trade)), None)
+
+
+def in_play(trade: Trade | None) -> list[VesselNomination]:
+    """Purpose:  Every vessel of a trade that is pending or approved, newest first.
+    Inputs:   trade - the trade, or None.
+    Output:   the nominations; more than one only when a user said the contract ships on several vessels.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S4-A02-1
+    """
     # No trade, no nomination.
     if trade is None or trade.pk is None:
         # Nothing to find.
-        return None
-    # Newest live one.
-    return trade.nominations.filter(status__in=LIVE).order_by("-pk").first()
+        return []
+    # Live ones.
+    return list(trade.nominations.filter(status__in=LIVE).order_by("-pk"))
 
 
 def as_datetime(value: str) -> datetime | None:

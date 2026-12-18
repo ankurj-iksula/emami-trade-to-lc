@@ -22,12 +22,12 @@ from apps.vessels.commands import (
     nomination_for,
     not_accept,
     not_done,
-    open_nomination,
     register_commands,
 )
+from apps.vessels.fleet import open_nomination, vessel_label
 from apps.vessels.intake import link_waiting
 from apps.vessels.models import VesselNomination
-from apps.vessels.records import current_nomination
+from apps.vessels.records import in_play
 from apps.vessels.views import card, section
 
 
@@ -39,12 +39,28 @@ def ready(trade: Trade) -> list[str]:
     Security: OWASP A04 - the state is checked on the server.
     Scope:    BRD S3-A05; defaults Q-S3-A02-1, Q-S3-A05-1, Q-S3-F06-1
     """
-    # Nomination in play.
-    nomination = current_nomination(trade)
+    # Vessels in play.
+    vessels = in_play(trade)
     # Nothing linked.
-    if nomination is None:
+    if not vessels:
         # Plain reason.
         return ["No vessel nomination is linked to this trade yet."]
+    # One vessel: its reasons as they are.
+    if len(vessels) == 1:
+        # No name needed.
+        return vessel_reasons(vessels[0])
+    # Several: each reason with its vessel.
+    return [f"{vessel_label(item)}: {reason}" for item in vessels for reason in vessel_reasons(item)]
+
+
+def vessel_reasons(nomination: VesselNomination) -> list[str]:
+    """Purpose:  Reasons one vessel cannot be approved yet.
+    Inputs:   nomination - a vessel in play.
+    Output:   reasons; empty when ready.
+    Errors:   none.
+    Security: none.
+    Scope:    defaults Q-S3-A02-1, Q-S3-A05-1, Q-S3-F06-1, Q-S4-A02-1
+    """
     # Fields and the port choice first.
     reasons = field_reasons(nomination) + port_choice.reasons(nomination)
     # Then the lines without a reason.
@@ -54,69 +70,59 @@ def ready(trade: Trade) -> list[str]:
 
 
 def approved(trade: Trade, user) -> None:
-    """Purpose:  Hook: the vessel is approved; its reading is confirmed.
+    """Purpose:  Hook: every vessel in play is approved; its reading is confirmed.
     Inputs:   trade; user - who approved.
     Output:   none.
     Errors:   none.
     Security: OWASP A09 - who approved and when are kept.
     Scope:    BRD S3-A05
     """
-    # Nomination in play.
-    nomination = current_nomination(trade)
-    # Nothing to approve.
-    if nomination is None:
-        # Done.
-        return
-    # Decision.
-    nomination.status, nomination.decided_by = VesselNomination.Status.APPROVED, user
-    # When.
-    nomination.decided_at = timezone.now()
-    # Save.
-    nomination.save()
-    # Reading confirmed by the approver.
-    review.close(nomination.extraction, Extraction.Status.CONFIRMED, user)
+    # All vessels of the contract together.
+    for nomination in in_play(trade):
+        # Decision.
+        nomination.status, nomination.decided_by = VesselNomination.Status.APPROVED, user
+        # When.
+        nomination.decided_at = timezone.now()
+        # Save.
+        nomination.save()
+        # Reading confirmed by the approver.
+        review.close(nomination.extraction, Extraction.Status.CONFIRMED, user)
 
 
 def rejected(trade: Trade, reason: str, user) -> None:
-    """Purpose:  Hook on rejectStep 3: the vessel in play is not accepted.
+    """Purpose:  Hook on rejectStep 3: no vessel in play is accepted. One of several: rejectVessel.
     Inputs:   trade; reason - why; user - who decided.
     Output:   none.
     Errors:   none.
     Security: none.
     Scope:    BRD S3-W07 (the seller must nominate another vessel; no email is sent)
     """
-    # Nomination in play.
-    nomination = current_nomination(trade)
-    # Only a pending one.
-    if nomination is not None and nomination.status == VesselNomination.Status.PENDING:
+    # Pending ones only.
+    for nomination in trade.nominations.filter(status=VesselNomination.Status.PENDING):
         # Same record as rejectVessel.
         not_accept(nomination, reason, user)
 
 
 def reopened(trade: Trade, user) -> None:
-    """Purpose:  Hook: an approved vessel goes back to pending when Step 3 or an earlier step reopens.
+    """Purpose:  Hook: approved vessels go back to pending when Step 3 or an earlier step reopens.
     Inputs:   trade; user - who reopened.
     Output:   none.
     Errors:   none.
     Security: none.
     Scope:    SOW step 3
     """
-    # Nomination in play.
-    nomination = current_nomination(trade)
-    # Only an approved one changes.
-    if nomination is None or nomination.status != VesselNomination.Status.APPROVED:
-        # Done.
-        return
-    # Back to pending; the decision fields clear.
-    nomination.status, nomination.decided_by, nomination.decided_at = (
-        VesselNomination.Status.PENDING,
-        None,
-        None,
-    )
-    # Save.
-    nomination.save()
-    # Reading open for review again.
-    review.close(nomination.extraction, Extraction.Status.READY, user)
+    # Only approved ones change.
+    for nomination in trade.nominations.filter(status=VesselNomination.Status.APPROVED):
+        # Back to pending; the decision fields clear.
+        nomination.status, nomination.decided_by, nomination.decided_at = (
+            VesselNomination.Status.PENDING,
+            None,
+            None,
+        )
+        # Save.
+        nomination.save()
+        # Reading open for review again.
+        review.close(nomination.extraction, Extraction.Status.READY, user)
 
 
 def field_nomination(trade: Trade, body: dict) -> VesselNomination:

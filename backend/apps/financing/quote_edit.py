@@ -41,7 +41,7 @@ def quote_line(trade: Trade, body: dict) -> BankAllocation:
     Scope:    BRD S4-A06
     """
     # Open request and checked bank.
-    request, bank = open_request(trade), bank_of(body)
+    request, bank = open_request(trade, body), bank_of(body)
     # The bank's active line.
     line = (
         BankAllocation.objects.filter(request=request, bank=bank, active=True).select_related("bank").first()

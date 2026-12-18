@@ -72,26 +72,47 @@ def bank_id_of(body: dict) -> int:
     return int(text)
 
 
+def packs_named(trade, body: dict) -> list[LCApplication]:
+    """Purpose:  The live packs of a trade a command can mean.
+    Inputs:   trade - the trade; body - with "bank", and with "lc" when one pack is named.
+    Output:   the bank's live packs, or only the one named.
+    Errors:   ValidationFailed for a bad bank id.
+    Security: OWASP A01 - only packs of this trade.
+    Scope:    SOW step 5; default Q-S4-A02-1
+    """
+    # The bank's live packs.
+    packs = live_of(trade).select_related("bank", "trade", "allocation").filter(bank_id=bank_id_of(body))
+    # The id named, if any.
+    named = str(body.get("lc") or "")
+    # That one only, when named.
+    return [app for app in packs if named in ("", str(app.pk))]
+
+
 def open_pack(trade, body: dict) -> LCApplication:
     """Purpose:  The live pack a Step 5 command is about, while Step 5 is open.
-    Inputs:   trade - the trade; body - the command body with "bank".
+    Inputs:   trade - the trade; body - the command body with "bank", and "lc" (the pack's id) when the
+              bank has a pack for more than one vessel.
     Output:   the LC application.
-    Errors:   InvalidTransition when Step 5 is not open; NotFound when the bank has no live pack.
-    Security: OWASP A01 - only packs of this trade, only while the step is open.
-    Scope:    SOW step 5
+    Errors:   InvalidTransition when Step 5 is not open, or when two packs fit and none is named;
+              NotFound when the bank has no live pack.
+    Security: OWASP A01 - only packs of this trade, only while the step is open; A04 - never a guess
+              between two packs.
+    Scope:    SOW step 5; default Q-S4-A02-1
     """
     # Step 5 must be open.
     steps.must_be_open(trade, 5)
-    # The bank's live pack on this trade.
-    app = (
-        live_of(trade).select_related("bank", "trade", "allocation").filter(bank_id=bank_id_of(body)).first()
-    )
+    # Those the command can mean.
+    fits = packs_named(trade, body)
     # None for this bank.
-    if app is None:
+    if not fits:
         # Plain message.
         raise NotFound(code="PACK_NOT_FOUND", message="This bank has no LC draft on this trade.")
+    # One for each of several vessels.
+    if len(fits) > 1:
+        # 409.
+        refuse("This bank has an LC for more than one vessel. Choose the LC.", code="PACK_NOT_NAMED")
     # Found.
-    return app
+    return fits[0]
 
 
 def require_state(app: LCApplication, allowed: set, message: str) -> None:

@@ -1,7 +1,6 @@
 """Module: financing / bank allocation.
-Treasury adds banks from the Bank Master, splits the contract quantity across them, and the split is
-checked against the contract band and the quotes. The checks live in one function (split_open) that
-submission and approval both use.
+Treasury adds banks from the Bank Master and splits the contract quantity across them. The checks of
+the split are in split_checks.py.
 Scope: SOW step 4, BRD S4-W02, S4-W06, S4-F01, S4-F02, S4-F09, S4-A02, S4-A06;
        defaults Q9, Q-S4-F03-1, Q-S4-F08-1 in docs/OPEN_QUESTIONS.md
 """
@@ -11,11 +10,9 @@ from decimal import Decimal
 
 from apps.core.errors import NotFound, ValidationFailed
 from apps.financing.models import BankAllocation, FinancingRequest
-from apps.financing.quote_checks import quote_reasons
-from apps.financing.records import allocated_total, open_request
+from apps.financing.records import open_request
 from apps.masters.models import Bank
 from apps.trades.models import Trade
-from apps.trades.values import first_number
 
 # A bank id as the screen sends it: digits only.
 BANK_ID = re.compile(r"\d{1,9}")
@@ -104,7 +101,7 @@ def add_bank(trade: Trade, body: dict, _user) -> str:
     Scope:    BRD S4-F01, S4-A08
     """
     # Open request and checked bank.
-    request, bank = open_request(trade), bank_of(body)
+    request, bank = open_request(trade, body), bank_of(body)
     # Line made or put back.
     line_of(request, bank)
     # Audit sentence.
@@ -120,7 +117,7 @@ def remove_bank(trade: Trade, body: dict, _user) -> str:
     Scope:    BRD S4-A06, S4-A08
     """
     # Open request and checked bank.
-    request, bank = open_request(trade), bank_of(body)
+    request, bank = open_request(trade, body), bank_of(body)
     # Active line of that bank.
     changed = BankAllocation.objects.filter(request=request, bank=bank, active=True).update(active=False)
     # Not on the allocation.
@@ -140,7 +137,7 @@ def set_allocation(trade: Trade, body: dict, _user) -> str:
     Scope:    BRD S4-A02, S4-F01, S4-F02, S4-A08
     """
     # Open request, checked bank and quantity.
-    request, bank, qty = open_request(trade), bank_of(body), qty_of(body)
+    request, bank, qty = open_request(trade, body), bank_of(body), qty_of(body)
     # The bank's line; a bank not yet on the allocation is added.
     line = line_of(request, bank)
     # New quantity.
@@ -149,63 +146,3 @@ def set_allocation(trade: Trade, body: dict, _user) -> str:
     line.save(update_fields=["allocated_mt", "updated_at"])
     # Audit sentence.
     return f"Set {bank.name} to {mt(qty)} MT"
-
-
-def band(trade: Trade) -> tuple[Decimal, Decimal] | None:
-    """Purpose:  The allowed split total: contract quantity plus or minus the contract tolerance.
-    Inputs:   trade - the trade.
-    Output:   (lowest, highest) in MT, or None when the contract quantity is not known.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S4-F02, S4-F09; default Q9 (tolerance in percent; no tolerance means exact)
-    """
-    # Unknown quantity: nothing to check against.
-    if trade.quantity_mt is None:
-        # Not known.
-        return None
-    # Tolerance percent as written, for example "+/- 2%".
-    part = trade.quantity_mt * (first_number(trade.tolerance) or 0) / 100
-    # Both ends.
-    return trade.quantity_mt - part, trade.quantity_mt + part
-
-
-def split_reasons(trade: Trade, request: FinancingRequest) -> list[str]:
-    """Purpose:  Say why the split total cannot be approved, if it cannot.
-    Inputs:   trade - the trade; request - its request.
-    Output:   reasons; empty when the total is inside the band.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S4-W02, S4-A02, S4-A06; default Q9
-    """
-    # Allowed range.
-    limits = band(trade)
-    # No quantity on the trade.
-    if limits is None:
-        # Plain reason.
-        return ["The contract quantity is not known, so the bank split cannot be checked."]
-    # Current total.
-    total = allocated_total(request)
-    # Inside the band.
-    if limits[0] <= total <= limits[1]:
-        # Nothing to say.
-        return []
-    # Plain reason with the numbers.
-    return [
-        f"The bank split totals {mt(total)} MT. It must be between {mt(limits[0])} and {mt(limits[1])} MT."
-    ]
-
-
-def split_open(trade: Trade, request: FinancingRequest | None) -> list[str]:
-    """Purpose:  Reasons the allocation cannot be submitted or approved yet.
-    Inputs:   trade - the trade; request - its live request, or None.
-    Output:   reasons; empty when the split and the quotes are in order.
-    Errors:   none.
-    Security: OWASP A04 - the same check on submission and on approval.
-    Scope:    BRD S4-W06, S4-A06; defaults Q9, Q-S4-F03-1, Q-S4-F08-1
-    """
-    # Nothing to check.
-    if request is None:
-        # Plain reason.
-        return ["There is no financing request for this trade."]
-    # Split, then quotes.
-    return split_reasons(trade, request) + quote_reasons(request)
