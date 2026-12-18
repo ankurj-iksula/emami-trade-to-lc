@@ -75,29 +75,33 @@ interface RowProps {
   extra?: ReactNode;
   /** Text for an empty value and the line under it, when "Not found" does not fit (a choice from a master). */
   empty?: { text: string; hint?: string };
+  /** The value is chosen by the user (a master record), not read from the document. */
+  choice?: boolean;
+  /** An empty value needs nothing from the user any more, so it is shown quietly and not counted. */
+  settled?: boolean;
 }
 
 /** One extracted field: value, confidence, not found state, how it was read, and the user's actions. */
-export function FieldRow({ doc, f, editable, required, display = (v) => v, editor, extra, empty }: RowProps) {
+export function FieldRow({ doc, f, editable, required, display = (v) => v, editor, extra, empty, choice, settled }: RowProps) {
   const { th, act, busy } = useWork();
   const [edit, setEdit] = useState<string | null>(null);
   const label = fieldLabel(doc, f.key);
   const save = async () => {
     if (edit == null) return;
     const v = edit.trim();
-    if (v && v !== f.value) await act({ type: 'editField', doc, key: f.key, value: v }, `${label} changed`, { undo: { type: 'revertField', doc, key: f.key } });
+    if (v && v !== f.value) await act({ type: 'editField', doc, key: f.key, value: v }, `${label} changed`, { undo: choice && f.value ? { type: 'editField', doc, key: f.key, value: f.value } : { type: 'revertField', doc, key: f.key } });
     setEdit(null);
   };
   const diffOpen = f.bodyValue != null && !f.checked;
   const blocking = !!required && !f.value && !f.manual;
   const checkedMark = <span className="inline-flex h-8 items-center gap-1 text-sm font-medium text-ok"><Icon name="check" />Checked</span>;
   return (
-    <li data-open={!f.checked || undefined} className={cn('grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-1.5 border-b border-line px-5 py-3 last:border-b-0 sm:grid-cols-[11rem_minmax(0,1fr)_3.5rem_2rem_10rem] sm:items-start',
+    <li data-open={(!f.checked && !settled) || undefined} className={cn('grid grid-cols-[minmax(0,1fr)] gap-x-3 gap-y-1.5 border-b border-line px-5 py-3 last:border-b-0 sm:grid-cols-[11rem_minmax(0,1fr)_3.5rem_2rem_10rem] sm:items-start',
       blocking ? 'bg-bad-soft/60' : diffOpen && 'bg-warn-soft/40')}>
       <div className="flex min-w-0 items-start gap-2 pt-0.5 text-sm text-ink-600">
-        <span aria-hidden="true" className={cn('mt-1.5 size-1.5 shrink-0 rounded-full', f.checked ? 'bg-transparent max-sm:hidden' : 'bg-warn-dot')} />
+        <span aria-hidden="true" className={cn('mt-1.5 size-1.5 shrink-0 rounded-full', f.checked || settled ? 'bg-transparent max-sm:hidden' : 'bg-warn-dot')} />
         <span className="min-w-0">
-          {label}{!f.checked && <span className="sr-only"> (to check)</span>}
+          {label}{!f.checked && !settled && <span className="sr-only"> (to check)</span>}
           {blocking && <span className="block text-xs font-medium text-bad">Required</span>}
         </span>
       </div>
@@ -112,6 +116,7 @@ export function FieldRow({ doc, f, editable, required, display = (v) => v, edito
       ) : (
         <div className="min-w-0">
           {f.value ? <div className="break-words text-base font-medium text-ink-950">{display(f.value)}</div>
+            : settled ? <div className="text-base text-ink-500">{empty?.text}</div>
             : <StateText tone={required ? 'bad' : 'warn'}>{empty?.text ?? `Not found in the ${DOC_NAME[doc]}`}</StateText>}
           {(f.manual || f.worked) && <div className="mt-1 flex flex-wrap items-center gap-2">
             {f.manual && <Badge tone="neutral" icon="edit">Entered by hand</Badge>}
@@ -120,8 +125,8 @@ export function FieldRow({ doc, f, editable, required, display = (v) => v, edito
           {f.worked && f.raw && <div className="mt-1 text-sm text-ink-600">Worked out from &quot;{f.raw}&quot; in the {DOC_NAME[doc]}. Check the date.</div>}
           {f.edited && <div className="mt-1 text-sm text-ink-500">Changed from <span className="line-through">{f.original ? display(f.original) : 'empty'}</span>{f.editedBy && <> by {f.editedBy}{f.editedAt && <>, {when(f.editedAt)}</>}</>}</div>}
           {f.manual && !f.edited && f.editedBy && <div className="mt-1 text-sm text-ink-500">Typed by {f.editedBy}{f.editedAt && <>, {when(f.editedAt)}</>}</div>}
-          {f.raw && !f.worked && !f.edited && !(doc === 'tc' && f.key === 'commodityMaster') && <div className="mt-1 text-sm text-ink-500">Read as: {f.raw}</div>}
-          {!f.value && !f.manual && <div className="mt-1 text-sm text-ink-600">{empty ? empty.hint : required ? 'Type it from the original document. You cannot confirm without it.' : editable ? 'Type it if the document gives it, or confirm that it is not there.' : 'The document does not give it.'}</div>}
+          {f.raw && !f.worked && !f.edited && !choice && <div className="mt-1 text-sm text-ink-500">Read as: {f.raw}</div>}
+          {!f.value && !f.manual && !(empty && !empty.hint) && <div className="mt-1 text-sm text-ink-600">{empty ? empty.hint : required ? 'Type it from the original document. You cannot confirm without it.' : editable ? 'Type it if the document gives it, or confirm that it is not there.' : 'The document does not give it.'}</div>}
           {f.bodyValue != null && (diffOpen ? (
             <div className="mt-2 text-sm text-ink-800">
               <StateText tone="warn">The email body and the PDF differ</StateText>
@@ -144,7 +149,7 @@ export function FieldRow({ doc, f, editable, required, display = (v) => v, edito
         <div className="flex h-8 items-center sm:justify-self-center">
           {editable && edit == null && (f.edited || f.manual
             ? <IconButton size="sm" icon="undo" label={`Undo change to ${label}`} onClick={() => act({ type: 'revertField', doc, key: f.key }, `${label} restored`)} />
-            : <IconButton size="sm" icon="edit" label={f.value ? `Edit ${label}` : `Type ${label}`} onClick={() => setEdit(f.value)} />)}
+            : <IconButton size="sm" icon="edit" label={`${choice ? (f.value ? 'Change' : 'Choose') : f.value ? 'Edit' : 'Type'} ${label}`} onClick={() => setEdit(f.value)} />)}
         </div>
         <div className="flex h-8 items-center sm:justify-self-end">
           {f.checked ? checkedMark
@@ -161,13 +166,14 @@ export function FieldCard({ title, doc, fields, editable, order, row, actions, m
   row?: (f: TcField) => Partial<RowProps>; actions?: ReactNode; meta?: ReactNode;
 }) {
   const [show, setShow] = useState('all');
-  const open = fields.filter((f) => !f.checked);
-  const notFound = fields.filter((f) => !f.value).length;
+  const counted = fields.filter((f) => !row?.(f).settled);
+  const open = counted.filter((f) => !f.checked);
+  const notFound = counted.filter((f) => !f.value && !row?.(f).choice).length;
   const list = show === 'open' ? open : fields;
   const groups = [...new Set([...(order ?? []), ...fields.map((f) => f.group)])].filter((g) => fields.some((f) => f.group === g));
   return (
     <Card>
-      <CardHeader level={3} title={title} meta={meta ?? <span className="inline-flex flex-wrap items-center gap-2 text-ink-600">{fields.length - open.length} of {fields.length} checked{notFound > 0 && <Badge tone="warn">{notFound} not found</Badge>}</span>}
+      <CardHeader level={3} title={title} meta={meta ?? <span className="inline-flex flex-wrap items-center gap-2 text-ink-600">{counted.length - open.length} of {counted.length} checked{notFound > 0 && <Badge tone="warn">{notFound} not found</Badge>}</span>}
         actions={<>{actions}<Segmented label={`${title}: which fields`} value={show} onChange={setShow} options={[{ value: 'all', label: 'All' }, { value: 'open', label: 'To check', count: open.length }]} /></>} />
       {list.length === 0 ? <div className="flex items-center gap-2 px-5 py-6 text-base text-ok"><Icon name="check" />Every field is checked.</div> :
         groups.map((g) => {

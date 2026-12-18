@@ -124,11 +124,10 @@ export function supplierClauses(s: Pick<Supplier, 'clauses' | 'documents' | 'con
   if (docs.length || conditions.length) return { docs, conditions };
   return splitClauses(clean(s.clauses));
 }
-/** Whether the supplier has any standard clause. LC drafts cannot be made without one (Q-S5-F22-1). */
-export function hasClauses(s: Pick<Supplier, 'clauses' | 'documents' | 'conditions'> | null | undefined): boolean {
+/** Whether the supplier has documents required (46A). LC drafts cannot be made without them (Q-S5-F22-1). */
+export function hasDocuments(s: Pick<Supplier, 'clauses' | 'documents' | 'conditions'> | null | undefined): boolean {
   if (!s) return false;
-  const c = supplierClauses(s);
-  return c.docs.length + c.conditions.length > 0;
+  return supplierClauses(s).docs.length > 0;
 }
 
 const numbered = (lines: string[]) => lines.map((l, i) => `${i + 1}. ${l}`).join('\n');

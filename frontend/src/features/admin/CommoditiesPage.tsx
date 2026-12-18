@@ -1,4 +1,5 @@
-// Purpose: commodity master: code, HS code, origins and the quality standard each trade uses.
+// Purpose: commodity master: name, HS code, origins and quality standard. In step 1 the user chooses
+// one of these records for the trade, and MIS filters by it. Nothing from here goes into the LC.
 // Scope: list, search, add and edit through the shared master screen.
 import type { Commodity } from '@/api/types';
 import { Mono } from '@/components/ui/display';
@@ -9,7 +10,7 @@ export default function CommoditiesPage() {
   return (
     <MasterTable<Commodity>
       kind="commodities" title="Commodities" noun="commodity"
-      description="Commodities Emami imports, with the HS code and the quality standard that goes into the LC."
+      description="The commodities Emami imports. In step 1 the user chooses one of these before the trade can be confirmed, and MIS filters by it. The HS code, origins and quality standard are for reference."
       rowKey={(r) => r.id} rowLabel={(r) => (r.code ? `${r.code}: ${r.name}` : r.name)} searchText={(r) => `${r.code} ${r.name} ${r.hs} ${r.origins}`}
       blank={() => ({ id: 'new', code: '', hs: '', name: '', origins: '', spec: '' })}
       columns={[

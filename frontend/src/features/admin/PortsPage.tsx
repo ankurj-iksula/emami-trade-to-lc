@@ -1,4 +1,4 @@
-// Purpose: port master. Discharge port draft is used in the vessel check in step 3.
+// Purpose: port master, a reference list. No step reads it and no vessel check uses the draft.
 // Scope: list, search, filter by load or discharge, add and edit.
 import type { Port } from '@/api/types';
 import { Badge } from '@/components/ui/display';
@@ -12,7 +12,7 @@ export default function PortsPage() {
   return (
     <MasterTable<Port>
       kind="ports" title="Ports" noun="port"
-      description="Load and discharge ports. The discharge port draft is checked against the vessel draft in step 3."
+      description="Load and discharge ports. This list is for reference. The maximum draft is not compared with the vessel in step 3."
       rowKey={(r) => r.id} rowLabel={(r) => r.name} searchText={(r) => `${r.name} ${r.country}`}
       blank={() => ({ id: 'new', name: '', country: '', type: 'Discharge', draft: NaN, isps: true })}
       filter={(m) => ({

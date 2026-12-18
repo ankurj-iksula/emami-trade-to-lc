@@ -1,6 +1,6 @@
 // Purpose: Step 3, vessel and compliance. Lists every nomination (a substitute is a new one), shows the
 // trade, the nominated vessel's details read from the nomination and its Q88 for review, the contract
-// link, the checklist (IMO number, capacity, insurance, class, plus the age and demurrage settings)
+// link, the checklist (IMO number, capacity, insurance and class)
 // and the vessel timeline. Approving needs a reason for each flagged or check-by-hand line. No email
 // is sent from this step: a vessel that is not accepted is replaced by the seller outside the system.
 // Scope: BRD S3-O01, S3-W01 to S3-W09, S3-D01, S3-D02, S3-F01 to S3-F09, S3-A01 to S3-A07;
@@ -157,7 +157,7 @@ function Checklist({ editable }: { editable: boolean }) {
   return (
     <Card>
       <CardHeader level={3} title="Vessel checklist" meta={open ? `${plural(open, 'line')} need a reason` : 'Every line is met or accepted with a reason'} />
-      {t.checks.length === 0 ? <p className="px-5 py-4 text-base text-ink-600">Every vessel check is switched off by the admin.</p> : <ul>{t.checks.map((c) => <CheckLine key={c.id} c={c} editable={editable} />)}</ul>}
+      {t.checks.length === 0 ? <p className="px-5 py-4 text-base text-ink-600">No vessel check has run yet.</p> : <ul>{t.checks.map((c) => <CheckLine key={c.id} c={c} editable={editable} />)}</ul>}
     </Card>
   );
 }

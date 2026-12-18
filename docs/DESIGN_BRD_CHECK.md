@@ -27,7 +27,7 @@ How it was checked (17 Dec 2026, on test data):
 | Trade not found | Trade workspace | added | "There is no trade T-xxx" with a link to all trades and a hint to use search. |
 | Trade header | Trade workspace | fixed | The header shows the TC number and who confirmed it and when. It shows the contract status: not received, received or approved. A contract-only trade says "No trade confirmation". A value not read yet shows "Not found yet". |
 | Reopen a step | Trade workspace | fixed | Only roles that can edit the step see Reopen. Reopening step 4 reopens the allocation and puts LC drafts on hold. Step 5 has no Reopen. |
-| Admin overview | /admin | fixed | Flags issuing banks with no LC document templates, banks with no RFQ template or contact email, active suppliers with no standard clauses, empty admin lists and vessel checks with no limit set. Bank limit warnings are removed. |
+| Admin overview | /admin | fixed | Flags issuing banks with no LC document templates, banks with no RFQ template or contact email, active suppliers with no documents required (46A) and empty admin lists. Bank limit warnings are removed. |
 | Outbound email (D17) | Every screen | fixed | Only the RFQ to a bank and the LC pack to a bank can be sent, each from a draft the user sees and changes before pressing send. Every reminder and counterparty email button is removed. |
 | Times | Every screen | fixed | Server times show as "17 Dec 2026, 10:42". |
 
@@ -89,7 +89,7 @@ How it was checked (17 Dec 2026, on test data):
 | S3-F06 | Step 3 | fixed | Discharge port from the nomination, flagged when it differs from the contract. |
 | S3-F09 | Step 3 | added | Contract reference in the nomination, with "Confirm link". |
 | S3-A02 | Step 3 | fixed | Fields read from the Q88 can be reviewed, edited and checked. |
-| S3-A04 | Step 3, admin | fixed | Exactly four checks (IMO, capacity, insurance, class), plus vessel age and demurrage. The last two show "Check by hand" until an admin sets a limit (Q7). A flagged or check-by-hand line needs a reason to approve. |
+| S3-A04 | Step 3, admin | fixed | Exactly four checks (IMO, capacity, insurance, class). Admin keeps a vessel age limit for reference only; step 3 does not check it (Q7). A flagged or check-by-hand line needs a reason to approve. |
 | S3-M01 | Step 3 | added | Nominated-without-Q88 state. |
 | S3-M02 | Mailbox | added | Unlinked emails with candidate trades and the reason. |
 | S3-M03 | Mailbox | covered | Manual upload of a vessel update. |
@@ -129,14 +129,14 @@ How it was checked (17 Dec 2026, on test data):
 | S5-W06 | Step 5 | covered | One tab per allocated bank. |
 | S5-W07, S5-W08, P-X01 | Documents tab | covered | Exactly the issuing bank's own template set. |
 | S5-W09, S5-W10 | LC fields 59 | covered | Beneficiary name and address from the contract. |
-| S5-W12, S5-F22, S5-D10, P-M15 | Fields 46A and 47A, Suppliers admin | fixed | Taken from the supplier's standard clauses. A supplier with no clauses blocks LC creation with the reason. |
+| S5-W12, S5-F22, S5-D10, P-M15 | Fields 46A and 47A, Suppliers admin | fixed | Taken from the Supplier Master. A supplier with no documents required (46A) blocks LC creation with the reason. Without additional conditions (47A) a draft can be made but not submitted. |
 | S5-W13, S5-F17, S5-F18, S5-F19, S5-D08 | Declarations tab | added | FEMA declaration and OGL status (picked from the admin list, or typed while the list is empty). Insurance value in USD with the LC amount beside it, and an upload for the policy copy. |
 | S5-W14 | Documents tab | covered | The covering letter lists its enclosures. |
 | S5-W15 | Step 5 | covered | A list of what is missing; submit is blocked until it is empty. There is no check of the draft against the contract (Q11). |
 | S5-W16, S5-M05, P-M05 | Documents tab | covered | Open PDF, Download Word, Download PDF and "Export to Excel" of the draft fields. |
 | S5-W17, S5-M08 | Step 5 | added | "Submit for approval". A different user with LC rights sees "Approve" or "Return for changes" with a reason. A returned draft shows who returned it and why (Q10). |
 | S5-D01 to S5-D06 | Documents tab | covered | Generated from the bank's templates, each shown as ready or missing. |
-| S5-D07 | Documents tab | covered | Stamp paper is "Arranged by hand" when the bank has no stamp paper template. |
+| S5-D07 | Documents tab | covered | The screen can show stamp paper as "Arranged by hand". The server does not send this line when the bank has no stamp paper template, so Admin tells the user to arrange it outside the LC pack. |
 | S5-D09, S5-M04, P-M04 | Banks admin | added | Up to 12 Word templates per bank, each with a type. Replacing a template keeps the old file; templates can be removed. |
 | S5-F01 to S5-F16 | LC fields tab | covered | Each field shows its MT 700 tag and source. Quantity, price, amount and currency are locked (Q-S5-A08-1). A required field with no value shows "To fill". An edit that differs from the contract shows "Differs from contract". The user types the expiry date, with the contract's expiry rule shown beside it. |
 | S5-A01 to S5-A04 | Step 5 | covered | "Create LC drafts" logs "Created N LC drafts". The vessel name and IMO come from the approved nomination. A bank with no templates is skipped and named. Creation is refused while live drafts exist. |

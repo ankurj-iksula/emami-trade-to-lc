@@ -46,7 +46,7 @@ function ThresholdsCard({ s }: { s: MailboxSettings }) {
   const dirty = t.high !== s.thresholds.high || t.medium !== s.thresholds.medium;
   const num = (v: string) => (v === '' ? NaN : Number(v));
   const submit = () => save.mutate([t], {
-    onSuccess: () => notify('Thresholds saved', { description: 'Open trades show the new colours straight away.', undo: () => save.mutate([s.thresholds], { onError: notifyError }) }),
+    onSuccess: () => notify('Thresholds saved', { description: 'Open trades use the new thresholds for the colours and for what still needs a check.', undo: () => save.mutate([s.thresholds], { onError: notifyError }) }),
     onError: notifyError,
   });
   return (
@@ -54,7 +54,7 @@ function ThresholdsCard({ s }: { s: MailboxSettings }) {
       <CardHeader title="Confidence thresholds" meta="How sure the reader must be before a value is shown as high confidence" />
       <CardBody className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="High confidence from (%)" error={err && dirty ? err : undefined} hint="At or above this, the value is green. It still needs a tick.">
+          <Field label="High confidence from (%)" error={err && dirty ? err : undefined} hint="At or above this, the value is green and counts as checked without a tick.">
             {(id, d) => <Input id={id} aria-describedby={d} type="number" inputMode="numeric" className="num" value={Number.isNaN(t.high) ? '' : String(t.high)} invalid={!!err && dirty} readOnly={!canEdit} onChange={(e) => setT({ ...t, high: num(e.target.value) })} />}
           </Field>
           <Field label="Medium confidence from (%)" hint="Between the two, the value is amber and should be read against the document.">
@@ -63,9 +63,9 @@ function ThresholdsCard({ s }: { s: MailboxSettings }) {
         </div>
         <Bands t={t} />
         <ul className="grid gap-2 text-base sm:grid-cols-3">
-          <li><StateText tone="bad">Low</StateText><span className="block text-sm text-ink-600">Below {err ? 'medium' : t.medium}%. Must be checked and usually edited.</span></li>
+          <li><StateText tone="bad">Low</StateText><span className="block text-sm text-ink-600">Below {err ? 'medium' : t.medium}%. Check it against the document. It often needs a correction.</span></li>
           <li><StateText tone="warn">Medium</StateText><span className="block text-sm text-ink-600">Read against the document before ticking.</span></li>
-          <li><StateText tone="ok">High</StateText><span className="block text-sm text-ink-600">{err ? 'High' : t.high}% and above. Quick check and tick.</span></li>
+          <li><StateText tone="ok">High</StateText><span className="block text-sm text-ink-600">{err ? 'High' : t.high}% and above. Counts as checked. A user can still correct it.</span></li>
         </ul>
       </CardBody>
       <CardFooter>

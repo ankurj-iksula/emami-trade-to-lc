@@ -32,7 +32,7 @@ export const api: Api = {
   me: () => ok(me, 60),
   mailboxSettings: () => ok(() => db.mailbox),
   masters: () => ok(() => ({ suppliers: db.suppliers, banks: db.banks, commodities: db.commodities, ports: db.ports, vessels: db.vessels })),
-  rules: () => ok(() => db.rules),
+  rules: () => ok(() => db.rules.filter((r) => r.limit !== undefined)),
   lists: () => ok(() => db.lists),
   company: () => ok(() => db.company),
   users: () => ok(() => { if (me().access.admin !== 'edit') throw new ApiError('Only an administrator can see the user list.', 403); return db.users; }),
@@ -71,8 +71,8 @@ export const api: Api = {
   removeBankTemplate: (bank, t) => ok(() => { need('admin'); return removeBankTemplate(bank, t); }),
   saveRule: (rule) => ok(() => {
     need('admin');
-    const i = db.rules.findIndex((r) => r.id === rule.id); db.rules[i] = rule;
-    log(`Changed vessel check: ${rule.name}${rule.on ? '' : ' (switched off)'}`, 'Admin'); return rule;
+    const i = db.rules.findIndex((r) => r.id === rule.id); db.rules[i] = { ...rule, limit: rule.on ? rule.limit : null };
+    log(`${rule.name} limit: ${db.rules[i].limit ?? 'not set'}`, 'Admin'); return db.rules[i];
   }),
   saveLists: (l) => ok(() => { need('admin'); db.lists = l; log('Changed admin lists', 'Admin'); return db.lists; }),
   saveCompany: (c) => ok(() => { need('admin'); db.company = { ...db.company, ...c }; log('Changed the company settings', 'Admin'); return db.company; }),
@@ -82,13 +82,7 @@ export const api: Api = {
     if (!/^[^@\s]+@emamiagrotech\.(com|example)$/i.test(u.email)) throw new ApiError('Use an Emami Agrotech work email address. Sign-in is through Microsoft 365.', 400);
     const i = db.users.findIndex((x) => x.id === u.id);
     if (i >= 0) db.users[i] = u; else db.users.push(u);
-    log(`${i >= 0 ? 'Changed' : 'Invited'} user ${u.email}`, 'Admin'); return u;
-  }),
-  setAccess: (area, role, access) => ok(() => {
-    need('admin');
-    db.roleMatrix.areas[area].access[role] = access;
-    log(`Changed access: ${db.roleMatrix.roles[role]} on ${db.roleMatrix.areas[area].area} to ${access}`, 'Admin');
-    return db.roleMatrix;
+    log(`${i >= 0 ? 'Changed' : 'Added'} user ${u.email}`, 'Admin'); return u;
   }),
   saveThresholds: (t) => ok(() => {
     need('admin');

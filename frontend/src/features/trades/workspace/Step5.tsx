@@ -1,12 +1,12 @@
 // Purpose: Step 5, LC preparation. Shows the allocation approved in step 4 and makes one LC draft
 // per allocated bank with "Create LC drafts" (S5-A02, S5-A03). Creation is blocked with a named
-// reason when the supplier has no standard clauses (Q-S5-F22-1), and skipped per bank when the bank
+// reason when the supplier has no documents required (Q-S5-F22-1), and skipped per bank when the bank
 // has no document templates (Q-S5-A04-1). Drafts put on hold by a reopened allocation are remade
 // after the allocation is approved again; the old drafts are kept as cancelled (Q-S5-A03-1).
 // Each draft opens in its own tab (PackPanel); the action bar holds the decision of the open draft.
 import { byRef } from '@/api/domain';
 import { useState } from 'react';
-import { hasClauses, isLive, PACK_STATUS } from '@/api/rules/lc';
+import { hasDocuments, isLive, PACK_STATUS } from '@/api/rules/lc';
 import type { Pack } from '@/api/types';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
@@ -34,11 +34,11 @@ function Allocation() {
   const need = banks.filter((b) => !live.some((p) => p.bank === b));
   const noTpl = need.filter((b) => !bankOf(b)?.templates.length);
   const canMake = need.filter((b) => !noTpl.includes(b));
-  const noClauses = !hasClauses(supplier);
+  const noDocuments = !hasDocuments(supplier);
   const contractOk = t.contractStatus === 'confirmed';
   const held = live.some((p) => p.state === 'onHold');
   const total = banks.reduce((s, b) => s + (fin.alloc[b] ?? 0), 0);
-  const blocked = noClauses || !contractOk;
+  const blocked = noDocuments || !contractOk;
 
   return (
     <Card>
@@ -65,7 +65,7 @@ function Allocation() {
       <CardBody className="space-y-3 border-t border-line">
         <p className="num text-sm text-ink-600">{plural(banks.length, 'bank')}, {fmt(total)} MT in total. One LC draft is made for each bank, with that bank's own document set.</p>
         {!contractOk && <Callout tone="bad" title="The contract is not confirmed">LC drafts can be made only from a confirmed contract. Approve the contract in step 2 first.</Callout>}
-        {noClauses && need.length > 0 && <Callout tone="bad" title={`${supplier?.name ?? 'The supplier'} has no standard clauses`}>The Supplier Master has no documents required (46A) and no additional conditions (47A) for this supplier. LC drafts cannot be made until the admin adds them (Admin, Suppliers).</Callout>}
+        {noDocuments && need.length > 0 && <Callout tone="bad" title={`${supplier?.name ?? 'The supplier'} has no documents required (46A)`}>The Supplier Master has no documents required for this supplier. LC drafts cannot be made until the admin adds them (Admin, Suppliers).</Callout>}
         {noTpl.length > 0 && need.length > 0 && (
           <Callout tone="warn" title={`No LC draft can be made for ${noTpl.map((b) => bankOf(b)?.short ?? b).join(', ')}`}>
             The Bank Master has no document templates for {noTpl.length === 1 ? 'this bank' : 'these banks'}, and another bank's templates are never used.

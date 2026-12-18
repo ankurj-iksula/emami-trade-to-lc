@@ -156,7 +156,7 @@ function assertCanMake(id: string): Financing {
   const cur = R.otherCurrency(contractTerms(id).price);
   if (cur) throw new ApiError(`The contract is priced in ${cur}. LCs are made in USD only, so this LC must be prepared outside the system.`, 409);
   const sup = find.supplier(t.supplier);
-  if (!R.hasClauses(sup)) throw new ApiError(`${sup.name} has no documents required (46A) and no additional conditions (47A) in the Supplier Master. Ask the admin to add them, then create the LC drafts.`, 409);
+  if (!R.hasDocuments(sup)) throw new ApiError(`${sup.name} has no documents required (46A) in the Supplier Master. Ask the admin to add them, then create the LC drafts.`, 409);
   return fin;
 }
 

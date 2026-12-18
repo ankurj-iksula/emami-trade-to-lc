@@ -49,9 +49,10 @@ export default function SuppliersPage() {
         return (
           <div className="space-y-3">
             <p className="text-base text-ink-600">
-              {plural(r.trades, 'trade')} so far. {r.status === 'Draft' ? 'Draft suppliers cannot be picked on a new trade until they are made Active.' : 'Active: can be picked on a new trade.'}
+              {plural(r.trades, 'trade')} so far. {r.status === 'Draft' ? 'A new trade is not linked to a draft supplier. Make it Active first.' : 'Active: a new trade is linked to this supplier when the seller name matches.'}
             </p>
-            {!c.docs.length && !c.conditions.length && <Callout tone="warn">No documents required and no additional conditions yet. LC drafts cannot be made for this supplier until they are added.</Callout>}
+            {!c.docs.length ? <Callout tone="warn">No documents required (46A) yet. LC drafts cannot be made for this supplier until they are added.</Callout>
+              : !c.conditions.length && <Callout tone="warn">No additional conditions (47A) yet. Field 47A is empty on every new LC draft, and a draft cannot be submitted without it.</Callout>}
           </div>
         );
       }}
@@ -60,9 +61,9 @@ export default function SuppliersPage() {
         { key: 'short', label: 'Short name', required: true },
         { key: 'country', label: 'Country', required: true },
         { key: 'address', label: 'Address', kind: 'textarea', validate: (v) => (String(v ?? '').length > 400 ? 'Please use at most 400 characters.' : undefined), hint: 'For reference. The beneficiary in field 59 comes from the contract.' },
-        { key: 'lcType', label: 'LC type', required: true, hint: 'For example Usance 180 days BL or Sight.' },
+        { key: 'lcType', label: 'LC type', required: true, hint: 'For reference, for example Usance 180 days BL or Sight. The LC tenor comes from the bank quote.' },
         { key: 'status', label: 'Status', kind: 'select', options: [{ value: 'Active', label: 'Active' }, { value: 'Draft', label: 'Draft' }] },
-        { key: 'banks', label: 'Issuing banks', kind: 'multi', required: true, hint: 'Banks that may issue LCs for this supplier.', none: 'No banks yet. Add them in Admin, Banks and templates first.',
+        { key: 'banks', label: 'Issuing banks', kind: 'multi', required: true, hint: 'The usual banks for this supplier, for reference. Step 4 can use any active bank.', none: 'No banks yet. Add them in Admin, Banks and templates first.',
           options: m.banks.filter((b) => b.role === 'Issuing').map((b) => ({ value: b.id, label: b.short })) },
         { key: 'documents', label: '46A Documents required', kind: 'lines', hint: 'One document per line, for example "Certificate of origin issued by the chamber of commerce". Fills field 46A of every new LC draft.' },
         { key: 'conditions', label: '47A Additional conditions', kind: 'lines', hint: 'One condition per line, for example "Tank cleanliness clause". Fills field 47A of every new LC draft.' },

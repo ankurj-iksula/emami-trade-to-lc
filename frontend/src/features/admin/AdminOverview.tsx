@@ -1,14 +1,14 @@
 // Purpose: the admin landing page. It leads with what needs an admin's attention (bank forms
-// awaited, draft suppliers, rules switched off, mailbox), then links to every admin area with its
+// awaited, draft suppliers, mailbox), then links to every admin area with its
 // size, then the latest changes from the audit log.
-// Inputs: masters, rules, users, mailbox and audit. Output: links only; nothing is changed here.
+// Inputs: masters, lists, users, mailbox and audit. Output: links only; nothing is changed here.
 import { Link } from 'react-router';
-import { useAudit, useCompany, useLists, useMailbox, useMasters, useRules, useUsers } from '@/api';
+import { useAudit, useCompany, useLists, useMailbox, useMasters, useUsers } from '@/api';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { ErrorState, PageSkeleton } from '@/components/ui/display';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { PageHeader } from '@/components/layout/AppShell';
-import { hasClauses } from '@/api/rules/lc';
+import { hasDocuments } from '@/api/rules/lc';
 import { plural, when } from '@/lib/format';
 import { AdminGate } from './shared';
 
@@ -46,7 +46,7 @@ export default function AdminOverview() {
 }
 
 function AdminOverviewBody() {
-  const m = useMasters(); const rules = useRules(); const lists = useLists(); const users = useUsers(); const mb = useMailbox(); const audit = useAudit(); const company = useCompany();
+  const m = useMasters(); const lists = useLists(); const users = useUsers(); const mb = useMailbox(); const audit = useAudit(); const company = useCompany();
   if (m.isPending) return <PageSkeleton />;
   if (m.error) return <ErrorState error={m.error} onRetry={() => m.refetch()} />;
   const d = m.data;
@@ -54,37 +54,33 @@ function AdminOverviewBody() {
   const issuing = d.banks.filter((b) => b.role === 'Issuing');
   const noTemplates = issuing.filter((b) => b.templates.length === 0);
   const noRfq = issuing.filter((b) => !b.rfqTemplateId || !b.email);
-  const noClauses = d.suppliers.filter((s) => s.status === 'Active' && !hasClauses(s));
+  const noDocuments = d.suppliers.filter((s) => s.status === 'Active' && !hasDocuments(s));
   // Banks whose templates are loaded but whose wording for fields 48, 71B or 78 is missing.
   const noText = issuing.filter((b) => b.templates.length > 0 && !(b.bankText?.presentation?.trim() && b.bankText?.charges?.trim() && b.bankText?.instructions?.trim()));
   const draftSuppliers = d.suppliers.filter((s) => s.status === 'Draft');
-  const rulesOff = rules.data?.filter((r) => !r.on) ?? [];
   const emptyLists = lists.data ? [lists.data.classSocieties.length ? null : 'approved class societies', lists.data.oglStatuses.length ? null : 'OGL statuses'].filter(Boolean) as string[] : [];
-  const noLimit = rules.data?.filter((r) => r.on && r.limit === null) ?? [];
-  const missing = [[d.banks, 'banks', 'An RFQ needs at least one bank.'], [d.suppliers, 'suppliers', 'A trade needs its supplier, and each supplier needs its issuing banks.'], [d.commodities, 'commodities', 'The HS code and quality standard of every LC draft come from here.'], [d.ports, 'ports', 'The draft limits in the vessel check come from here.']] as const;
+  const missing = [[d.banks, 'banks', 'An RFQ needs at least one bank.'], [d.suppliers, 'suppliers', 'An LC draft needs the supplier of the trade and its documents required (46A).'], [d.commodities, 'commodities', 'A trade confirmation can be confirmed only after the user chooses a commodity from this list.'], [d.ports, 'ports', 'This is a reference list. No step waits for it.']] as const;
   const attention: Attention[] = [
-    ...missing.filter(([list]) => !list.length).map(([, name, why]) => ({ to: `/admin/${name}`, tone: 'warn' as const, title: `No ${name} yet`, detail: `${why} Open the list to add them.` })),
-    ...(company.data && !company.data.applicant.trim() ? [{ to: '/admin/templates', tone: 'warn' as const, title: 'The LC applicant is not set', detail: 'No LC draft can be submitted until the applicant is filled in the company details.' }] : []),
+    ...missing.filter(([list]) => !list.length).map(([, name, why]) => ({ to: `/admin/${name}`, tone: name === 'ports' ? 'info' as const : 'warn' as const, title: `No ${name} yet`, detail: `${why} Open the list to add them.` })),
+    ...(company.data && !company.data.applicant.trim() ? [{ to: '/admin/templates', tone: 'warn' as const, title: 'The LC applicant is not set', detail: 'Field 50 is empty on every LC draft, and a draft cannot be submitted without it. Fill it in the company details.' }] : []),
     ...(mb.data && (!mb.data.address || !mb.data.connected) ? [{ to: '/admin/mailbox', tone: 'bad' as const, title: mb.data.address ? 'The mailbox is not connected' : 'No mailbox connected', detail: 'No new emails are being read. Ask IT to check the Microsoft 365 connection.' }] : []),
     ...(noTemplates.length ? [{ to: '/admin/banks', tone: 'warn' as const, title: `${plural(noTemplates.length, 'issuing bank')} with no LC document templates`, detail: noTemplates.map((b) => b.short).join(', ') + '. LC drafts cannot be made for these banks until their Word templates are loaded.' }] : []),
     ...(noText.length ? [{ to: '/admin/banks', tone: 'warn' as const, title: `${plural(noText.length, 'issuing bank')} with LC field texts missing`, detail: noText.map((b) => b.short).join(', ') + '. Fields 48, 71B or 78 show as to fill on every LC draft for these banks until the text is added.' }] : []),
     ...(noRfq.length ? [{ to: '/admin/banks', tone: 'warn' as const, title: `${plural(noRfq.length, 'issuing bank')} with no RFQ template or contact email`, detail: noRfq.map((b) => b.short).join(', ') + '. An RFQ cannot be sent to these banks.' }] : []),
-    ...(noClauses.length ? [{ to: '/admin/suppliers', tone: 'warn' as const, title: `${plural(noClauses.length, 'active supplier')} with no standard clauses`, detail: noClauses.map((s) => s.short).join(', ') + '. LC drafts cannot be made for these suppliers until documents required (46A) or additional conditions (47A) are added.' }] : []),
-    ...(draftSuppliers.length ? [{ to: '/admin/suppliers?status=Draft', tone: 'warn' as const, title: `${plural(draftSuppliers.length, 'supplier')} in draft`, detail: draftSuppliers.map((s) => s.short).join(', ') + '. Draft suppliers cannot be used on a new trade.' }] : []),
+    ...(noDocuments.length ? [{ to: '/admin/suppliers', tone: 'warn' as const, title: `${plural(noDocuments.length, 'active supplier')} with no documents required (46A)`, detail: noDocuments.map((s) => s.short).join(', ') + '. LC drafts cannot be made for these suppliers until the documents required are added.' }] : []),
+    ...(draftSuppliers.length ? [{ to: '/admin/suppliers?status=Draft', tone: 'warn' as const, title: `${plural(draftSuppliers.length, 'supplier')} in draft`, detail: draftSuppliers.map((s) => s.short).join(', ') + '. A new trade is linked only to an active supplier.' }] : []),
     ...(emptyLists.length ? [{ to: emptyLists.includes('OGL statuses') && emptyLists.length === 1 ? '/admin/templates' : '/admin/rules', tone: 'info' as const, title: `The list of ${emptyLists.join(' and the list of ')} is empty`, detail: 'While a list is empty, users check that value by hand or type it.' }] : []),
-    ...(noLimit.length ? [{ to: '/admin/rules', tone: 'info' as const, title: `${plural(noLimit.length, 'vessel check')} with no limit set`, detail: noLimit.map((r) => r.name).join(', ') + '. Until a limit is set, users check these by hand.' }] : []),
-    ...(rulesOff.length ? [{ to: '/admin/rules', tone: 'warn' as const, title: `${plural(rulesOff.length, 'vessel check')} switched off`, detail: rulesOff.map((r) => r.name).join(', ') + '. Vessels are not checked against these.' }] : []),
   ];
 
   const masters: Area[] = [
     { to: '/admin/suppliers', icon: 'users', title: 'Suppliers', size: String(d.suppliers.length), about: 'LC type, issuing banks, documents required and additional conditions.' },
     { to: '/admin/banks', icon: 'bank', title: 'Banks and templates', size: String(d.banks.length), about: 'SWIFT, contact email, RFQ template, LC document templates and LC field texts.' },
-    { to: '/admin/vessels', icon: 'ship', title: 'Vessels', size: String(d.vessels.length), about: 'Particulars from Q88 used in the vessel check.' },
-    { to: '/admin/commodities', icon: 'box', title: 'Commodities', size: String(d.commodities.length), about: 'HS codes and quality standards.' },
-    { to: '/admin/ports', icon: 'anchor', title: 'Ports', size: String(d.ports.length), about: 'Load and discharge ports.' },
+    { to: '/admin/vessels', icon: 'ship', title: 'Vessels', size: String(d.vessels.length), about: 'Vessel particulars, for reference. Step 3 reads the Q88 of each nomination.' },
+    { to: '/admin/commodities', icon: 'box', title: 'Commodities', size: String(d.commodities.length), about: 'The list users choose from in step 1, with HS codes and quality standards.' },
+    { to: '/admin/ports', icon: 'anchor', title: 'Ports', size: String(d.ports.length), about: 'Load and discharge ports, for reference.' },
   ];
   const setup: Area[] = [
-    { to: '/admin/rules', icon: 'shield', title: 'Vessel checks', size: rules.data ? `${rules.data.length - rulesOff.length} of ${rules.data.length} on` : undefined, about: 'IMO number, capacity, insurance and class, and the approved class societies.' },
+    { to: '/admin/rules', icon: 'shield', title: 'Vessel checks', size: lists.data ? plural(lists.data.classSocieties.length, 'class society', 'class societies') : undefined, about: 'What step 3 checks, the approved class societies and the vessel age limit.' },
     { to: '/admin/templates', icon: 'template', title: 'Email templates and lists', about: 'Emails sent to banks, company details, OGL statuses and reference rates.' },
     { to: '/admin/mailbox', icon: 'mail', title: 'Mailbox and reading', size: mb.data ? `${mb.data.thresholds.medium}% / ${mb.data.thresholds.high}%` : undefined, about: 'Mailbox connection and confidence thresholds.' },
   ];
@@ -95,7 +91,7 @@ function AdminOverviewBody() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Admin" description="Masters, rules, templates and access. Changes here apply to every trade and are recorded in the audit log." />
+      <PageHeader title="Admin" description="Masters, rules, templates and access. Every change here is recorded in the audit log." />
       <Card>
         <CardHeader title="Needs attention" meta={attention.length ? plural(attention.length, 'item') : undefined} />
         {attention.length === 0 ? (

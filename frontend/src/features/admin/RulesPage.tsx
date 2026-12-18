@@ -1,74 +1,59 @@
-// Purpose: the vessel checks used in step 3 and the approved class society list. The four checks are
-// IMO number, capacity, insurance and class. Vessel age and demurrage rate are settings whose limit
-// starts empty; while a limit is empty the line reads "Check by hand". An admin can switch a check
-// off, set or clear a limit, and keep the class society list. Open trades use the new values at once.
+// Purpose: the vessel checks of step 3 and the approved class society list. The four checks (IMO
+// number, capacity, insurance and class) always run on the server and are explained here. The vessel
+// age limit is stored for reference; no check reads it. Open trades use the society list at once.
 // Scope: BRD S3-F02 to S3-F07; defaults Q7, Q8, Q-S3-F03-1, Q-S3-F04-1.
-// Errors: limits are checked before saving (a whole number above 0); server errors show a toast.
+// Errors: limits are checked before saving (a whole number from 1 to 100); server errors show a toast.
 import { useState } from 'react';
 import { useAccess, useLists, useRules, useSaveLists, useSaveRule } from '@/api';
-import { ruleText } from '@/api/rules/vessel';
 import type { Lists, Rule } from '@/api/types';
 import { Button, IconButton } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
-import { Badge, Callout, ErrorState, PageSkeleton } from '@/components/ui/display';
-import { Input, Switch } from '@/components/ui/form';
+import { Callout, ErrorState, PageSkeleton } from '@/components/ui/display';
+import { Input } from '@/components/ui/form';
 import { notify, notifyError } from '@/components/ui/toast';
-import { cn } from '@/lib/cn';
 import { AdminHeader } from './shared';
 
-const UNIT: Record<string, string> = { age: 'Limit (years)', demurrage: 'Limit (USD per day)' };
-const hasLimit = (r: Rule) => r.limit !== undefined;
+/** What step 3 checks on every nominated vessel. The rules are fixed on the server. */
+const CHECKS = [
+  ['IMO number', 'Seven digits with a valid check digit.'],
+  ['Capacity', 'The capacity in MT covers the contract quantity plus the tolerance. A capacity in cubic metres is compared by hand.'],
+  ['Insurance', 'The P and I cover and the hull cover are valid on the ETA, or today when there is no ETA.'],
+  ['Class society', 'The society is on the approved list below.'],
+] as const;
+const UNIT: Record<string, string> = { age: 'Limit (years)' };
+const MAX_LIMIT = 100;
 
-function limitError(r: Rule) {
-  if (r.limit == null) return undefined;
-  if (!Number.isInteger(r.limit) || r.limit < 1) return 'Enter a whole number above 0, or leave it empty to check by hand.';
-  if (r.max != null && (!Number.isInteger(r.max) || r.max <= r.limit)) return 'The upper limit must be a whole number above the first limit.';
-  return undefined;
-}
-
-function RuleRow({ rule, canEdit }: { rule: Rule; canEdit: boolean }) {
-  const [draft, setDraft] = useState(rule);
+/** One limit the server stores. No check reads it, so the page says it is for reference. */
+function LimitRow({ rule, canEdit }: { rule: Rule; canEdit: boolean }) {
+  const saved = rule.limit ?? null;
+  const [text, setText] = useState(saved == null ? '' : String(saved));
   const save = useSaveRule();
-  const dirty = draft.limit !== rule.limit || draft.max !== rule.max;
-  const err = limitError(draft);
-
-  const commit = (next: Rule, prev: Rule) => save.mutate([next], {
-    onSuccess: () => notify(`${next.name}: ${next.on ? 'saved' : 'switched off'}`, {
-      description: 'Open trades use this check at once.',
-      undo: () => { setDraft(prev); save.mutate([prev], { onError: notifyError }); },
-    }),
-    onError: (e) => { setDraft(prev); notifyError(e); },
-  });
-
+  const unit = UNIT[rule.id] ?? 'Limit';
+  const value = text.trim() === '' ? null : Number(text);
+  const dirty = value !== saved;
+  const err = value != null && (!Number.isInteger(value) || value < 1 || value > MAX_LIMIT) ? `Enter a whole number from 1 to ${MAX_LIMIT}, or leave it empty.` : undefined;
+  const put = (limit: number | null) => save.mutateAsync([{ ...rule, on: limit != null, limit }]);
+  const commit = (next: number | null) => {
+    put(next).then(() => notify(`${rule.name} limit ${next == null ? 'cleared' : 'saved'}`, {
+      undo: () => { setText(saved == null ? '' : String(saved)); put(saved).catch(notifyError); },
+    }), notifyError);
+  };
   return (
-    <li className={cn('grid gap-3 px-5 py-4 md:grid-cols-[auto_1fr] md:items-start', !draft.on && 'bg-surface-2')}>
-      <div className="pt-0.5">
-        <Switch disabled={!canEdit} checked={draft.on} label={<span className="sr-only">{draft.on ? 'Switch off' : 'Switch on'} {rule.name}</span>}
-          onChange={(on) => { const next = { ...draft, on }; setDraft(next); commit(next, draft); }} />
-      </div>
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          <h3 className={cn('text-md font-semibold', !draft.on && 'text-ink-500')}>{rule.name}</h3>
-          {!draft.on && <Badge tone="warn">Off: not checked</Badge>}
-          {draft.on && hasLimit(rule) && rule.limit == null && <Badge tone="neutral">Check by hand</Badge>}
+    <li className="px-5 py-4">
+      <h3 className="text-md font-semibold">{rule.name}</h3>
+      {canEdit ? (
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <label className="flex flex-col gap-1.5 text-sm font-medium text-ink-800">{unit}
+            <Input type="number" inputMode="numeric" className="num w-32" placeholder="Not set" value={text} invalid={!!err} onChange={(e) => setText(e.target.value)} />
+          </label>
+          {dirty && <>
+            <Button size="sm" variant="ghost" onClick={() => setText(saved == null ? '' : String(saved))}>Discard</Button>
+            <Button variant="primary" size="sm" icon="save" busy={save.isPending} disabled={!!err} onClick={() => commit(value)}>Save limit</Button>
+          </>}
+          {!dirty && saved != null && <Button size="sm" variant="ghost" onClick={() => { setText(''); commit(null); }}>Clear the limit</Button>}
         </div>
-        <p className="mt-1 text-base text-ink-600">{ruleText(draft.limit != null && Number.isNaN(draft.limit) ? { ...draft, limit: null } : draft)}</p>
-        {hasLimit(rule) && canEdit && (
-          <div className="mt-3 flex flex-wrap items-end gap-3">
-            <label className="flex flex-col gap-1.5 text-sm font-medium text-ink-800">{UNIT[rule.id] ?? 'Limit'}
-              <Input type="number" inputMode="numeric" className="num w-32" placeholder="Not set" value={draft.limit == null || Number.isNaN(draft.limit) ? '' : String(draft.limit)} invalid={!!err}
-                onChange={(e) => setDraft({ ...draft, limit: e.target.value === '' ? null : Number(e.target.value) })} />
-            </label>
-            {dirty && <>
-              <Button size="sm" variant="ghost" onClick={() => setDraft(rule)}>Discard</Button>
-              <Button variant="primary" size="sm" icon="save" busy={save.isPending} disabled={!!err} onClick={() => commit(draft, rule)}>Save limit</Button>
-            </>}
-            {!dirty && rule.limit != null && <Button size="sm" variant="ghost" onClick={() => { const next = { ...draft, limit: null }; setDraft(next); commit(next, rule); }}>Clear the limit</Button>}
-          </div>
-        )}
-        {hasLimit(rule) && !canEdit && <p className="mt-2 text-sm text-ink-600">{UNIT[rule.id] ?? 'Limit'}: {rule.limit ?? 'not set'}</p>}
-        {err && dirty && <p className="mt-2 text-sm text-bad">{err}</p>}
-      </div>
+      ) : <p className="mt-1 text-base text-ink-600">{unit}: {saved ?? 'not set'}</p>}
+      {err && dirty && <p className="mt-2 text-sm text-bad">{err}</p>}
     </li>
   );
 }
@@ -117,19 +102,23 @@ export default function RulesPage() {
   const { canEdit } = useAccess('admin');
   if (rules.isPending || lists.isPending) return <PageSkeleton />;
   if (rules.error || lists.error) return <ErrorState error={rules.error ?? lists.error} onRetry={() => { void rules.refetch(); void lists.refetch(); }} />;
-  const data = rules.data;
-  const off = data.filter((r) => !r.on).length;
+  const limits = rules.data.filter((r) => r.limit !== undefined);
   return (
     <>
-      <AdminHeader title="Vessel checks" description="The checks a nominated vessel goes through in step 3. A line that is flagged or checked by hand needs a reason before the vessel can be approved." />
+      <AdminHeader title="Vessel checks" description="What step 3 checks on a nominated vessel. A line that is flagged or checked by hand needs a reason before the vessel can be approved." />
       <div className="space-y-6">
-        {!canEdit && <Callout tone="neutral" icon="lock">View only. An administrator changes the vessel checks.</Callout>}
-        {off > 0 && <Callout tone="warn" title={`${off} ${off === 1 ? 'check is' : 'checks are'} switched off`}>Vessels are not checked on these lines. Each change is recorded in the audit log.</Callout>}
+        {!canEdit && <Callout tone="neutral" icon="lock">View only. An administrator changes the class societies and the limits.</Callout>}
         <Card>
-          <CardHeader title="Checks" meta={`${data.length - off} of ${data.length} on`} />
-          <ul className="divide-y divide-line">{data.map((r) => <RuleRow key={r.id + String(r.on) + String(r.limit) + String(r.max)} rule={r} canEdit={canEdit} />)}</ul>
+          <CardHeader title="Checks in step 3" meta="Always on for every nominated vessel" />
+          <ul className="divide-y divide-line">{CHECKS.map(([name, rule]) => (
+            <li key={name} className="grid gap-1 px-5 py-3 sm:grid-cols-[11rem_1fr] sm:gap-4"><span className="font-medium text-ink-950">{name}</span><span className="text-ink-600">{rule}</span></li>
+          ))}</ul>
         </Card>
         <ClassSocieties lists={lists.data} canEdit={canEdit} />
+        {limits.length > 0 && <Card>
+          <CardHeader title="Limits for reference" meta="Step 3 does not check these limits" />
+          <ul className="divide-y divide-line">{limits.map((r) => <LimitRow key={r.id + String(r.limit)} rule={r} canEdit={canEdit} />)}</ul>
+        </Card>}
       </div>
     </>
   );

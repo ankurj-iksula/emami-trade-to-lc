@@ -35,8 +35,6 @@ export interface CheckInput {
   qtyMt: number; tolPct: number;
   /** The date insurance is judged against: the vessel ETA, or today when there is no ETA (Q8). */
   judgeDate: string; judgeLabel: 'the vessel ETA' | 'today';
-  /** The year used for the vessel age. */
-  year: number;
 }
 
 type Line = Pick<CheckResult, 'actual' | 'result' | 'note'>;
@@ -88,45 +86,18 @@ function classLine(v: CheckInput['values'], lists: Lists): Line {
   return { actual: v.classSociety, result: ok ? 'pass' : 'flag', note: ok ? 'The class society is on the approved list.' : 'The class society is not on the approved list.' };
 }
 
-function ageLine(v: CheckInput['values'], rule: Rule, year: number): Line {
-  const built = numberIn(v.built);
-  const age = built != null ? year - built : null;
-  const actual = age != null ? `${age} years (built ${built})` : 'Year built not found';
-  if (rule.limit == null) return { actual, result: 'hand', note: 'No age limit is set by the admin. Check by hand.' };
-  if (age == null) return { actual, result: 'hand', note: 'The year built is not found. Check by hand.' };
-  const ok = age < rule.limit;
-  return { actual, result: ok ? 'pass' : 'flag', note: ok ? `Under the ${rule.limit} year limit.` : `At or over the ${rule.limit} year limit.` };
-}
-
-function demurrageLine(v: CheckInput['values'], rule: Rule): Line {
-  const rate = numberIn(v.demurrage);
-  const actual = rate != null ? `USD ${fmt(rate)} per day` : 'Demurrage rate not found';
-  if (rule.limit == null) return { actual, result: 'hand', note: 'No demurrage limit is set by the admin. Check by hand.' };
-  if (rate == null) return { actual, result: 'hand', note: 'The demurrage rate is not found. Check by hand.' };
-  const ok = rate <= rule.limit;
-  return { actual, result: ok ? 'pass' : 'flag', note: ok ? `At or below USD ${fmt(rule.limit)} per day.` : `Above USD ${fmt(rule.limit)} per day.` };
-}
-
-/** Runs every rule that is switched on; returns one line per rule in the admin's order. */
+/** Runs the four checks (IMO number, capacity, insurance, class); returns one line for each. */
 export function vesselChecks(input: CheckInput, rules: Rule[], lists: Lists): CheckResult[] {
   const v = input.values;
   const judge = parseDay(input.judgeDate);
-  const lines: Record<string, (r: Rule) => Line> = {
+  const lines: Record<string, () => Line> = {
     imo: () => imoLine(v),
     capacity: () => capacityLine(v, input.qtyMt, input.tolPct),
     insurance: () => insuranceLine(v, judge, input.judgeLabel, input.judgeDate),
     class: () => classLine(v, lists),
-    age: (r) => ageLine(v, r, input.year),
-    demurrage: (r) => demurrageLine(v, r),
   };
   return rules.filter((r) => r.on && lines[r.id]).map((r) => ({
-    id: r.id, name: r.name, crit: ruleText(r),
-    ...lines[r.id](r),
+    id: r.id, name: r.name, crit: r.crit,
+    ...lines[r.id](),
   }));
-}
-
-/** The rule in words. A rule with a limit that is not set reads as "No limit is set. Check by hand." */
-export function ruleText(r: Rule): string {
-  if (/\{limit\}/.test(r.crit) && r.limit == null) return 'No limit is set. Every vessel is checked by hand on this line.';
-  return r.crit.replace(/\{limit\}/g, r.limit == null ? '' : fmt(r.limit)).replace(/\{max\}/g, r.max == null ? '' : fmt(r.max)).replace(/ While no limit is set, check by hand\./, '');
 }

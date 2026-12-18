@@ -6,7 +6,6 @@
 // steps 1 to 3 (Q-P-X20-1); a repeated or revised document never replaces the current one on its own
 // (Q1, Q5); every edit is logged with the old and the new value (S1-W05).
 import { ApiError, type MailPatch } from '@/api/contract';
-import { clock } from '@/lib/clock';
 import { CONTRACT_KEYS, type ContractKey } from '@/api/domain';
 import { COMPARE_TERMS, TC_REQUIRED, fieldLabel } from '@/api/rules/fields';
 import { numberIn, parseDay, vesselChecks } from '@/api/rules/vessel';
@@ -138,7 +137,7 @@ function checks(id: string) {
   if (!n || !t) return [];
   const values = Object.fromEntries(n.fields.map((f) => [f.key, f.value]));
   const j = judgeDate(id, n);
-  return vesselChecks({ values, qtyMt: t.qty ?? 0, tolPct: t.tol ?? 0, judgeDate: j.date, judgeLabel: j.label, year: clock().getFullYear() }, db.rules, db.lists);
+  return vesselChecks({ values, qtyMt: t.qty ?? 0, tolPct: t.tol ?? 0, judgeDate: j.date, judgeLabel: j.label }, db.rules, db.lists);
 }
 
 // ---- Read model ------------------------------------------------------------------------------

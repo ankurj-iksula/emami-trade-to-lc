@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MailPatch, MasterKind, MasterRow, TradeAction } from './contract';
 import { api } from '@/api/adapter';
-import type { Access, Area, Company, DocumentKind, ExportView, Lists, MisFilters, ReportSchedule, Rule, Template, Thresholds, User } from './types';
+import type { Area, Company, DocumentKind, ExportView, Lists, MisFilters, ReportSchedule, Rule, Template, Thresholds, User } from './types';
 
 export { api };
 
@@ -85,7 +85,6 @@ export const useSaveMaster = () => useSave((k: MasterKind, r: MasterRow) => api.
 export const useSaveRule = () => useSave((r: Rule) => api.saveRule(r), [keys.rules, ['trade']]);
 export const useSaveTemplate = () => useSave((t: Template) => api.saveTemplate(t), [keys.templates]);
 export const useSaveUser = () => useSave((u: User) => api.saveUser(u), [keys.users]);
-export const useSetAccess = () => useSave((a: number, r: number, x: Access) => api.setAccess(a, r, x), [keys.roles]);
 export const useSaveThresholds = () => useSave((t: Thresholds) => api.saveThresholds(t), [keys.mailbox, ['trade']]);
 export const useProcessMails = () => useSave((ids: string[]) => api.processMails(ids), [keys.mails, keys.trades]);
 export const useSyncMailbox = () => useSave(() => api.syncMailbox(), [keys.mailbox, keys.mails]);

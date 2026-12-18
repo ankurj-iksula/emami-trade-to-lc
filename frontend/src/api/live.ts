@@ -159,7 +159,6 @@ export const liveApi: Api = {
   saveCompany: (c) => put('/settings/company', c),
   saveTemplate: (t) => put<Template>(`/templates/${enc(t.id)}`, merge(t, 1)).then((x) => merge(x, 0)),
   saveUser: (u) => put(`/users/${enc(u.id)}`, u),
-  setAccess: (area, role, access) => put('/roles', { area, role, access }),
   saveThresholds: (t) => put('/settings/thresholds', t),
   downloadReport: (id, filters) => post(`/reports/${enc(id)}/excel`, rawTrade(filters)),
   saveReportSchedule: (id, schedule) => put<Report>(`/reports/${enc(id)}/schedule`, { schedule }).then(report),

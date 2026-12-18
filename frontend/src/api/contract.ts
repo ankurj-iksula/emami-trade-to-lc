@@ -3,7 +3,7 @@
 // Rule: only RFQ emails and the LC pack email leave the system, each only when a user presses send
 // (D17, Q-P-X20-1). No other action sends an email.
 import type {
-  Access, AuditEntry, Bank, Commodity, Company, Declarations, DocumentKind, EmailDraft, ExportView, FieldDoc, Lc, Lists, Mail,
+  AuditEntry, Bank, Commodity, Company, Declarations, DocumentKind, EmailDraft, ExportView, FieldDoc, Lc, Lists, Mail,
   MailboxSettings, MailType, ManualLine, Masters, Me, MisData, MisFilters, Port, QuoteKey, Report, ReportSchedule,
   RoleMatrix, Rule, StepNo, Supplier, Template, Thresholds, Trade, TradeDetail, User, VarDecision, Vessel,
 } from './types';
@@ -106,7 +106,6 @@ export interface Api {
   saveCompany(c: Pick<Company, 'applicant' | 'rfqCc'>): Promise<Company>;
   saveTemplate(t: Template): Promise<Template>;
   saveUser(u: User): Promise<User>;
-  setAccess(area: number, role: number, access: Access): Promise<RoleMatrix>;
   saveThresholds(t: Thresholds): Promise<MailboxSettings>;
   downloadReport(id: string, filters: Record<string, string>): Promise<{ fileName: string; url: string }>;
   saveReportSchedule(id: string, schedule: ReportSchedule | null): Promise<Report>;

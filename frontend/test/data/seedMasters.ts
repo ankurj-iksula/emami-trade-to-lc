@@ -97,8 +97,7 @@ export const rules: Rule[] = [
   { id: 'capacity', name: 'Capacity', on: true, crit: 'Cargo capacity, in the same unit as the contract quantity, covers the quantity plus tolerance. When the Q88 gives cubic metres only, check by hand.' },
   { id: 'insurance', name: 'Insurance', on: true, crit: 'P and I cover and hull and machinery cover are valid on the vessel ETA, or today when there is no ETA.' },
   { id: 'class', name: 'Class', on: true, crit: 'The class society is on the approved list. While the list is empty, check by hand.' },
-  { id: 'age', name: 'Vessel age', on: true, limit: null, crit: 'Under {limit} years. While no limit is set, check by hand.' },
-  { id: 'demurrage', name: 'Demurrage rate', on: true, limit: null, crit: 'Demurrage at or below USD {limit} per day. While no limit is set, check by hand.' },
+  { id: 'age', name: 'Vessel age', on: false, limit: null, crit: 'Vessel is at most {limit} years old.' },
 ]
 
 export const users: User[] = [

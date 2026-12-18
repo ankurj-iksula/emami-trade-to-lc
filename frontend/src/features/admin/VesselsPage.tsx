@@ -17,7 +17,7 @@ export default function VesselsPage() {
   return (
     <MasterTable<Vessel>
       kind="vessels" title="Vessels" noun="vessel"
-      description="Vessel particulars from earlier Q88s, for reference. The step 3 checks read the Q88 that comes with each nomination."
+      description="Vessel particulars entered by hand, for reference. The step 3 checks read the Q88 that comes with each nomination, not this list."
       rowKey={(r) => r.imo} rowLabel={(r) => r.name} searchText={(r) => `${r.name} ${r.imo} ${r.flag} ${r.owner}`}
       blank={() => ({ imo: '', name: '', flag: '', built: NaN, dwt: NaN, tankCbm: NaN, draft: NaN, cls: '', inClass: true, pi: '', piIG: true, coating: '', isps: true,
         sanctions: 'Clear', last3: [], cleanLast3: true, owner: '', priorNames: 'None', drydock: '', piCover: '', sire: '', tradesWithEmami: 0, pump: '', loa: '', heating: 'Yes', extra: [] })}

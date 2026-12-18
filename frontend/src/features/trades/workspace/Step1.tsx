@@ -49,6 +49,8 @@ export function Step1() {
   const comName = (id: string) => byRef(m.commodities, id)?.name ?? id;
   const comOptions = m.commodities.map((c) => ({ value: c.id, label: c.code ? `${c.name} (${c.code})` : c.name }));
   const editable = !readOnly;
+  // A trade confirmed before the choice existed has none, and nothing can be chosen after the confirmation.
+  const confirmed = t.status[1] === 'done';
   return (
     <>
       <div className="space-y-6">
@@ -67,12 +69,14 @@ export function Step1() {
         {roleNote && t.status[1] === 'active' && <Callout tone="neutral" icon="lock">{roleNote}</Callout>}
         <FieldCard title="Terms read from the TC" doc="tc" fields={t.tcFields} editable={editable} order={ORDER}
           row={(f) => ({
-            required: required(f.key) || f.key === 'commodityMaster',
+            required: required(f.key) || (f.key === 'commodityMaster' && !confirmed),
             ...(f.key === 'commodityMaster' ? {
               display: comName,
-              empty: { text: 'Not chosen yet', hint: 'Choose the commodity from the commodity master. You cannot confirm without it.' },
+              choice: true,
+              settled: confirmed && !f.value,
+              empty: confirmed ? { text: 'No commodity was chosen for this trade' } : { text: 'Not chosen yet', hint: comOptions.length ? 'Choose the commodity from the commodity master. You cannot confirm without it.' : 'The commodity master is empty. Ask an administrator to add the commodity first (Admin, Commodities).' },
               editor: (v: string, set: (x: string) => void) => <MasterSelect label={TC_KEYS.commodityMaster} value={v} onChange={set} options={comOptions} />,
-              extra: !f.value && f.raw ? (
+              extra: !confirmed && !f.value && f.raw ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-ink-600">The system suggests {comName(f.raw)}. You choose.
                   {editable && <Button size="sm" onClick={() => act({ type: 'editField', key: 'commodityMaster', value: f.raw! }, 'Commodity chosen', { undo: { type: 'revertField', key: 'commodityMaster' } })}>Use the suggestion</Button>}
                 </div>

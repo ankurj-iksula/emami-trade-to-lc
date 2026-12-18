@@ -38,9 +38,9 @@ A value the build has no source for is `null`; the screens show "Not recorded" o
 | GET | `/api/settings/lists` | `Lists` (approved class societies, OGL statuses, reference rates). An empty list means the value is typed or checked by hand |
 | GET | `/api/settings/company` | `Company` (LC applicant for field 50, copy address for RFQ emails, company mail domain) |
 | GET | `/api/masters` | `Masters` (suppliers, banks with their document templates, commodities, ports, vessels) |
-| GET | `/api/rules` | `Rule[]` (the vessel checks) |
+| GET | `/api/rules` | `Rule[]` (the vessel age limit, kept for reference; no check reads it. The four checks of step 3 are fixed on the server) |
 | GET | `/api/users` | `User[]` |
-| GET | `/api/roles` | `RoleMatrix` (each area has a `key`) |
+| GET | `/api/roles` | `RoleMatrix` (each area has a `key`). For reading only: the access rules are fixed on the server |
 | GET | `/api/templates` | `Template[]` (email templates) |
 | GET | `/api/audit` | `AuditEntry[]`, newest first |
 | GET | `/api/reports` | `Report[]` (R1 to R10, each with its schedule and last runs) |
@@ -66,12 +66,11 @@ audit entries for that trade.
 | PUT | `/api/masters/{kind}/{id}` | the row; `kind` is suppliers, banks, vessels, commodities or ports; vessels use the IMO number as id | the saved row |
 | POST | `/api/masters/banks/{id}/templates` | multipart: `file` (Word), `kind` (`TemplateKind`), `name`, optional `replaces` (template id; the old file is kept) | `Bank` |
 | DELETE | `/api/masters/banks/{id}/templates/{templateId}` | none | `Bank` |
-| PUT | `/api/rules/{id}` | `Rule` | `Rule` |
+| PUT | `/api/rules/{id}` | `Rule`; `on` true with a whole number from 1 to 100 sets the limit, `on` false clears it | `Rule` |
 | PUT | `/api/settings/lists` | `Lists` | `Lists` |
 | PUT | `/api/settings/company` | `{ "applicant": "...", "rfqCc": "..." }`; the copy address must be on the company mail domain | `Company` |
 | PUT | `/api/templates/{id}` | `Template` | `Template` |
 | PUT | `/api/users/{id}` | `User`; a new user has an id the server replaces | `User` |
-| PUT | `/api/roles` | `{ "area": 0, "role": 2, "access": "edit" }` | `RoleMatrix` |
 | PUT | `/api/settings/thresholds` | `{ "high": 90, "medium": 80 }`; high must be above medium | `MailboxSettings` |
 | POST | `/api/reports/{id}/excel` | the filters on screen | `{ "fileName", "url" }` |
 | PUT | `/api/reports/{id}/schedule` | `{ "schedule": ReportSchedule or null }`; scheduled reports are saved for download only, never emailed | `Report` |
@@ -99,6 +98,15 @@ in place without reloading. `doc` is `tc`, `contract` or `q88` and defaults to `
 | `setLine` | `index`, `state` (approved, edited, rejected), `value` | Decides one line of a contract that has no trade confirmation. |
 | `approveHighConfidenceLines` | none | Approves every pending line at or above the high threshold. |
 | `decideRevision` | `accept`, `reason` | A revised TC or contract arrived. Accepting it reopens step 2 and every later step (Q1, Q5). |
+
+The row `commodityMaster` in `tcFields` is the commodity the user chooses from the commodity master. It
+is not read from the document, so `edited` and `found` are always false.
+
+- `value` is the id of the chosen record, or empty. `raw` is the id the server suggests, or empty.
+- `checked` is true once a record is chosen.
+- `editField` chooses a record. `revertField` clears the choice. `checkField` answers 404.
+- `approveStep` for step 1 answers 409 until a record is chosen.
+- A trade confirmed before this choice existed has an empty `value`. The screen says so quietly.
 
 ### Step 3: vessel (area `vessel`)
 
@@ -128,7 +136,7 @@ in place without reloading. `doc` is `tc`, `contract` or `q88` and defaults to `
 
 | type | Fields | What it does |
 |---|---|---|
-| `createLc` | none | Makes one LC draft per allocated bank. 409 when the supplier has no standard clauses, or while live drafts exist. A bank without document templates is skipped with a message; the others are made. |
+| `createLc` | none | Makes one LC draft per allocated bank. 409 when the supplier has no documents required (46A), or while live drafts exist. A bank without document templates is skipped with a message; the others are made. |
 | `remakeLc` | `reason` | Cancels the on-hold drafts (kept as cancelled) and makes new ones from the approved allocation. |
 | `editSwift` | `bank`, `key`, `value` (empty restores) | Changes one field of a draft. 409 for locked fields (quantity, price, amount, currency, issuing bank, funding code, confirmation cost). |
 | `setDeclaration` | `bank`, `key` (fema, ogl, insuranceValue, policyFileId, expiry), `value` | Sets a value the user enters on the draft. |

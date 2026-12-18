@@ -1,14 +1,13 @@
-// Purpose: users and access. Users sign in with their Emami Microsoft 365 account; an admin invites
-// them, sets their role and can switch an account off. The access tab sets what each role can do.
-// Inputs: users and the role matrix. Output: saved users and access changes (all audit logged).
-// Security: the Administrator role always keeps edit access to Admin so nobody locks the admins out.
+// Purpose: users and access. Users sign in with their Emami Microsoft 365 account; an admin adds
+// them, sets their role and can switch an account off. The access tab shows what each role can do.
+// Inputs: users and the role matrix. Output: saved users (audit logged).
+// Security: the access rules are fixed on the server, so the access tab is for reading only.
 import { useState } from 'react';
-import { useAccess, useRoleMatrix, useSaveUser, useSetAccess, useUsers } from '@/api';
+import { useAccess, useRoleMatrix, useSaveUser, useUsers } from '@/api';
 import type { Access, RoleMatrix, User } from '@/api/types';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Avatar, Badge, Empty, ErrorState, PageSkeleton } from '@/components/ui/display';
-import { Select } from '@/components/ui/form';
 import { ConfirmDialog, Drawer } from '@/components/ui/overlay';
 import { Table, TBody, Td, Th, THead, Tr } from '@/components/ui/table';
 import { TabPanel, Tabs } from '@/components/ui/Tabs';
@@ -19,7 +18,7 @@ import { cleanDraft, MasterForm, MasterView, validateAll, type FieldDef } from '
 import { AdminGate, AdminHeader, SearchBox, Toolbar, useUrlParam } from './shared';
 
 const initials = (n: string) => n.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
-const ACCESS: { value: Access; label: string }[] = [{ value: 'edit', label: 'Can edit' }, { value: 'view', label: 'View only' }, { value: 'none', label: 'No access' }];
+const ACCESS: Record<Access, string> = { edit: 'Can edit', view: 'View only', none: 'No access' };
 const ACCESS_TONE = { edit: 'text-ok', view: 'text-ink-800', none: 'text-ink-500' } as const;
 
 function userFields(roles: string[]): FieldDef<User>[] {
@@ -28,7 +27,6 @@ function userFields(roles: string[]): FieldDef<User>[] {
     { key: 'email', label: 'Work email', required: true, hint: 'Must be an Emami Agrotech work email address. Sign-in is through Microsoft 365.',
       validate: (v) => (/^[^@\s]+@emamiagrotech\.(com|example)$/i.test(String(v ?? '').trim()) ? undefined : 'Use an Emami Agrotech work email address.') },
     { key: 'role', label: 'Role', kind: 'select', required: true, options: roles.map((r) => ({ value: r, label: r })) },
-    { key: 'title', label: 'Job title', required: true },
     { key: 'active', label: 'Account is active', kind: 'switch' },
   ];
 }
@@ -47,15 +45,15 @@ function UserDrawer({ user, adding, roles, onClose }: { user: User; adding: bool
     if (Object.keys(errs).length) return;
     const u = cleanDraft(fields, draft);
     save.mutate([u], {
-      onSuccess: () => { notify(adding ? `Invitation sent to ${u.email}` : `${u.name} saved`, { description: adding ? 'They can sign in with their Microsoft 365 account.' : undefined }); close(); },
+      onSuccess: () => { notify(adding ? `${u.name} added` : `${u.name} saved`, { description: adding ? 'They can now sign in with their Microsoft 365 account. Please tell them, because the system sends no email.' : undefined }); close(); },
       onError: notifyError,
     });
   };
   return (
-    <Drawer open={open} onOpenChange={(o) => { if (!o) close(); }} title={adding ? 'Invite user' : user.name}
-      description={adding ? 'The user gets an email and signs in with their Microsoft 365 account. No password is set here.' : `Last sign-in ${user.last ? when(user.last) : 'not yet'}.`}
+    <Drawer open={open} onOpenChange={(o) => { if (!o) close(); }} title={adding ? 'Add user' : user.name}
+      description={adding ? 'The user signs in with their Microsoft 365 account. No password is set here, and the system sends no email.' : `Last sign-in ${user.last ? when(user.last) : 'not yet'}.`}
       footer={canEdit
-        ? <><Button onClick={close}>Cancel</Button><Button variant="primary" icon={adding ? 'send' : 'save'} busy={save.isPending} onClick={submit}>{adding ? 'Send invitation' : 'Save changes'}</Button></>
+        ? <><Button onClick={close}>Cancel</Button><Button variant="primary" icon={adding ? 'plus' : 'save'} busy={save.isPending} onClick={submit}>{adding ? 'Add user' : 'Save changes'}</Button></>
         : <Button onClick={close}>Close</Button>}>
       {canEdit
         ? <MasterForm fields={fields} draft={draft} setDraft={(d) => { setDraft(d); if (Object.keys(errors).length) setErrors(validateAll(fields, d)); }} errors={errors} />
@@ -79,7 +77,7 @@ function UsersTab({ users, roles }: { users: User[]; roles: string[] }) {
     <Card>
       <Toolbar count={`${list.length} of ${users.length} users`}>
         <SearchBox value={q} onChange={setQ} label="Search users" />
-        {canEdit && <Button variant="primary" icon="plus" className="sm:order-last" onClick={() => setEdit({ adding: true, user: { id: 'u' + Date.now(), name: '', email: '', role: roles[0] ?? '', title: '', last: '', active: true } })}>Invite user</Button>}
+        {canEdit && <Button variant="primary" icon="plus" className="sm:order-last" onClick={() => setEdit({ adding: true, user: { id: 'u' + Date.now(), name: '', email: '', role: roles[0] ?? '', title: '', last: '', active: true } })}>Add user</Button>}
       </Toolbar>
       <Table label="Users">
         <THead><Th>User</Th><Th>Role</Th><Th>Last sign-in</Th><Th>Status</Th><Th><span className="sr-only">Actions</span></Th></THead>
@@ -87,7 +85,7 @@ function UsersTab({ users, roles }: { users: User[]; roles: string[] }) {
           {list.map((u) => (
             <Tr key={u.id} onClick={() => setEdit({ user: u, adding: false })} >
               <Td label="User" strong><span className="flex min-w-0 items-center gap-3"><Avatar initials={initials(u.name)} /><span className="min-w-0">{u.name}<span className="block break-all text-sm font-normal text-ink-500">{u.email}</span></span></span></Td>
-              <Td label="Role"><span>{u.role}<span className="block text-sm text-ink-500">{u.title}</span></span></Td>
+              <Td label="Role">{u.role}</Td>
               <Td label="Last sign-in" className="num">{u.last ? when(u.last) : 'Not yet'}</Td>
               <Td label="Status">{u.active ? 'Active' : <Badge>Switched off</Badge>}</Td>
               <Td className="text-right">
@@ -106,16 +104,6 @@ function UsersTab({ users, roles }: { users: User[]; roles: string[] }) {
 }
 
 function AccessTab({ m }: { m: RoleMatrix }) {
-  const { canEdit } = useAccess('admin');
-  const set = useSetAccess();
-  const adminRole = m.roles.indexOf('Administrator');
-  const change = (a: number, r: number, x: Access) => {
-    const prev = m.areas[a].access[r];
-    set.mutate([a, r, x], {
-      onSuccess: () => notify(`${m.roles[r]}: ${ACCESS.find((y) => y.value === x)?.label.toLowerCase()} on ${m.areas[a].area}`, { undo: () => set.mutate([a, r, prev], { onError: notifyError }) }),
-      onError: notifyError,
-    });
-  };
   return (
     <Card>
       <div className="overflow-x-auto">
@@ -125,25 +113,16 @@ function AccessTab({ m }: { m: RoleMatrix }) {
             {m.roles.map((r) => <th key={r} scope="col" className="h-10 px-2 text-sm font-medium text-ink-600">{r}</th>)}
           </tr></thead>
           <tbody>
-            {m.areas.map((area, a) => (
+            {m.areas.map((area) => (
               <tr key={area.area} className="border-b border-line last:border-b-0">
                 <th scope="row" className="sticky left-0 z-[1] bg-surface px-5 py-3 text-base font-medium text-ink-950">{area.area}</th>
-                {area.access.map((x, r) => {
-                  const locked = r === adminRole && area.area.startsWith('Admin');
-                  return (
-                    <td key={r} className="px-2 py-2">
-                      {locked ? <Badge tone="ok" icon="lock">Can edit</Badge>
-                        : !canEdit ? <span className={cn('text-base', ACCESS_TONE[x])}>{ACCESS.find((y) => y.value === x)?.label}</span>
-                        : <div className="w-32"><Select className={cn('h-8', ACCESS_TONE[x])} label={`${m.roles[r]} on ${area.area}`} value={x} onChange={(v) => change(a, r, v as Access)} options={/read only/i.test(m.roles[r]) ? ACCESS.filter((y) => y.value !== 'edit') : ACCESS} /></div>}
-                    </td>
-                  );
-                })}
+                {area.access.map((x, r) => <td key={r} className={cn('px-2 py-3 text-base', ACCESS_TONE[x])}>{ACCESS[x]}</td>)}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="border-t border-line bg-surface-2 px-5 py-3 text-sm text-ink-600">Changes apply at the user's next page load. The Administrator role always keeps edit access to Admin, and a read-only role can never be given edit access.</p>
+      <p className="border-t border-line bg-surface-2 px-5 py-3 text-sm text-ink-600">The access rules are fixed in this version and cannot be changed on this page. To give a user other access, change the role on the Users tab.</p>
     </Card>
   );
 }

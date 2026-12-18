@@ -46,7 +46,7 @@ function TemplateRow({ bank, t, canEdit, onRemove }: { bank: Bank; t: BankTempla
       {canEdit && (
         <div className="flex flex-wrap items-center gap-2">
           <FileButton size="sm" accept=".docx" busy={up.isPending}
-            onFile={(f) => up.mutate([bank.id, f, t.kind, t.name, t.id], { onSuccess: () => notify(`${t.name} replaced`, { description: 'The earlier file is kept. New LC drafts use the new template.' }), onError: notifyError })}>Replace</FileButton>
+            onFile={(f) => up.mutate([bank.id, f, t.kind, t.name, t.id], { onSuccess: () => notify(`${t.name} replaced`, { description: 'The earlier file is kept. Documents generated from now on use the new template.' }), onError: notifyError })}>Replace</FileButton>
           <IconButton size="sm" icon="x" label={`Remove ${t.name}`} onClick={() => onRemove(t)} />
         </div>
       )}
@@ -83,11 +83,11 @@ function TemplatesDrawer({ bankId, onClose }: { bankId: string; onClose: () => v
       description={`${bank.templates.length ? plural(bank.templates.length, 'template') : 'No templates yet'}. Each LC draft for ${bank.name} is filled from exactly these Word templates.`}
       footer={<Button onClick={close}>Close</Button>}>
       <div className="space-y-5">
-        <p className="text-xs text-ink-600">When a template is replaced or removed, the earlier file is kept. Drafts already made keep the template they were made with.</p>
+        <p className="text-xs text-ink-600">When a template is replaced or removed, the earlier file is kept. Documents already generated do not change until they are generated again.</p>
         {bank.templates.length === 0
           ? <Callout tone="warn" title="No templates loaded">No LC draft can be made for this bank until its document templates are loaded. Another bank's templates are never used.</Callout>
-          : <ul>{bank.templates.map((t) => <TemplateRow key={t.id} bank={bank} t={t} canEdit={canEdit} onRemove={(x) => setConfirm({ t: x, o: { title: `Remove "${x.name}"?`, body: 'New LC drafts for this bank will not include this document. Drafts already made keep their documents, and the file is kept.', confirm: 'Remove template', danger: true } })} />)}</ul>}
-        {!bank.templates.some((t) => t.kind === 'stamp') && bank.templates.length > 0 && <p className="text-sm text-ink-600">This bank has no stamp paper template, so each LC pack lists the stamp paper as an item the user arranges by hand.</p>}
+          : <ul>{bank.templates.map((t) => <TemplateRow key={t.id} bank={bank} t={t} canEdit={canEdit} onRemove={(x) => setConfirm({ t: x, o: { title: `Remove "${x.name}"?`, body: 'LC packs generated from now on will not include this document. Documents already generated do not change until they are generated again, and the file is kept.', confirm: 'Remove template', danger: true } })} />)}</ul>}
+        {!bank.templates.some((t) => t.kind === 'stamp') && bank.templates.length > 0 && <p className="text-sm text-ink-600">This bank has no stamp paper template. The stamp paper is then arranged by hand, outside the LC pack.</p>}
         {canEdit && (
           <div className="rounded-lg border border-line bg-surface-2 p-4">
             <h3 className="text-md font-semibold">Add a template</h3>
