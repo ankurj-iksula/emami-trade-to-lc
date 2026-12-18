@@ -220,15 +220,17 @@ def trade_part(trade: Trade, lookups: dict) -> dict:
     Output:   the trade part of the row, with the "_" keys kept for filters and stats.
     Errors:   none.
     Security: none.
-    Scope:    BRD S6-F01 to S6-F08, S6-F16; defaults Q-S6-F05-1, Q-S6-M02-1
+    Scope:    BRD S6-F01..S6-F08, S6-F16; defaults Q-S6-F05-1, Q-S6-M02-1
     """
     # Approved vessel and its departure date.
     vessel, departure = lookups["vessels"].get(trade.pk, (None, None))
+    # Steps approved now.
+    approved = approved_steps(trade, vessel)
     # Row part, with the commodity and the amounts.
     return {
         "tradeId": str(trade.pk),
         "tcNo": trade.tc_reference,
-        "contractNo": blank_none(trade.contract_reference),
+        "contractNo": blank_none(trade.contract_reference) if approved["contractConfirmed"] else None,
         "supplier": supplier_of(trade),
         "supplierInMaster": trade.supplier_id is not None,
         **commodity_of(trade, lookups),
@@ -236,7 +238,7 @@ def trade_part(trade: Trade, lookups: dict) -> dict:
         "vessel": vessel,
         "dischargedMt": lookups["discharged"].get(trade.pk),
         "stage": STAGES.get(trade.stage, "Trade confirmation"),
-        "dates": dates_of(trade.pk, lookups, approved_steps(trade, vessel)),
+        "dates": dates_of(trade.pk, lookups, approved),
         "_supplierId": blank_text(trade.supplier_id),
         "_onTime": on_time(departure, trade.shipment_to),
     }

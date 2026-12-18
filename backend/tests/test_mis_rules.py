@@ -2,7 +2,7 @@
 One row per approved bank line, dates only while a step is approved, the TC as the source until the
 contract is confirmed, the commodity and supplier of the masters, the measures and the filters.
 Every value is made up.
-Scope: BRD S6-A01 to S6-A05, S6-F04, S6-F05, S6-F17, S6-W05; defaults Q15, Q-S6-A02-1, Q-S6-F04-1,
+Scope: BRD S6-A01..S6-A04, S6-F02..S6-F06, S6-F17, S6-W05, S6-M01; defaults Q15, Q-S6-A02-1, Q-S6-F04-1,
        Q-S6-F05-1, Q-S6-F17-1, Q-S6-M02-1, Q-S6-W05-1
 """
 
@@ -196,7 +196,10 @@ def test_quantity_and_price_come_from_the_tc_until_the_contract_is_confirmed(tre
     """A reopened contract shows the TC values again, not the contract's."""
     # Contract values on the trade, other values in the TC.
     trade = trade_with(
-        {"quantity": "5,000 MT", "price": "USD 1,174.00 PMT"}, quantity_mt=5100, price_per_mt=1180
+        {"quantity": "5,000 MT", "price": "USD 1,174.00 PMT"},
+        quantity_mt=5100,
+        price_per_mt=1180,
+        contract_reference="TST-SC-1",
     )
     # Contract confirmed.
     contract = contract_for(trade)
@@ -204,12 +207,16 @@ def test_quantity_and_price_come_from_the_tc_until_the_contract_is_confirmed(tre
     row = rows_of(treasury)[0]
     # From the contract.
     assert (row["qtyMt"], row["priceUsd"], row["fromTc"]) == (5100.0, 1180.0, False)
+    # With its reference.
+    assert row["contractNo"] == "TST-SC-1"
     # Reopened.
     SalesContract.objects.filter(pk=contract.pk).update(status="pending")
     # TC values.
     row = rows_of(treasury)[0]
     # From the TC.
     assert (row["qtyMt"], row["priceUsd"], row["fromTc"]) == (5000.0, 1174.0, True)
+    # No reference of a contract that is not confirmed.
+    assert row["contractNo"] is None
 
 
 def test_sellers_are_grouped_by_the_master_record(treasury, db):

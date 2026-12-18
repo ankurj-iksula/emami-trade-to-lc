@@ -3067,8 +3067,8 @@
       }
     ],
     "acceptance_criteria": [
-      "Given a confirmed contract for crude degummed soybean oil, when MIS is opened, then the commodity is shown as confirmed in the contract.",
-      "Given two trades whose documents write the same commodity differently, when MIS groups by commodity, then the grouping follows the answer to Q-S6-F04-1 and is not guessed by the system."
+      "Given a trade whose commodity is matched to a master record in Step 1, when MIS is opened or exported, then each row shows the commodity master name and, next to it, the commodity as written.",
+      "Given two trades whose documents write the same commodity differently and that are matched to the same master record, when MIS is filtered by that commodity, then both trades are shown together."
     ],
     "exclusions": [],
     "assumptions": [
@@ -3118,7 +3118,7 @@
     ],
     "acceptance_criteria": [
       "Given the sample contract of 5,000 MT, when MIS is opened, then the quantity shows 5,000 MT.",
-      "Given the TC and the contract give different quantities, when MIS is opened, then the quantity shown is the confirmed contract's."
+      "Given the TC and the contract give different quantities, when MIS is opened, then the quantity shown is the contract's while the contract is confirmed, and the TC's, marked 'from TC', while it is not."
     ],
     "exclusions": [],
     "assumptions": [
@@ -3472,7 +3472,7 @@
     "exceptions": [],
     "acceptance_criteria": [
       "Given an approved confirmation cost of 0.45% for one bank, when MIS is opened, then 0.45% is shown for that bank line.",
-      "Given bank lines with and without a confirmation cost, when the average is computed, then the method follows the answer to Q-S6-A03-2."
+      "Given LCs with and without a confirmation cost, when the average is computed, then it is the simple average of the counted LCs that have a cost, and the screen and the Excel file label it 'Average confirmation cost (simple average)'."
     ],
     "exclusions": [],
     "assumptions": [
@@ -3572,7 +3572,7 @@
     "exceptions": [],
     "acceptance_criteria": [
       "Given an LC tranche of 1,000 MT at USD 1,174 per MT, when MIS is opened, then the LC Amount equals the tranche quantity multiplied by the price, in USD.",
-      "Given several LCs for one supplier, when supplier statistics are shown, then the total value is the sum of the LC Amounts counted under the answer to Q-S6-A03-1."
+      "Given several LCs for one supplier, when supplier statistics are shown, then the total value is the sum of the LC Amounts of the LCs that are Approved, Sent to bank or Issued."
     ],
     "exclusions": [],
     "assumptions": [
@@ -3731,8 +3731,8 @@
     ],
     "exceptions": [],
     "acceptance_criteria": [
-      "Given a trade confirmed on one date, when MIS is opened, then the confirmation date shown equals the time in the audit trail.",
-      "Given a date range filter, when MIS is opened, then only trades whose date in that range matches the answer to Q-S6-F17-1 are shown."
+      "Given a trade confirmed on one date, when MIS is opened or exported, then the confirmation date shown equals the time in the audit trail, and it is empty while that step is reopened.",
+      "Given a date range filter, when MIS is opened, then only trades whose TC email was received in that range are shown."
     ],
     "exclusions": [],
     "assumptions": [
@@ -3933,7 +3933,7 @@
       }
     ],
     "acceptance_criteria": [
-      "Given LCs for one supplier, when supplier statistics are shown, then the count of LCs and total value match the LCs counted under the answer to Q-S6-A03-1.",
+      "Given LCs for one supplier, when supplier statistics are shown, then the count of LCs and total value cover the LCs that are Approved, Sent to bank or Issued, and no other.",
       "Given a supplier whose vessels have discharge events, when statistics are shown, then the quantity discharged comes only from discharge events linked to that supplier's trades."
     ],
     "exclusions": [],
@@ -4104,7 +4104,7 @@
     ],
     "exceptions": [],
     "acceptance_criteria": [
-      "Given a filtered view, when the user clicks export, then an Excel file downloads with exactly the rows and columns of the filtered view.",
+      "Given a filtered view, when the user clicks export, then an Excel file downloads with exactly the rows of the filtered view, and the funding code and confirmation cost are in it only for a user with view rights on the financing area.",
       "Given an unfiltered view, when the user clicks export, then the Excel file holds all rows of that view.",
       "Given any MIS view, then no PDF export is offered."
     ],
@@ -4176,7 +4176,7 @@
     ],
     "acceptance_criteria": [
       "Given an agreed report, when a user runs it on demand, then the report is produced from the current data as an Excel file.",
-      "Given a report set on a schedule, when the scheduled time passes, then the report has been produced without a user starting it, and the run is recorded."
+      "Given a report set on a schedule by an administrator, when the scheduled time passes, then the report has been produced without a user starting it, and the run is recorded. A report that fails shows the failure on its schedule and does not stop the others."
     ],
     "exclusions": [],
     "assumptions": [
@@ -4445,7 +4445,7 @@
     ],
     "exceptions": [],
     "acceptance_criteria": [
-      "Given the masters are loaded in UAT, when MIS groups the sample trades by supplier and bank, then every trade falls under a master name and none is left without one."
+      "Given the masters are loaded in UAT, when MIS groups the sample trades by supplier, then each trade linked to a master record falls under that record, and a seller that is not in the master shows as written with the flag 'not in master' until a user links it."
     ],
     "exclusions": [],
     "assumptions": [

@@ -2,7 +2,8 @@
 Only an administrator schedules, one failure never stops the others, comparisons read the screen's
 pick, every report holds confirmed trades only, and costs never reach a user without the right.
 Every value is made up.
-Scope: BRD S6-A01, S6-A05 to S6-A07, P-M22; defaults Q-S6-A06-1, Q-S6-A07-1, Q-S6-A07-2, Q-S6-M01-1
+Scope: BRD S6-A05..S6-A07, S6-D02, S6-D03, S6-F11, S6-F12, P-M22;
+       defaults Q-S6-A06-1, Q-S6-A07-1, Q-S6-A07-2, Q-S6-M01-1
 """
 
 import io

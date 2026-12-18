@@ -267,7 +267,7 @@ paths:
   /audit:
     get:
       tags: [Masters and settings]
-      summary: Audit log, newest first, paginated.
+      summary: Audit log, newest first. The old and new value of a bank's quote read "Hidden" without view rights on financing.
       parameters: [ { name: page, in: query, required: false, schema: { type: integer, minimum: 1 } } ]
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } } } } }
@@ -277,20 +277,77 @@ paths:
       summary: LC register (LC numbers recorded by users after the bank issues the LC).
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Lc" } } } } }
+  /mis:
+    get:
+      tags: [LC register and reports]
+      summary: Consolidated MIS view, one row per approved bank line, with statistics, measures and filter choices.
+      parameters:
+        - { name: trade, in: query, schema: { type: string, description: The trade number, 12 or T-12 } }
+        - { name: supplier, in: query, schema: { type: string, description: Supplier id, or the name of a seller that is not in the master } }
+        - { name: commodity, in: query, schema: { type: string } }
+        - { name: bank, in: query, schema: { type: string } }
+        - { name: vessel, in: query, schema: { type: string, description: "Exact vessel name; case, spaces and a leading MT or MV do not matter" } }
+        - { name: stage, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string } }
+        - { name: from, in: query, schema: { type: string, format: date, description: TC email received on or after this date } }
+        - { name: to, in: query, schema: { type: string, format: date } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Mis" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
   /reports:
     get:
       tags: [LC register and reports]
-      summary: The MIS reports available.
+      summary: The reports this user may read; an administrator gets all of them, to set their schedules.
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Report" } } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
   /reports/{id}/excel:
     post:
       tags: [LC register and reports]
-      summary: Builds the report as an Excel file with the filters on screen.
+      summary: Builds the report as an Excel file with the MIS filters on screen.
       parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
-      requestBody: { required: true, content: { application/json: { schema: { type: object, additionalProperties: { type: string } } } } }
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { filters: { type: object, additionalProperties: { type: string } } } } } } }
       responses:
-        "200": { description: OK, content: { application/json: { schema: { type: object, properties: { fileName: { type: string }, url: { type: string } } } } } }
+        "201": { description: Made, content: { application/json: { schema: { $ref: "#/components/schemas/FileLink" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /reports/{id}/schedule:
+    put:
+      tags: [LC register and reports]
+      summary: Saves a report's schedule, or switches it off with null. Administrators only.
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [schedule], properties: { schedule: { $ref: "#/components/schemas/ReportSchedule" } } } } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Report" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
+  /exports/{view}:
+    post:
+      tags: [LC register and reports]
+      summary: Exports one screen to Excel with exactly the filters of that screen.
+      description: >-
+        trades takes step, supplier, view (open, mine, waiting) and q. lcs takes status, bank, supplier and q.
+        audit takes who, ref, edits ("edits") and q. allocation takes trade. pack takes trade and bank.
+        mis-compare takes kind (suppliers or banks), pick and the MIS filters. Every other view takes the MIS filters.
+      parameters: [ { name: view, in: path, required: true, schema: { type: string, enum: [trades, allocation, pack, lcs, audit, mis, mis-suppliers, mis-banks, mis-compare, mis-measures] } } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                filters:
+                  type: object
+                  properties:
+                    kind: { type: string, enum: [suppliers, banks] }
+                    pick: { description: "Ids, or names of sellers that are not in the master. A list is safest, as a name may hold a comma.", oneOf: [ { type: array, items: { type: string } }, { type: string } ] }
+                  additionalProperties: { type: string }
+      responses:
+        "201": { description: Made, content: { application/json: { schema: { $ref: "#/components/schemas/FileLink" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "422": { $ref: "#/components/responses/Invalid" }
   /reports/files/{name}:
     get:
       tags: [LC register and reports]
@@ -336,7 +393,78 @@ components:
     Template: { type: object, properties: { id: { type: string }, name: { type: string }, used: { type: string }, subject: { type: string }, body: { type: string } } }
     User: { type: object, properties: { id: { type: string }, name: { type: string }, email: { type: string }, role: { type: string }, title: { type: string }, last: { type: string }, active: { type: boolean } } }
     AuditEntry: { type: object, properties: { t: { type: string }, who: { type: string }, what: { type: string }, ref: { type: string }, field: { type: string, description: Changed field; left out for other actions }, from: { type: [string, "null"] }, to: { type: [string, "null"] } } }
-    Report: { type: object, properties: { id: { type: string }, name: { type: string }, covers: { type: string } } }
+    FileLink: { type: object, properties: { fileName: { type: string }, url: { type: string } } }
+    ReportSchedule:
+      type: [object, "null"]
+      required: [every, at, filters]
+      properties: { every: { type: string, enum: [day, week, month] }, at: { type: string, description: Time of day in India as HH:MM }, filters: { type: object, additionalProperties: { type: string } } }
+    Report:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        covers: { type: string }
+        schedule: { $ref: "#/components/schemas/ReportSchedule" }
+        failure: { type: [object, "null"], description: Set when the last scheduled run failed, properties: { at: { type: string }, message: { type: string } } }
+        canRun: { type: boolean, description: False when the user may set the schedule but not read the report }
+        runs: { type: array, items: { type: object } }
+    MisChoice: { type: object, properties: { value: { type: string }, label: { type: string }, inMaster: { type: boolean } } }
+    Mis:
+      type: object
+      properties:
+        rows: { type: array, items: { $ref: "#/components/schemas/MisRow" } }
+        suppliers: { type: array, items: { $ref: "#/components/schemas/SupplierStat" } }
+        banks: { type: array, items: { type: object } }
+        measures: { $ref: "#/components/schemas/MisMeasures" }
+        choices:
+          type: object
+          description: Choices of the filters, from the masters and the MIS rows
+          properties: { suppliers: { type: array, items: { $ref: "#/components/schemas/MisChoice" } }, vessels: { type: array, items: { $ref: "#/components/schemas/MisChoice" } } }
+    MisRow:
+      type: object
+      properties:
+        tradeId: { type: string }
+        tcNo: { type: string }
+        contractNo: { type: [string, "null"], description: Empty while the contract is not confirmed }
+        supplier: { type: string }
+        supplierInMaster: { type: boolean }
+        commodity: { type: string, description: As written in the document }
+        commodityMaster: { type: [string, "null"], description: Name of the master record }
+        qtyMt: { type: [number, "null"] }
+        priceUsd: { type: [number, "null"] }
+        fromTc: { type: boolean, description: Quantity and price come from the trade confirmation }
+        vessel: { type: [string, "null"] }
+        dischargedMt: { type: [number, "null"] }
+        stage: { type: string }
+        bank: { type: [string, "null"] }
+        allocatedMt: { type: [number, "null"] }
+        fundingCode: { type: [string, "null"], description: Empty without view rights on financing }
+        confPct: { type: [number, "null"], description: Empty without view rights on financing }
+        lcNo: { type: [string, "null"] }
+        lcAmountUsd: { type: [number, "null"] }
+        lcStatus: { type: [string, "null"] }
+        dates: { type: object, description: Nine date stamps; the date of a step is empty while the step is not approved, additionalProperties: { type: [string, "null"] } }
+    SupplierStat:
+      type: object
+      properties:
+        supplier: { type: string }
+        supplierId: { type: [string, "null"], description: Master id; null for a seller that is not in the master }
+        supplierInMaster: { type: boolean }
+        lcCount: { type: integer }
+        totalUsd: { type: number }
+        avgConfPct: { type: [number, "null"] }
+        dischargedMt: { type: number }
+        onTime: { type: integer }
+        delayed: { type: integer }
+    MisMeasures:
+      type: object
+      properties:
+        tcToConfirmedHours: { type: [number, "null"] }
+        vesselToLcApprovedDays: { type: [number, "null"] }
+        editedSharePct: { type: [number, "null"] }
+        variancesPerTrade: { type: [number, "null"] }
+        unlinkedEmails: { type: integer }
+        unlinkedEmailsScope: { type: string, description: What the count covers; it ignores the filters }
     Masters:
       type: object
       properties:
@@ -419,6 +547,7 @@ components:
         - { type: object, required: [type, step, reason], properties: { type: { const: reopenStep }, step: { $ref: "#/components/schemas/StepNo" }, reason: { type: string } } }
         - { type: object, required: [type, reason], properties: { type: { const: requestNewVessel }, reason: { type: string } } }
         - { type: object, required: [type, email], properties: { type: { const: remindCounterparty }, email: { $ref: "#/components/schemas/EmailDraft" } } }
+        - { type: object, required: [type, supplier], properties: { type: { const: linkSupplier }, supplier: { type: string, description: Id of an active supplier in the master } } }
         - { type: object, required: [type, owner], properties: { type: { const: reassign }, owner: { type: string } } }
       discriminator: { propertyName: type }
     Mail:
