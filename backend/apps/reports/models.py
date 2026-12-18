@@ -28,7 +28,7 @@ class ScheduledReport(TrackedModel):
     report = models.CharField(max_length=12, unique=True)
     # Run interval.
     frequency = models.CharField(max_length=8, choices=Frequency.choices)
-    # Time of day to run, "HH:MM" in UTC.
+    # Time of day to run, "HH:MM" in India time.
     run_at = models.CharField(max_length=5, default="06:00")
     # Users kept from the first design; schedules are never emailed (Q-S6-A07-1).
     recipients = models.ManyToManyField(
@@ -40,6 +40,10 @@ class ScheduledReport(TrackedModel):
     is_active = models.BooleanField(default=True)
     # Last time it ran.
     last_run_at = models.DateTimeField(null=True, blank=True)
+    # When its last run failed; empty once a run succeeds.
+    failed_at = models.DateTimeField(null=True, blank=True)
+    # Plain reason of that failure, shown on the Reports screen.
+    failure = models.CharField(max_length=300, blank=True)
 
     class Meta:
         """Table options."""

@@ -158,7 +158,7 @@ How it was checked (17 Dec 2026, on test data):
 | S6-A04, S6-D03 | MIS, Banks | fixed | Every bank, including banks with no LC. |
 | S6-A05 | MIS, Compare | added | Two or more suppliers or banks side by side. |
 | S6-W05 | MIS measures, timeline | added | The five measures of BRD section 7, with no targets. The timeline shows the stage dates. |
-| S6-W04, S6-A07, P-M22 | MIS, Reports | fixed | Reports R1 to R10 with Excel on demand. A schedule per report (every day, week or month, a time and the filters) is saved for download only and is never emailed. "Last runs" column. |
+| S6-W04, S6-A07, P-M22 | MIS, Reports | fixed | Reports R1 to R12 with Excel on demand; R11 is the consolidated view and R12 compares suppliers and banks side by side. An administrator sets a schedule per report (every day, week or month, a time and the filters) is saved for download only and is never emailed. "Last runs" column. |
 | S6-A06, P-M23 | MIS, audit | fixed | Excel export on every view; no PDF anywhere. Funding codes and confirmation costs are hidden from roles without financing view. |
 | S6-M01 to S6-M03 | none | no UI | Only confirmed records are counted. A supplier not in the master is marked "Not in master". |
 

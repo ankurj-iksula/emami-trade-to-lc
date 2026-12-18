@@ -291,18 +291,17 @@ def sheet_of(client, url: str, title: str) -> tuple:
 
 
 def test_mis_export_has_lc_date_columns(mis_world, api):
-    """The MIS Excel file ends with the LC submitted and LC sent columns."""
+    """The MIS Excel file has the LC submitted and LC sent columns, in the order of the screen."""
     # Export.
     url = api[0].post("/api/exports/mis", {"filters": {}}, format="json").json()["url"]
     # Header and data rows.
-    header, rows = sheet_of(api[0], url, "LC submitted")
+    header, rows = sheet_of(api[0], url, "LC draft submitted")
     # Place of the new columns.
-    at = header.index("LC submitted")
-    # Next to each other, with the first times of the trade.
-    assert header[at + 1] == "LC sent" and rows[0][at : at + 2] == (
-        "2026-03-01T08:15+05:30",
-        "2026-03-04T09:30+05:30",
-    )
+    at = header.index("LC draft submitted")
+    # With the approval between them, as on screen.
+    assert header[at : at + 4] == ("LC draft submitted", "LC draft approved", "LC sent to bank", "LC issued")
+    # The first times of the trade.
+    assert (rows[0][at], rows[0][at + 2]) == ("2026-03-01T08:15+05:30", "2026-03-04T09:30+05:30")
 
 
 def test_measures_export_gives_the_five_measures(mis_world, api):
@@ -318,7 +317,7 @@ def test_measures_export_gives_the_five_measures(mis_world, api):
     # Two columns, five measures; no unlinked email in this world.
     assert header[:2] == ("Measure", "Value") and len(found) == 5
     # Counted as on the screen.
-    assert found["Emails not linked to a trade"] == 0
+    assert found["Emails not linked to a trade (all emails, not only the filtered trades)"] == 0
     # A measure with no data reads as on the screen.
     assert found["Differences between TC and contract, per trade"] == "No data yet"
 

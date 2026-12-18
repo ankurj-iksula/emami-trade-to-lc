@@ -4160,8 +4160,8 @@
 - **Exceptions:**
   - The TC uses a short form such as 'CDSBO'. - Open question Q-S6-F04-1
 - **Acceptance criteria:**
-  - Given a confirmed contract for crude degummed soybean oil, when MIS is opened, then the commodity is shown as confirmed in the contract.
-  - Given two trades whose documents write the same commodity differently, when MIS groups by commodity, then the grouping follows the answer to Q-S6-F04-1 and is not guessed by the system.
+  - Given a trade whose commodity is matched to a master record in Step 1, when MIS is opened or exported, then each row shows the commodity master name and, next to it, the commodity as written.
+  - Given two trades whose documents write the same commodity differently and that are matched to the same master record, when MIS is filtered by that commodity, then both trades are shown together.
 - **Assumptions:**
   - Default for Q-S6-F04-1: MIS groups by the commodity selected from the commodity master during review (Q-S1-F02-1). The name as written stays on the record.
 - **Open questions:**
@@ -4178,7 +4178,7 @@
   - The trade has a confirmed TC but no confirmed contract. - Open question Q-S6-F05-1
 - **Acceptance criteria:**
   - Given the sample contract of 5,000 MT, when MIS is opened, then the quantity shows 5,000 MT.
-  - Given the TC and the contract give different quantities, when MIS is opened, then the quantity shown is the confirmed contract's.
+  - Given the TC and the contract give different quantities, when MIS is opened, then the quantity shown is the contract's while the contract is confirmed, and the TC's, marked 'from TC', while it is not.
 - **Assumptions:**
   - Default for Q-S6-F05-1: MIS shows the TC quantity and price, marked 'from TC', until the contract is confirmed. Then it shows the contract values.
 - **Open questions:**
@@ -4294,7 +4294,7 @@
   - Supplier and bank statistics include average confirmation cost. (S6-A03)
 - **Acceptance criteria:**
   - Given an approved confirmation cost of 0.45% for one bank, when MIS is opened, then 0.45% is shown for that bank line.
-  - Given bank lines with and without a confirmation cost, when the average is computed, then the method follows the answer to Q-S6-A03-2.
+  - Given LCs with and without a confirmation cost, when the average is computed, then it is the simple average of the counted LCs that have a cost, and the screen and the Excel file label it 'Average confirmation cost (simple average)'.
 - **Assumptions:**
   - Default for Q-S4-F04-1: The confirmation cost is stored as a percent per year, as the real bank quotes give it, and is also shown in basis points. If a bank quotes it another way, Treasury records the per-year figure and notes the original wording in the quote's remarks text.
   - Default for Q-S6-A03-2: A simple average across the counted LCs. The screen labels it as a simple average.
@@ -4327,7 +4327,7 @@
   - LC Amount (per tranche) is calculated. (S5-F09)
 - **Acceptance criteria:**
   - Given an LC tranche of 1,000 MT at USD 1,174 per MT, when MIS is opened, then the LC Amount equals the tranche quantity multiplied by the price, in USD.
-  - Given several LCs for one supplier, when supplier statistics are shown, then the total value is the sum of the LC Amounts counted under the answer to Q-S6-A03-1.
+  - Given several LCs for one supplier, when supplier statistics are shown, then the total value is the sum of the LC Amounts of the LCs that are Approved, Sent to bank or Issued.
 - **Assumptions:**
   - Default for Q-S6-A03-1: Only LCs with status Approved, Sent to bank or Issued are counted. Drafts and LCs waiting for approval are not counted. The screen states which statuses are counted.
 - **Open questions:**
@@ -4379,8 +4379,8 @@
   - Date range is a dashboard filter. (S6-A01)
   - Time measures are taken from audit trail timestamps. (PM section 10)
 - **Acceptance criteria:**
-  - Given a trade confirmed on one date, when MIS is opened, then the confirmation date shown equals the time in the audit trail.
-  - Given a date range filter, when MIS is opened, then only trades whose date in that range matches the answer to Q-S6-F17-1 are shown.
+  - Given a trade confirmed on one date, when MIS is opened or exported, then the confirmation date shown equals the time in the audit trail, and it is empty while that step is reopened.
+  - Given a date range filter, when MIS is opened, then only trades whose TC email was received in that range are shown.
 - **Assumptions:**
   - Default for Q-S6-F17-1: MIS shows a date stamp for each confirmation, approval and LC event, and the 'Date range' filter uses the date the TC email was received. The date stamps are: TC email received, TC confirmed, contract confirmed, vessel approved, allocation approved, LC submitted for approval, LC approved, LC sent to bank and LC issue date.
   - Default for Q16: Not built. No LC opening deadline is shown.
@@ -4441,7 +4441,7 @@
   - The measure of on-time vs delayed is not defined. - Open question Q15
   - Two trades share one vessel, so discharged quantity must be split. - Open question Q-S6-F08-1
 - **Acceptance criteria:**
-  - Given LCs for one supplier, when supplier statistics are shown, then the count of LCs and total value match the LCs counted under the answer to Q-S6-A03-1.
+  - Given LCs for one supplier, when supplier statistics are shown, then the count of LCs and total value cover the LCs that are Approved, Sent to bank or Issued, and no other.
   - Given a supplier whose vessels have discharge events, when statistics are shown, then the quantity discharged comes only from discharge events linked to that supplier's trades.
 - **Assumptions:**
   - Default for Q15: On time means the vessel ETD (or the first load date) is on or before the last day of the contract shipment period. Any later date counts as delayed.
@@ -4495,7 +4495,7 @@
   - Excel export only, no PDF reports. (PM R16)
   - Excel files are written with openpyxl. (D19)
 - **Acceptance criteria:**
-  - Given a filtered view, when the user clicks export, then an Excel file downloads with exactly the rows and columns of the filtered view.
+  - Given a filtered view, when the user clicks export, then an Excel file downloads with exactly the rows of the filtered view, and the funding code and confirmation cost are in it only for a user with view rights on the financing area.
   - Given an unfiltered view, when the user clicks export, then the Excel file holds all rows of that view.
   - Given any MIS view, then no PDF export is offered.
 - **Exclusions:**
@@ -4517,7 +4517,7 @@
   - Delivery of a scheduled report needs outbound email, which D17 covers only for RFQs and the LC pack. - Open question Q-S6-A07-1
 - **Acceptance criteria:**
   - Given an agreed report, when a user runs it on demand, then the report is produced from the current data as an Excel file.
-  - Given a report set on a schedule, when the scheduled time passes, then the report has been produced without a user starting it, and the run is recorded.
+  - Given a report set on a schedule by an administrator, when the scheduled time passes, then the report has been produced without a user starting it, and the run is recorded. A report that fails shows the failure on its schedule and does not stop the others.
 - **Assumptions:**
   - Default for Q-S6-A07-1: Scheduled reports are saved in the system for download only; they are not emailed (D17 covers only RFQ and LC pack emails). The admin sets which reports run and how often; the schedule list starts empty.
   - Default for Q-S6-A07-2: The build delivers the reports the scope names: the consolidated view, supplier-wise statistics, the bank-wise LC distribution, and the side-by-side supplier and bank comparisons. These are S6-A02 to S6-A05; supplier-wise statistics also serve as the Supplier Performance Report. Columns are the Step 6 scope fields and filters are those in S6-A01. Emami may name further reports, up to the number the proposal includes.
@@ -4603,7 +4603,7 @@
   - Django admin is used for master data. (D19)
   - Fresh production admin screens are in the build. (D20)
 - **Acceptance criteria:**
-  - Given the masters are loaded in UAT, when MIS groups the sample trades by supplier and bank, then every trade falls under a master name and none is left without one.
+  - Given the masters are loaded in UAT, when MIS groups the sample trades by supplier, then each trade linked to a master record falls under that record, and a seller that is not in the master shows as written with the flag 'not in master' until a user links it.
 - **Assumptions:**
   - Default for Q-S6-M02-1: The records show in MIS under the name as extracted, flagged 'not in master', so nothing is hidden. They group with the master entry once the admin adds it and a user links them.
 - **Open questions:**
