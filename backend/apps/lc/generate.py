@@ -19,9 +19,30 @@ from apps.lc.models import LCDocument
 from apps.lc.packs import Status, open_pack, require_state
 from apps.lc.sources import live_values
 from apps.masters.banktemplates import template_parts
+from apps.trades.values import single_date
 
 # Characters kept in a generated file name.
 UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
+# A value that is one ISO date and nothing else.
+ISO_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+def on_paper(value):
+    """Purpose:  A value as it is printed in a bank document: dates as "21 Feb 2027", like the screens.
+    Inputs:   value - a placeholder value (text or a list).
+    Output:   the date in words for an ISO date, else the value unchanged.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S5-W15 (the documents show what the user approved on screen)
+    """
+    # Anything but one ISO date stays as it is.
+    if not isinstance(value, str) or not ISO_DAY.fullmatch(value):
+        # Unchanged.
+        return value
+    # A date, or a number that only looks like one.
+    day = single_date(value)
+    # Day, short month, year.
+    return f"{day:%d %b %Y}" if day else value
 
 
 def read_template(template) -> bytes:
@@ -115,10 +136,12 @@ def build(app, user) -> int:
     # Bank's active templates in pack order.
     templates = list(app.bank.templates.filter(is_active=True).order_by("sequence", "pk"))
     # Placeholders: fields, enclosures for the covering letter and the date.
-    filled = fields.final_of(app, values) | {
+    given = fields.final_of(app, values) | {
         "enclosures": [template.document_name for template in templates],
         "today": timezone.localdate().isoformat(),
     }
+    # Dates as the screens show them.
+    filled = {key: on_paper(value) for key, value in given.items()}
     # Files made from here on are the current ones.
     app.generated_at, app.generated_by, app.values = timezone.now(), user, values
     # Every template.

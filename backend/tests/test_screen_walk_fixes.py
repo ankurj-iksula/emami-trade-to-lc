@@ -5,8 +5,12 @@ Scope: BRD S2-A01, S2-A02, S4-A04, S4-A08, S5-W08
 """
 # ruff: noqa: F811 - pytest fixtures are named as arguments
 
+import io
+
 import pytest
 from django.core.files.base import ContentFile
+from django.utils import timezone
+from docx import Document
 
 from apps.core.models import AuditEntry
 from apps.core.names import display_name
@@ -16,6 +20,7 @@ from apps.extraction import review
 from apps.extraction.models import ExtractedField, Extraction
 from apps.financing.models import BankQuote, FinancingRequest
 from apps.financing.quotes import on_bank_quote
+from apps.lc.generate import on_paper, read_template
 from apps.mailbox.models import Attachment, DocumentKind
 from apps.masters.models import BankTemplate
 from apps.trades.models import Trade
@@ -41,9 +46,6 @@ def generate(lc_world):
 
 def test_form_added_on_screen_is_read_for_the_pack(lc_world):
     """A form in the file store is read like one from the admin page; a lost file is named."""
-    # Imported here: the private helper under test.
-    from apps.lc.generate import read_template  # noqa: PLC0415
-
     # Word form stored the way the screen and the Excel loader store it.
     content = docx_bytes(TEMPLATE_TEXT)
     # Its row.
@@ -322,3 +324,33 @@ def test_capacity_need_has_a_thousands_separator():
     """A quantity on the vessel checklist reads "6,120 MT"."""
     # With and without a figure.
     assert "(6,120 MT)" in capacity_crit(6120) and "MT)" not in capacity_crit(None)
+
+
+def test_dates_in_the_bank_form_read_like_the_screen(lc_world):
+    """The generated Word file prints "31 Jan 2026", never "2026-01-31"."""
+    # A form with the shipment date and the date of the letter.
+    content = docx_bytes("Shipment {{ latestShipment }}, dated {{ today }}")
+    # In the first bank's set.
+    BankTemplate.objects.create(
+        bank=lc_world["banks"][0],
+        document_name="Dates",
+        template_file=ContentFile(content, "d.docx"),
+        sequence=9,
+    )
+    # Generated.
+    docs = pack(generate(lc_world), lc_world["banks"][0])["docs"]
+    # File of the new form.
+    file_id = next(doc["wordFileId"] for doc in docs if doc["name"] == "Dates")
+    # Its text.
+    served = client_for(lc_world["users"][0]).get(f"/api/files/{file_id}")
+    # First paragraph.
+    text = Document(io.BytesIO(served.content)).paragraphs[0].text
+    # Both dates in words.
+    assert text == f"Shipment 31 Jan 2026, dated {timezone.localdate():%d %b %Y}"
+
+
+@pytest.mark.parametrize("value", ["SC-2026-01-31", "2026-99-99", "", ["2026-01-31"]])
+def test_only_a_real_date_is_rewritten(value):
+    """A contract number, an impossible date, an empty value and a list stay as they are."""
+    # Unchanged.
+    assert on_paper(value) == value
