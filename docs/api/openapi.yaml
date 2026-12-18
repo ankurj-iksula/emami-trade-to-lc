@@ -335,7 +335,7 @@ components:
       properties: { id: { type: string }, name: { type: string }, on: { type: boolean }, limit: { type: [number, "null"] }, max: { type: [number, "null"] }, crit: { type: string } }
     Template: { type: object, properties: { id: { type: string }, name: { type: string }, used: { type: string }, subject: { type: string }, body: { type: string } } }
     User: { type: object, properties: { id: { type: string }, name: { type: string }, email: { type: string }, role: { type: string }, title: { type: string }, last: { type: string }, active: { type: boolean } } }
-    AuditEntry: { type: object, properties: { t: { type: string }, who: { type: string }, what: { type: string }, ref: { type: string } } }
+    AuditEntry: { type: object, properties: { t: { type: string }, who: { type: string }, what: { type: string }, ref: { type: string }, field: { type: string, description: Changed field; left out for other actions }, from: { type: [string, "null"] }, to: { type: [string, "null"] } } }
     Report: { type: object, properties: { id: { type: string }, name: { type: string }, covers: { type: string } } }
     Masters:
       type: object

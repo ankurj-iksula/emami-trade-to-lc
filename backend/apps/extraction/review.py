@@ -5,6 +5,7 @@ usable values. Role checks and the audit row are done by the command engine, nev
 Scope: SOW steps 1-4 (user reviews every extracted value), BRD S1-A03, S2-A03, S3-A03, S4-A04
 """
 
+from apps.core.audit import Change
 from apps.core.errors import InvalidTransition, NotFound, ValidationFailed
 from apps.extraction.models import ExtractedField, Extraction
 from apps.masters.models import setting
@@ -89,10 +90,10 @@ def field_at(extraction: Extraction | None, index) -> ExtractedField:
     return fields[index]
 
 
-def set_value(field: ExtractedField, value) -> str:
+def set_value(field: ExtractedField, value) -> Change:
     """Purpose:  Store the user's corrected value on a field.
     Inputs:   field - the field; value - the new value.
-    Output:   the audit sentence.
+    Output:   the Change for the audit trail.
     Errors:   ValidationFailed for a value that is not text or too long.
     Security: OWASP A03 - text only, limited size; stored, never run.
     Scope:    SOW steps 1-4
@@ -101,6 +102,8 @@ def set_value(field: ExtractedField, value) -> str:
     if not isinstance(value, str) or len(value) > VALUE_MAX_CHARS:
         # Plain message.
         raise ValidationFailed(code="FIELD_VALUE_INVALID", message="Enter a text of up to 2000 characters.")
+    # Value before.
+    old = field.final_value
     # The same value as read is not an edit.
     unchanged = value.strip() == field.extracted_value
     # New value and review state.
@@ -109,24 +112,26 @@ def set_value(field: ExtractedField, value) -> str:
     field.review = ExtractedField.Review.APPROVED if unchanged else ExtractedField.Review.EDITED
     # Save two columns.
     field.save(update_fields=["edited_value", "review"])
-    # Audit names the field, never the value.
-    return f"Edited {field.label}"
+    # Field with the old and the new value.
+    return Change(f"Edited {field.label}", field.label, old, field.final_value)
 
 
-def revert(field: ExtractedField) -> str:
+def revert(field: ExtractedField) -> Change:
     """Purpose:  Put back the value the reader found and clear the user's check.
     Inputs:   field - the field.
-    Output:   the audit sentence.
+    Output:   the Change for the audit trail.
     Errors:   none.
     Security: none.
     Scope:    SOW steps 1-4
     """
+    # Value before.
+    old = field.final_value
     # Back to the reading.
     field.edited_value, field.review = "", ExtractedField.Review.PENDING
     # Save two columns.
     field.save(update_fields=["edited_value", "review"])
-    # Audit sentence.
-    return f"Reverted {field.label}"
+    # Field with the old and the new value.
+    return Change(f"Reverted {field.label}", field.label, old, field.final_value)
 
 
 def mark_checked(field: ExtractedField) -> str:
@@ -147,10 +152,10 @@ def mark_checked(field: ExtractedField) -> str:
     return f"Checked {field.label}"
 
 
-def pick_value(field: ExtractedField, source) -> str:
+def pick_value(field: ExtractedField, source) -> Change:
     """Purpose:  The user picks the file value or the email-body value of a field where they differ.
     Inputs:   field - the field; source - "pdf" or "body".
-    Output:   the audit sentence.
+    Output:   the Change for the audit trail.
     Errors:   ValidationFailed for an unknown source; InvalidTransition when nothing differs.
     Security: OWASP A03 - known sources only.
     Scope:    BRD S1-D01; default Q2
@@ -163,6 +168,8 @@ def pick_value(field: ExtractedField, source) -> str:
     if not field.body_value:
         # Plain message.
         raise InvalidTransition(code="NOTHING_TO_PICK", message="The email and the PDF agree on this value.")
+    # Value before.
+    old = field.final_value
     # The body value becomes the user's value; the file value is kept as read.
     if source == "body":
         # Edited to the body value.
@@ -170,17 +177,17 @@ def pick_value(field: ExtractedField, source) -> str:
     else:
         # File value checked.
         field.review = ExtractedField.Review.APPROVED
-    # Old body value for the audit sentence.
-    body, field.body_value = field.body_value, ""
+    # Decided: the difference is gone.
+    field.body_value = ""
     # Save the three columns.
     field.save(update_fields=["edited_value", "review", "body_value"])
-    # Audit sentence.
-    return (
-        f"Picked the {'email' if source == 'body' else 'PDF'} value of {field.label} (email said {body[:80]})"
-    )
+    # Which document won.
+    note = f"Picked the {'email' if source == 'body' else 'PDF'} value of {field.label}"
+    # Field with the old and the new value.
+    return Change(note, field.label, old, field.final_value)
 
 
-def set_line(field: ExtractedField, state, value=None) -> str:
+def set_line(field: ExtractedField, state, value=None) -> str | Change:
     """Purpose:  Approve, reject or reset one contract line, or give it a new value.
     Inputs:   field - the line; state - pending, approved or rejected; value - optional new value.
     Output:   the audit sentence.

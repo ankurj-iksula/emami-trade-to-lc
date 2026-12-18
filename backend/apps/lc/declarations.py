@@ -10,6 +10,7 @@ import re
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
+from apps.core.audit import Change
 from apps.core.errors import NotFound, ValidationFailed
 from apps.lc.models import LCDocument
 from apps.mailbox.files import attachment_trade
@@ -36,10 +37,10 @@ def bad(message: str) -> ValidationFailed:
     return ValidationFailed(code="DECLARATION_INVALID", message=message)
 
 
-def set_fema(app, value) -> str:
+def set_fema(app, value) -> None:
     """Purpose:  Record that the user confirmed the FEMA declaration, or withdraw it.
     Inputs:   app - the draft; value - true or false.
-    Output:   the value as text for the audit.
+    Output:   none; the caller saves the draft.
     Errors:   ValidationFailed for anything but true or false.
     Security: OWASP A03 - type checked.
     Scope:    BRD S5-F17; default Q-S5-F17-1
@@ -50,8 +51,6 @@ def set_fema(app, value) -> str:
         raise bad("Confirm the FEMA declaration with yes or no.")
     # Store it.
     app.fema_confirmed = value
-    # Audit text.
-    return "confirmed" if value else "not confirmed"
 
 
 def clean(value) -> str:
@@ -98,10 +97,10 @@ def check_ogl(text: str) -> None:
         raise bad(f"Choose the OGL status from: {', '.join(choices)}.")
 
 
-def set_ogl(app, value) -> str:
+def set_ogl(app, value) -> None:
     """Purpose:  Set the OGL status, from the admin's list when the list is filled.
     Inputs:   app - the draft; value - the status text or None.
-    Output:   the value for the audit.
+    Output:   none; the caller saves the draft.
     Errors:   ValidationFailed for a long text or one outside the admin's list.
     Security: OWASP A03 - size and allowed set checked.
     Scope:    BRD S5-F18; default Q-S5-F18-1 (empty list: the user types the status)
@@ -112,14 +111,12 @@ def set_ogl(app, value) -> str:
     check_ogl(text)
     # Store it.
     app.ogl_status = text
-    # Audit text.
-    return text or "cleared"
 
 
-def set_insurance(app, value) -> str:
+def set_insurance(app, value) -> None:
     """Purpose:  Set the insurance value typed by the user.
     Inputs:   app - the draft; value - a number or None.
-    Output:   the value for the audit.
+    Output:   none; the caller saves the draft.
     Errors:   ValidationFailed for anything but a number from 0 up to the limit.
     Security: OWASP A03 - type and range checked.
     Scope:    BRD S5-F19; default Q-S5-F19-1 (never calculated)
@@ -128,8 +125,6 @@ def set_insurance(app, value) -> str:
     amount = None if value is None else amount_of(value)
     # Store it.
     app.insurance_value = amount
-    # Audit text.
-    return "cleared" if amount is None else f"{amount:,.2f}"
 
 
 def amount_of(value) -> Decimal:
@@ -155,10 +150,10 @@ def amount_of(value) -> Decimal:
     return amount
 
 
-def set_policy(app, value) -> str:
+def set_policy(app, value) -> None:
     """Purpose:  Attach the marine insurance policy copy (a stored file) to the draft.
     Inputs:   app - the draft; value - the file id ("att-<pk>" for an upload, "lcd-<pk>") or None.
-    Output:   the file id for the audit.
+    Output:   none; the caller saves the draft.
     Errors:   NotFound for an id that names no stored file.
     Security: OWASP A01 - only a stored file of the same trade.
     Scope:    BRD S5-D08; default Q-S5-D08-1
@@ -171,8 +166,6 @@ def set_policy(app, value) -> str:
         raise NotFound(code="FILE_NOT_FOUND", message="The file was not found.")
     # Store it.
     app.policy_ref = ref
-    # Audit text.
-    return ref or "removed"
 
 
 def known_file(app, ref: str) -> bool:
@@ -207,10 +200,10 @@ def policy_exists(app, prefix: str, pk: int) -> bool:
     return LCDocument.objects.filter(pk=pk, application__trade_id=app.trade_id).exists()
 
 
-def set_expiry(app, value) -> str:
+def set_expiry(app, value) -> None:
     """Purpose:  Set the LC expiry date entered by the user.
     Inputs:   app - the draft; value - an ISO date text or None.
-    Output:   the date for the audit.
+    Output:   none; the caller saves the draft.
     Errors:   ValidationFailed for a text that is not a date.
     Security: OWASP A03 - parsed, never stored as typed.
     Scope:    BRD S5-F12; default Q-S5-F12-1 (the system does not work the date out)
@@ -222,10 +215,16 @@ def set_expiry(app, value) -> str:
     except ValueError:  # failure path
         # Plain message.
         raise bad("Enter the expiry date as a date.") from None
-    # Audit text.
-    return app.expiry_date.isoformat() if app.expiry_date else "cleared"
 
 
+# Field name, sentence when set and sentence when cleared, per key.
+WORDS = {
+    "fema": ("FEMA declaration", "Confirmed the FEMA declaration", "Withdrew the FEMA declaration"),
+    "ogl": ("OGL status", "Set the OGL status", "Cleared the OGL status"),
+    "insuranceValue": ("Insurance value", "Set the insurance value", "Cleared the insurance value"),
+    "policyFileId": ("Policy copy", "Attached the policy copy", "Removed the policy copy"),
+    "expiry": ("LC expiry date", "Set the LC expiry date", "Cleared the LC expiry date"),
+}
 # Checker of each declaration key the screen sends.
 SETTERS = {
     "fema": set_fema,
@@ -270,3 +269,63 @@ def declarations_view(app) -> dict:
         "policyFileId": app.policy_ref or None,
         "expiry": app.expiry_date.isoformat() if app.expiry_date else None,
     }
+
+
+def policy_name(ref: str) -> str:
+    """Purpose:  The file name of a policy copy.
+    Inputs:   ref - the stored file id, or "".
+    Output:   the file name, or "".
+    Errors:   none.
+    Security: the file name only, never the storage path.
+    Scope:    BRD S5-D08
+    """
+    # Kind and number of the id.
+    match = POLICY_ID.match(ref)
+    # No policy copy.
+    if match is None:
+        # Empty.
+        return ""
+    # Upload or pack file.
+    model = Attachment if match.group(1) == "att" else LCDocument
+    # Its name.
+    return model.objects.filter(pk=int(match.group(2))).values_list("filename", flat=True).first() or ""
+
+
+def shown_values(app) -> dict[str, str]:
+    """Purpose:  The declarations as text for the audit log.
+    Inputs:   app - the draft.
+    Output:   key to text; "" when nothing is set.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S5-A08
+    """
+    # One text per key.
+    return {
+        "fema": "Confirmed" if app.fema_confirmed else "",
+        "ogl": app.ogl_status,
+        "insuranceValue": "" if app.insurance_value is None else f"{app.insurance_value:,.2f}",
+        "policyFileId": policy_name(app.policy_ref),
+        "expiry": f"{app.expiry_date:%d %b %Y}" if app.expiry_date else "",
+    }
+
+
+def change(app, key, value) -> Change:
+    """Purpose:  Check and store one declaration, and say what changed in plain words.
+    Inputs:   app - the draft; key, value - as the screen sends them.
+    Output:   the Change for the audit trail; the caller saves the draft.
+    Errors:   ValidationFailed, NotFound from the key's checker.
+    Security: OWASP A03 - each key has its own checker; A09 - old and new value audited.
+    Scope:    BRD S5-A08, S5-F12, S5-F17..S5-F19, S5-D08
+    """
+    # Checker of the key.
+    setter = setter_of(key)
+    # Text before.
+    old = shown_values(app)[key]
+    # Stored.
+    setter(app, value)
+    # Text after.
+    new = shown_values(app)[key]
+    # Field name and both sentences.
+    field, when_set, when_cleared = WORDS[key]
+    # Sentence says which bank's draft.
+    return Change(f"{when_set if new else when_cleared} for {app.bank}", field, old, new)

@@ -8,17 +8,21 @@ Scope: BRD S2-A01, S2-A02, S4-A04, S4-A08, S5-W08
 import pytest
 from django.core.files.base import ContentFile
 
+from apps.core.models import AuditEntry
 from apps.core.names import display_name
 from apps.core.providers import file_store
+from apps.core.roles import Role
 from apps.extraction import review
 from apps.extraction.models import ExtractedField, Extraction
 from apps.financing.models import BankQuote, FinancingRequest
 from apps.financing.quotes import on_bank_quote
-from apps.mailbox.models import DocumentKind
+from apps.mailbox.models import Attachment, DocumentKind
 from apps.masters.models import BankTemplate
 from apps.trades.models import Trade
 from apps.trades.reconcile import compare_field
 from apps.trades.shipment import split_period
+from apps.vessels.compliance import capacity_crit
+from tests.helpers import client_for
 from tests.test_step_4 import act, at_step_4, reply, world  # noqa: F401 - fixtures used by name
 from tests.test_step_5 import TEMPLATE_TEXT, docx_bytes, pack
 from tests.test_step_5 import act as act_lc
@@ -211,3 +215,110 @@ def test_financing_names_people_by_full_name(at_step_4, django_user_model):
     log = act(at_step_4["a"], at_step_4["trade"], body).json()["log"]
     # Full name; nobody gives the word for it.
     assert log[0]["who"] == "Test Person" and display_name(None, "System") == "System"
+
+
+def last_change() -> tuple[str, str, str, str]:
+    """Purpose:  The newest audit row.
+    Inputs:   none.
+    Output:   (sentence, field, value before, value after).
+    Errors:   none.
+    Security: test data only.
+    Scope:    tooling
+    """
+    # Newest row.
+    row = AuditEntry.objects.order_by("-pk").first()
+    # Its texts.
+    return row.note, row.field, row.old_value, row.new_value
+
+
+def test_edited_field_keeps_old_and_new_value_in_the_audit_log():
+    """Every way of changing a read field records its value before and after."""
+    # A field the email body states differently.
+    field = ExtractedField(label="Quantity", extracted_value="5,000 MT", body_value="5,500 MT")
+    # Nothing is stored in this test.
+    field.save = lambda **_kwargs: None
+    # Email value, then typed, then back to the reading.
+    changes = [review.pick_value(field, "body"), review.set_value(field, "6,000 MT"), review.revert(field)]
+    # Old and new value of each.
+    assert [(c.field, c.old, c.new) for c in changes] == [
+        ("Quantity", "5,000 MT", "5,500 MT"),
+        ("Quantity", "5,500 MT", "6,000 MT"),
+        ("Quantity", "6,000 MT", "5,000 MT"),
+    ]
+
+
+def test_quote_terms_stay_out_of_the_open_history(at_step_4):
+    """The trade's history never holds a bank's terms; the audit row does, in its own columns."""
+    # Trade and bank.
+    trade, bank = at_step_4["trade"], at_step_4["bank"]
+    # Bank on the allocation.
+    act(at_step_4["a"], trade, {"type": "setAllocation", "bank": str(bank.pk), "qty": 5000})
+    # Treasury types the funding code.
+    body = {"type": "editQuote", "bank": str(bank.pk), "key": "fundingCode", "value": "FC-SECRET"}
+    # Stored.
+    assert act(at_step_4["a"], trade, body).status_code == 200
+    # Audit row.
+    assert last_change() == (
+        f"Set the funding code of {bank.name}'s quote",
+        "Quote: funding code",
+        "",
+        "FC-SECRET",
+    )
+    # What a Trade user receives.
+    seen = at_step_4["trade_user"].get(f"/api/trades/{trade.pk}").json()
+    # No terms anywhere.
+    assert seen["log"] and "FC-SECRET" not in str(seen)
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "expected"),
+    [
+        ("fema", True, ("Confirmed the FEMA declaration", "Confirmed")),
+        ("ogl", "OGL", ("Set the OGL status", "OGL")),
+        ("insuranceValue", 1300000, ("Set the insurance value", "1,300,000.00")),
+        ("expiry", "2026-03-31", ("Set the LC expiry date", "31 Mar 2026")),
+    ],
+)
+def test_declarations_are_named_in_plain_words(lc_world, key, value, expected):
+    """The history says what was declared, never the key; the audit row has the value."""
+    # Drafts.
+    act_lc(lc_world["users"][0], lc_world["trade"], {"type": "createLc"})
+    # The first bank's draft.
+    bank = lc_world["banks"][0]
+    # Sent as the screen sends it.
+    body = {"type": "setDeclaration", "bank": str(bank.pk), "key": key, "value": value}
+    # Accepted.
+    assert act_lc(lc_world["users"][0], lc_world["trade"], body).status_code == 200
+    # Expected sentence and value.
+    sentence, shown = expected
+    # Sentence, no value before, value after.
+    assert (last_change()[0], *last_change()[2:]) == (f"{sentence} for {bank}", "", shown)
+
+
+def test_policy_copy_is_named_by_its_file(lc_world, make_user):
+    """Attaching and removing the policy copy names the file, never its id, in the audit log."""
+    # Drafts.
+    act_lc(lc_world["users"][0], lc_world["trade"], {"type": "createLc"})
+    # Bank and policy copy of this trade.
+    bank, trade = lc_world["banks"][0], lc_world["trade"]
+    # Stored file.
+    policy = Attachment.objects.create(filename="policy.pdf", blob_path="x", sha256="0", trade=trade)
+    # Attached, then removed.
+    for value in (f"att-{policy.pk}", None):
+        # One command each.
+        body = {"type": "setDeclaration", "bank": str(bank.pk), "key": "policyFileId", "value": value}
+        # Sent.
+        act_lc(lc_world["users"][0], trade, body)
+    # The audit log, newest first.
+    rows = client_for(make_user(Role.AUDIT)).get("/api/audit").json()[:2]
+    # Sentence and values the screen shows.
+    assert [(row["what"], row["field"], row["from"], row["to"]) for row in rows] == [
+        (f"Removed the policy copy for {bank}", "Policy copy", "policy.pdf", None),
+        (f"Attached the policy copy for {bank}", "Policy copy", None, "policy.pdf"),
+    ]
+
+
+def test_capacity_need_has_a_thousands_separator():
+    """A quantity on the vessel checklist reads "6,120 MT"."""
+    # With and without a figure.
+    assert "(6,120 MT)" in capacity_crit(6120) and "MT)" not in capacity_crit(None)

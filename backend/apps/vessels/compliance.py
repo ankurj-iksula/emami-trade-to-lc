@@ -167,7 +167,7 @@ def capacity_crit(need_mt: int | None) -> str:
     Scope:    BRD S3-F04
     """
     # Figure, when known.
-    need = f" ({need_mt} MT)" if need_mt else ""
+    need = f" ({need_mt:,} MT)" if need_mt else ""
     # Requirement.
     return f"Capacity in MT covers the contract quantity plus tolerance{need}"
 

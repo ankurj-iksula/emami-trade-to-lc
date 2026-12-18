@@ -13,7 +13,7 @@ class AuditEntry(models.Model):
     Inputs:   none.
     Output:   none.
     Errors:   none.
-    Security: OWASP A09 - who did what and when; no document text or secrets in the note.
+    Security: OWASP A09 - who did what and when; changed values only in their own columns, no secrets.
     Scope:    SOW steps 1-6
     """
 
@@ -29,6 +29,12 @@ class AuditEntry(models.Model):
     record_id = models.CharField(max_length=64, db_index=True)
     # Short note, for example the changed field names.
     note = models.CharField(max_length=500, blank=True)
+    # Field a user changed, with its value before and after; empty for other actions.
+    field = models.CharField(max_length=120, blank=True)
+    # Value before.
+    old_value = models.CharField(max_length=500, blank=True)
+    # Value after.
+    new_value = models.CharField(max_length=500, blank=True)
     # Trade the record belongs to, so one trade's history is one query; empty for master data.
     trade_ref = models.CharField(max_length=32, blank=True, db_index=True)
 

@@ -217,12 +217,28 @@ def require_audit_view(user) -> None:
         raise AccessDenied(code="AUDIT_VIEW_DENIED", message="You do not have access to view this.")
 
 
+def changed_value(row: AuditEntry) -> dict:
+    """Purpose:  The field a row is about, with its value before and after.
+    Inputs:   row - the stored audit row.
+    Output:   {field, from, to}, or {} when the row is not about one field.
+    Errors:   none.
+    Security: for the audit log only; never sent with a trade's open history.
+    Scope:    BRD S2-A05, S5-A08
+    """
+    # Not a changed field.
+    if not row.field:
+        # Nothing to add.
+        return {}
+    # An empty value is null.
+    return {"field": row.field, "from": row.old_value or None, "to": row.new_value or None}
+
+
 def audit_row(row: AuditEntry) -> dict:
-    """Purpose:  One audit row in the AuditEntry shape {t, who, what, ref}.
+    """Purpose:  One audit row in the AuditEntry shape {t, who, what, ref, field?, from?, to?}.
     Inputs:   row - the stored audit row with its actor.
     Output:   the screen dict.
     Errors:   none.
-    Security: OWASP A09 - read only; the note never holds document text.
+    Security: OWASP A09 - read only; changed values are shown in this log only.
     Scope:    BRD S6-F17
     """
     # The system acts with no user.
@@ -235,7 +251,7 @@ def audit_row(row: AuditEntry) -> dict:
         "who": who,
         "what": row.note or row.action,
         "ref": ref,
-    }
+    } | changed_value(row)
 
 
 @api_view(["GET"])

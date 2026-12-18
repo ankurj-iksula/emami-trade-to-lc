@@ -4,6 +4,7 @@ frontend/src/api/types.ts. Values the system does not hold (duplicate of, bank) 
 Scope: SOW steps 1-5 (mail intake view), D12/D13 (manual upload), D17 (sent items)
 """
 
+from apps.core.names import display_name
 from apps.mailbox.links import reading_trades
 from apps.mailbox.models import Attachment, DocumentKind, InboundEmail, OutboundEmail
 
@@ -133,7 +134,7 @@ def upload_mail(item: Attachment, reading: tuple) -> dict:
         "id": f"up-{item.pk}",
         "box": "in",
         "from": who,
-        "name": "Uploaded by " + (who or "a user"),
+        "name": "Uploaded by " + display_name(item.uploaded_by, "a user"),
         "subject": item.filename,
         "type": kind_type,
         "confidence": 100,

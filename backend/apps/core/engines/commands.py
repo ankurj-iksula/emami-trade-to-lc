@@ -11,7 +11,7 @@ from dataclasses import dataclass
 
 from django.db import transaction
 
-from apps.core.audit import record_action
+from apps.core.audit import Change, record_action
 from apps.core.errors import InvalidTransition, ValidationFailed
 from apps.core.roles import Area, require_change
 
@@ -88,11 +88,11 @@ def command_for(body: dict) -> Command:
     return command
 
 
-def dispatch(record, body: dict, user) -> str:
+def dispatch(record, body: dict, user) -> str | Change:
     """Purpose:  Run one command on one record: role check, handler, audit, in one transaction.
     Inputs:   record - the record the command is about (a trade); body - the request body;
               user - who sends it.
-    Output:   the audit sentence the handler returned.
+    Output:   the audit sentence, or the Change, the handler returned.
     Errors:   ValidationFailed, AccessDenied, InvalidTransition or NotFound from the checks and
               the handler; nothing is saved when any is raised.
     Security: OWASP A01 role check before any change; A09 audit row with every change.

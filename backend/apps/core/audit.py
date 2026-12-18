@@ -3,6 +3,7 @@ The only function that writes audit rows. Every module calls record_action after
 Scope: SOW steps 1-6
 """
 
+from dataclasses import dataclass
 from functools import reduce
 from operator import or_
 
@@ -10,28 +11,49 @@ from django.db.models import Q, QuerySet
 
 from apps.core.models import AuditEntry
 
-# Longest note kept; longer notes are cut, never rejected.
+# Longest field name kept.
+FIELD_MAX_CHARS = 120
+# Longest note or value kept; longer ones are cut, never rejected.
 NOTE_MAX_CHARS = 500
 
 
-def record_action(actor, action: str, record, note: str = "") -> AuditEntry:
+@dataclass(frozen=True)
+class Change:
+    """An audit sentence about one field a user changed, with its value before and after."""
+
+    # Sentence for every reader of the trade.
+    note: str
+    # Field name on screen.
+    field: str = ""
+    # Value before; shown in the audit log only.
+    old: str = ""
+    # Value after; shown in the audit log only.
+    new: str = ""
+
+
+def record_action(actor, action: str, record, note: "str | Change" = "") -> AuditEntry:
     """Purpose:  Write one audit row for an action on a business record.
     Inputs:   actor - the user, or None for the system; action - upper-case action code;
-              record - the saved model instance; note - short text without document content.
+              record - the saved model instance; note - short text, or a Change with the old and new value.
     Output:   the saved audit row.
     Errors:   none beyond database errors, which stop the caller's transaction.
-    Security: OWASP A09 - logs the action, never the document text.
+    Security: OWASP A09 - the note never holds a changed value; the values have their own columns.
     Scope:    SOW steps 1-6
     """
+    # Every note in one form.
+    change = note if isinstance(note, Change) else Change(note)
     # Name the record by app and model, for example trades.TradeConfirmation.
     record_type = f"{record._meta.app_label}.{record.__class__.__name__}"
-    # Save the row; the note is cut to the column size.
+    # Save the row; long texts are cut to the column size.
     return AuditEntry.objects.create(
         actor=actor,
         action=action,
         record_type=record_type,
         record_id=str(record.pk),
-        note=note[:NOTE_MAX_CHARS],
+        note=change.note[:NOTE_MAX_CHARS],
+        field=change.field[:FIELD_MAX_CHARS],
+        old_value=change.old[:NOTE_MAX_CHARS],
+        new_value=change.new[:NOTE_MAX_CHARS],
         trade_ref=trade_ref_of(record),
     )
 

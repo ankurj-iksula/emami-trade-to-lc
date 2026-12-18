@@ -9,6 +9,7 @@ Scope: BRD S1-A03, S1-M02, S2-W05, S3-A02; default Q2; ADR-001
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from apps.core.audit import Change
 from apps.core.engines.commands import Command, register
 from apps.core.errors import ValidationFailed
 from apps.core.roles import Area
@@ -92,7 +93,7 @@ def field_in(trade: Trade, body: dict) -> ExtractedField:
     return doc_of(body).field_for(trade, body)
 
 
-def edit_field(trade: Trade, body: dict, _user) -> str:
+def edit_field(trade: Trade, body: dict, _user) -> Change:
     """Purpose:  Command editField: store the user's corrected value.
     Inputs:   trade; body {"doc", "key", "value"}; _user - unused.
     Output:   the audit sentence.

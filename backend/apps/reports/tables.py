@@ -229,7 +229,7 @@ def r9_audit(filters: dict, _user) -> tuple:
         AuditEntry.objects.select_related("actor").order_by("-created_at", "-pk"), "trade_ref", filters
     )
     # Table.
-    columns = ["Time", "User", "Action", "What", "Record", "Trade ID"]
+    columns = ["Time", "User", "Action", "What", "Field", "From", "To", "Record", "Trade ID"]
     # Rows.
     data = [
         [
@@ -237,6 +237,9 @@ def r9_audit(filters: dict, _user) -> tuple:
             display_name(r.actor, "System"),
             r.action,
             r.note,
+            r.field,
+            r.old_value,
+            r.new_value,
             f"{r.record_type} {r.record_id}",
             r.trade_ref,
         ]

@@ -7,6 +7,7 @@ Scope: BRD S5-A07, S5-A08, S5-A09, S5-W17; defaults Q10, Q13, Q-S5-A08-1
 
 from django.utils import timezone
 
+from apps.core.audit import Change
 from apps.core.engines.commands import refuse
 from apps.core.errors import ValidationFailed
 from apps.core.models import AuditEntry
@@ -62,7 +63,7 @@ def check_editable(spec: fields.FieldDef) -> None:
         refuse("Enter the expiry date in the declarations.", code="FIELD_DECLARED")
 
 
-def edit_swift(trade, body: dict, _user) -> str:
+def edit_swift(trade, body: dict, _user) -> Change:
     """Purpose:  Command editSwift: change one SWIFT field of a draft; an empty value restores the source.
     Inputs:   trade; body {"bank", "key", "value"}; _user - unused.
     Output:   the audit sentence with the old and the new value.
@@ -91,11 +92,13 @@ def edit_swift(trade, body: dict, _user) -> str:
     mark_changed(app)
     # Save.
     app.save(update_fields=["overrides", "generated_at", "updated_at"])
-    # Audit sentence.
-    return f"Changed {spec.title} for {app.bank} from '{old[:100]}' to '{value[:100] or 'the source value'}'"
+    # Field with the old and the new value; an empty value restored the source.
+    new = fields.final_of(app, base_of(app)).get(spec.key, "")
+    # Sentence says which bank's draft.
+    return Change(f"{'Changed' if value else 'Restored'} {spec.title} for {app.bank}", spec.title, old, new)
 
 
-def set_declaration(trade, body: dict, _user) -> str:
+def set_declaration(trade, body: dict, _user) -> Change:
     """Purpose:  Command setDeclaration: set FEMA, OGL, insurance value, policy copy or expiry on a draft.
     Inputs:   trade; body {"bank", "key", "value"}; _user - unused.
     Output:   the audit sentence.
@@ -108,13 +111,13 @@ def set_declaration(trade, body: dict, _user) -> str:
     # Drafts only.
     require_state(app, {Status.DRAFT}, "Return the pack to draft before changing a declaration.")
     # Check and store the value.
-    shown = declarations.setter_of(body["key"])(app, body["value"])
+    change = declarations.change(app, body["key"], body["value"])
     # Documents must be generated again.
     mark_changed(app)
     # Save.
     app.save()
-    # Audit sentence.
-    return f"Set {body['key']} for {app.bank}: {shown}"
+    # Plain words with the old and the new value.
+    return change
 
 
 def submit_pack(trade, body: dict, user) -> str:

@@ -7,6 +7,7 @@ Scope: SOW step 4, BRD S4-D03, S4-D04, S4-A05, S4-A06, S4-A08;
 
 from django.utils import timezone
 
+from apps.core.audit import Change
 from apps.core.errors import NotFound
 from apps.core.names import display_name
 from apps.financing.allocation import bank_of
@@ -63,12 +64,12 @@ def note_edit(quote: BankQuote, key: str, old, user) -> None:
     quote.edits[key] = {"from": first, "by": display_name(user), "at": timezone.now().isoformat()}
 
 
-def edit_quote(trade: Trade, body: dict, user) -> str:
+def edit_quote(trade: Trade, body: dict, user) -> str | Change:
     """Purpose:  Command editQuote: confirm, edit or clear one quote value; start a hand quote if none.
     Inputs:   trade; body {"bank", "key" (QuoteKey), "value" (text or null)}; user - who edits.
     Output:   audit sentence.
     Errors:   InvalidTransition; NotFound; ValidationFailed for an unknown key or unreadable value.
-    Security: OWASP A03 - known keys and checked values only.
+    Security: OWASP A03 known keys and checked values; A01 bank terms stay out of the open history.
     Scope:    BRD S4-A06; defaults Q-S4-A04-2, Q-S4-A04-3 (typed by hand)
     """
     # Line and checked value.
@@ -91,5 +92,7 @@ def edit_quote(trade: Trade, body: dict, user) -> str:
     quote.save()
     # Request status follows.
     refresh_status(line.request)
-    # Audit sentence.
-    return f"Set the {LABELS[key]} of {line.bank.name}'s quote to {shown(value) or 'empty'}"
+    # The trade's history is open to every role, so the sentence leaves the bank's terms out.
+    note = f"Set the {LABELS[key]} of {line.bank.name}'s quote"
+    # Values for the audit log only.
+    return Change(note, f"Quote: {LABELS[key]}", shown(old) or "", shown(value) or "")
