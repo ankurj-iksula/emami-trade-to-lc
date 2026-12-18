@@ -9,10 +9,10 @@ from calendar import monthrange
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
+from apps.trades.currency import currency_in
+
 # First number in a text, with thousands separators and decimals.
 NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
-# Three-letter currency codes seen in trade documents.
-CURRENCY = re.compile(r"\b(USD|EUR|INR|SGD|GBP|AED)\b", re.IGNORECASE)
 # A month name or its short form as a whole word, so "Marine" is not read as March.
 MONTH = (
     r"(?<![a-z])(january|february|march|april|may|june|july|august|september|sept|october|november|december"
@@ -73,17 +73,15 @@ def first_number(text: str) -> Decimal | None:
 
 
 def currency_of(text: str, default: str = "USD") -> str:
-    """Purpose:  Read the currency code in a text.
+    """Purpose:  Read the currency code in a text (any ISO 4217 code), or the default.
     Inputs:   text - for example "USD 1,174.00 PMT"; default - code when none is written.
     Output:   upper-case currency code.
     Errors:   none.
     Security: none.
     Scope:    SOW steps 1-2
     """
-    # First currency code.
-    match = CURRENCY.search(text or "")
-    # Default when none is written.
-    return match.group(1).upper() if match else default
+    # Default when none is written; LC creation asks currency_in itself (default Q-S5-F10-1).
+    return currency_in(text) or default
 
 
 def month_number(name: str) -> int | None:
