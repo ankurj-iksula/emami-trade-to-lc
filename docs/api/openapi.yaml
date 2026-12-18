@@ -146,6 +146,28 @@ paths:
         "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/MailboxSettings" } } } }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "502": { $ref: "#/components/responses/Upstream" }
+  /settings/lists:
+    get:
+      summary: Admin lists (class societies, OGL statuses, reference rates)
+      responses:
+        "200": { description: "{classSocieties, oglStatuses, referenceRates}, each a list of texts" }
+        "403": { description: No role and not an administrator }
+    put:
+      summary: Save the lists that are sent (administrators)
+      responses:
+        "200": { description: The saved lists }
+        "422": { description: An entry is too long, or there are too many }
+  /settings/company:
+    get:
+      summary: LC applicant (field 50), RFQ copy address and the company mail domain
+      responses:
+        "200": { description: "{applicant, rfqCc, mailDomain}; mailDomain is a server setting, shown only" }
+        "403": { description: No role and not an administrator }
+    put:
+      summary: Save applicant and rfqCc, each optional (administrators)
+      responses:
+        "200": { description: The saved settings }
+        "422": { description: The copy address is not a company address }
   /settings/mailbox:
     get:
       tags: [Masters and settings]
