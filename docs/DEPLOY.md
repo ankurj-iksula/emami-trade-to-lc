@@ -54,24 +54,24 @@ We put Caddy in front of the nginx screens container. The other common way is ng
 ### 1. Create the server
 
 1. Sign in to the AWS console.
-2. Choose Lightsail (simpler) or EC2.
-3. Choose Linux, Ubuntu 24.04 LTS.
-4. Choose a size with 2 vCPU and 4 GB memory, and at least 40 GB disk.
+2. At the top right, choose the region Asia Pacific (Mumbai), `ap-south-1`. Then open EC2 and choose Launch instance.
+3. Choose Ubuntu Server 24.04 LTS, 64-bit (x86).
+4. Choose the type `t3.medium` (2 vCPU and 4 GB memory). Set the disk to 40 GB, type gp3, and switch on its encryption.
 5. Reason for this size: the database, three web processes, the worker and Gotenberg (which runs LibreOffice) use about 2 to 3 GB together. Building the images also needs memory. 2 GB is too tight.
 6. Create or choose an SSH key pair, and download the key file. Keep it safe.
 7. Create the server.
 
 ### 2. Give the server a fixed address
 
-1. Lightsail: open Networking, choose Create static IP, and attach it to the server.
-2. EC2: open Elastic IPs, choose Allocate Elastic IP address, then Associate it with the server.
+1. In EC2, open Elastic IPs and choose Allocate Elastic IP address.
+2. Select the new address, choose Associate, and pick the server.
 3. Write down this address. This guide calls it `SERVER_IP`.
 
 ### 3. Open the ports
 
-1. Lightsail: open the server, then the Networking tab, then IPv4 Firewall.
-2. EC2: open the server's Security group, then Edit inbound rules.
-3. Allow SSH, port 22. If you can, allow it only from your own IP address.
+1. Open the server in EC2, then the Security tab, then its security group.
+2. Choose Edit inbound rules.
+3. Allow SSH, port 22, only from your own office or home IP address.
 4. Allow HTTP, port 80, from anywhere. Caddy needs it to get the certificate.
 5. Allow HTTPS, port 443, from anywhere.
 
@@ -90,7 +90,7 @@ We put Caddy in front of the nginx screens container. The other common way is ng
    ssh -i path/to/your-key.pem ubuntu@SERVER_IP
    ```
 
-2. On Lightsail you can also use the Connect using SSH button in the browser.
+2. The user name on this server is `ubuntu`.
 
 ### 6. Install Docker
 
@@ -323,7 +323,7 @@ You can type them in under Admin, or fill the Excel file `Emami_Questions_and_Ma
    scp -i path/to/your-key.pem ubuntu@SERVER_IP:~/trade-lc/*.dump ubuntu@SERVER_IP:~/trade-lc/*.tgz .
    ```
 
-4. Also take a server snapshot in Lightsail (Snapshots tab) or EC2 (Create image) before big changes.
+4. Also take a copy of the whole server in EC2 (Actions, Image and templates, Create image) before big changes.
 5. To restore a database backup, first stop the app with `docker compose -f docker-compose.prod.yml stop web worker`, then run the command below (it replaces the tables in the file), then start again with `docker compose -f docker-compose.prod.yml up -d`:
 
    ```

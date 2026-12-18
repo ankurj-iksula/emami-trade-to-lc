@@ -108,7 +108,7 @@ The rule-based reader is weaker than Azure OpenAI. A user can correct each field
 | Coding standard checker | 195 files, 0 findings |
 | Missing database migrations | None |
 | Start on an empty database | Works; the first administrator can open the masters and settings |
-| Master Excel file | Every sheet is read; it is not filled yet, so no real data has been loaded |
+| Master Excel file | The filled file passes the check with no error: 5 suppliers, 9 banks, 8 bank documents, 2 commodities, 6 ports, 2 vessels, 7 users and 3 settings. It is not loaded yet |
 | Test documents | 306 BRD rows, 248 in this build, 511 test cases (475 automated, 36 manual). Every in-build row has a case. |
 | Screens: TypeScript check and build | Both pass. The built files hold no sample data |
 | One whole trade on the screens | Works from the TC email to an issued LC, with a made-up trade |
