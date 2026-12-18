@@ -1,6 +1,7 @@
 """Module: reports / trade facts for the consolidated MIS view.
 Reads the step tables once for a set of trades and gives the trade-level part of each MisRow: ids,
-supplier, commodity, quantity and price, vessel, discharged quantity, stage and the date stamps.
+supplier, commodity, quantity and price, vessel, discharged quantity, stage and the date stamps
+(steps 1 to 3, and when an LC of the trade was first submitted and first sent to the bank).
 MIS reads only the system's own data and only records a user confirmed (Q-S6-M01-1).
 Scope: BRD S6-A02, S6-F01 to S6-F08, S6-F16, S6-F17; defaults Q-S6-F05-1, Q-S6-F17-1, Q-S6-M02-1
 """
@@ -11,6 +12,7 @@ from django.db.models import Min, Q, Sum
 from django.utils import timezone
 
 from apps.core.models import AuditEntry
+from apps.lc.models import LCApplication
 from apps.mailbox.models import DocumentKind, InboundEmail
 from apps.reports.values import as_float, blank_none, blank_text, related
 from apps.trades.models import ReviewStatus, Trade
@@ -31,6 +33,8 @@ APPROVALS = {
     "contractConfirmed": "Approved sales contract",
     "vesselApproved": "Approved vessel and compliance",
 }
+# Trade-level LC stamps: the first LC draft submitted and the first pack sent to the bank.
+LC_STAMPS = ("lcSubmitted", "lcSent")
 # Nomination states that mean the vessel was approved.
 VESSEL_OK = ("approved", "completed")
 # Most trades one MIS view reads.
@@ -87,6 +91,39 @@ def approval_dates(trade_ids: list[int]) -> dict[str, dict[str, str]]:
         dates[ref][stamp_of[note]] = timezone.localtime(at).isoformat(timespec="minutes")
     # Plain dict.
     return dict(dates)
+
+
+def minutes(moment) -> str | None:
+    """Purpose:  A stored time as local ISO text to the minute, or None.
+    Inputs:   moment - a datetime or None.
+    Output:   "YYYY-MM-DDTHH:MM+05:30" in India time, or None.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S6-F17
+    """
+    # Empty stays empty.
+    return timezone.localtime(moment).isoformat(timespec="minutes") if moment else None
+
+
+def lc_stamps(trade_ids: list[int]) -> dict[int, dict]:
+    """Purpose:  When an LC draft of each trade was first submitted and first sent to the bank.
+    Inputs:   trade_ids - trade ids.
+    Output:   {trade id: {"lcSubmitted": ISO time or None, "lcSent": ISO time or None}}.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S6-F17 (time stamps of the LC steps)
+    """
+    # Earliest times over every LC draft of each trade, in one query.
+    rows = (
+        LCApplication.objects.filter(trade_id__in=trade_ids)
+        .values("trade_id")
+        .annotate(submitted=Min("submitted_at"), sent=Min("sent_at"))
+    )
+    # Lookup.
+    return {
+        row["trade_id"]: {"lcSubmitted": minutes(row["submitted"]), "lcSent": minutes(row["sent"])}
+        for row in rows
+    }
 
 
 def tc_received(trade_ids: list[int]) -> dict[int, str]:
@@ -189,17 +226,24 @@ def trade_part(trade: Trade, lookups: dict) -> dict:
 
 
 def dates_of(trade_id: int, lookups: dict) -> dict:
-    """Purpose:  The trade-level date stamps of a MisRow (steps 1 to 3).
+    """Purpose:  The trade-level date stamps of a MisRow (steps 1 to 3, and the first LC submitted and sent).
     Inputs:   trade_id - trade id; lookups - batch results.
-    Output:   {"tcReceived", "tcConfirmed", "contractConfirmed", "vesselApproved"}; missing ones are None.
+    Output:   {"tcReceived", "tcConfirmed", "contractConfirmed", "vesselApproved", "lcSubmitted",
+              "lcSent"}; missing ones are None.
     Errors:   none.
     Security: none.
     Scope:    BRD S6-F17
     """
     # Approval stamps of this trade.
     stamps = lookups["approvals"].get(str(trade_id), {})
-    # Received date first, then the approvals.
-    return {"tcReceived": lookups["received"].get(trade_id)} | {key: stamps.get(key) for key in APPROVALS}
+    # LC stamps of this trade.
+    lc = lookups["lc"].get(trade_id, {})
+    # Received date first, then the approvals, then the LC stamps.
+    return (
+        {"tcReceived": lookups["received"].get(trade_id)}
+        | {key: stamps.get(key) for key in APPROVALS}
+        | {key: lc.get(key) for key in LC_STAMPS}
+    )
 
 
 def supplier_of(trade: Trade) -> str:
@@ -248,6 +292,7 @@ def trade_parts(trades) -> list[tuple[Trade, dict]]:
         "received": tc_received(ids),
         "vessels": vessels_of(ids),
         "discharged": discharged_of(ids),
+        "lc": lc_stamps(ids),
     }
     # Parts.
     return [(trade, trade_part(trade, lookups)) for trade in trades]

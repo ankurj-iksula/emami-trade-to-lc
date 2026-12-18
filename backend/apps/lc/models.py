@@ -82,6 +82,12 @@ class LCApplication(TrackedModel):
     issued_on = models.DateField(null=True, blank=True)
     # Email that carried the pack.
     sent_email = models.ForeignKey(OutboundEmail, null=True, blank=True, on_delete=models.SET_NULL)
+    # When the emailPack command sent the pack to the bank.
+    sent_at = models.DateTimeField(null=True, blank=True)
+    # Who sent the pack to the bank.
+    sent_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
     # Who generated the documents (the preparer).
     generated_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"

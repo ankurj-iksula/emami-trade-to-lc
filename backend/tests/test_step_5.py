@@ -58,10 +58,10 @@ def make_bank(name: str, with_template: bool = True) -> Bank:
 
 
 def make_trade() -> Trade:
-    """A trade at Step 5 for 2,000 MT at USD 1,174 per MT, with a supplier that has clauses."""
-    # Supplier with clauses.
+    """A trade at Step 5 for 2,000 MT at USD 1,174 per MT, with a supplier that has 46A and 47A lists."""
+    # Supplier with a documents list and a conditions list.
     supplier = Supplier.objects.create(
-        name="Test Seller SA", standard_clauses="46A: Invoice\n47A: Charges outside"
+        name="Test Seller SA", documents_46a="Invoice", conditions_47a="Charges outside"
     )
     # The trade.
     return Trade.objects.create(

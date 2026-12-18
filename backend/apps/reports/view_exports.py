@@ -1,6 +1,7 @@
 """Module: reports / screen views exported one by one.
-Two exports the screens ask for that are not a report: one LC draft's MT 700 fields with their values
-and sources, and the side-by-side compare of the suppliers or banks a user picked on the MIS screen.
+Three exports the screens ask for that are not a report: one LC draft's MT 700 fields with their
+values and sources, the side-by-side compare of the suppliers or banks a user picked on the MIS
+screen, and the MIS measures card.
 Scope: SOW step 6 automation line 6 (Excel export of any view); BRD S5-A05, S6-F12
 """
 
@@ -9,11 +10,25 @@ from apps.lc.fields import field_view
 from apps.lc.models import LCApplication
 from apps.lc.packs import base_of
 from apps.masters.models import Bank, Supplier
+from apps.reports.mis import all_rows
 from apps.reports.mistables import r6_suppliers, r7_banks
+from apps.reports.stats import measures
 from apps.trades.api import trades_for
 
 # Column titles of one LC draft's fields.
 PACK_COLUMNS = ["Tag", "Field", "Value", "Source"]
+# Column titles of the measures card.
+MEASURE_COLUMNS = ["Measure", "Value"]
+# Measure key and its name as the MIS screen shows it, with the unit.
+MEASURE_NAMES = {
+    "tcToConfirmedHours": "Time from TC email to trade confirmed, average (hours)",
+    "vesselToLcApprovedDays": "Time from vessel approved to LC draft approved, average (days)",
+    "editedSharePct": "Share of extracted fields that users edited (percent)",
+    "variancesPerTrade": "Differences between TC and contract, per trade",
+    "unlinkedEmails": "Emails not linked to a trade",
+}
+# Cell text of a measure with no data, as on the screen.
+NO_DATA = "No data yet"
 
 
 def number_of(filters: dict, key: str) -> int:
@@ -93,3 +108,19 @@ def compare_table(filters: dict, user) -> tuple:
     names = picked_names(str(filters.get("kind", "")), filters.get("pick"))
     # Picked rows only.
     return f"Compare: {title}", columns, [row for row in rows if row[0] in names]
+
+
+def measures_table(filters: dict, _user) -> tuple:
+    """Purpose:  The MIS measures card as a table (export "mis-measures"), with the MIS filters applied.
+    Inputs:   filters - checked MIS filters; _user - unused (no measure is a cost).
+    Output:   (title, columns, rows): one row per measure, its value as the screen shows it.
+    Errors:   none.
+    Security: none beyond the caller's MIS view check; no funding code or confirmation cost.
+    Scope:    BRD S6-W05; SOW step 6 automation line 6 (Excel export of any view)
+    """
+    # The five measures of the filtered rows, already rounded as on the screen.
+    found = measures(all_rows(filters))
+    # One row per measure; no data reads as on the screen.
+    rows = [[name, NO_DATA if found[key] is None else found[key]] for key, name in MEASURE_NAMES.items()]
+    # Table.
+    return "MIS measures", MEASURE_COLUMNS, rows

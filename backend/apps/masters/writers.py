@@ -9,6 +9,7 @@ from django.db import IntegrityError, transaction
 from apps.core.audit import record_action
 from apps.core.errors import NotFound, ValidationFailed
 from apps.masters import parsers as p
+from apps.masters.clauses import split_clauses
 from apps.masters.models import Bank, Commodity, Port, Supplier, Vessel
 from apps.masters.settings_api import template_rows
 
@@ -33,7 +34,9 @@ def rfq_template(value) -> str:
     return value
 
 
-# Screen key, model column and check, per kind.
+# Most characters in one of the bank's own field texts (48, 71B, 78).
+BANK_TEXT_CHARS = 2000
+# Screen key, model column and check, per kind; "bankText.charges" is key "charges" inside "bankText".
 SPECS = {
     "suppliers": (
         ("name", "name", p.text("Name", 200, required=True)),
@@ -41,7 +44,8 @@ SPECS = {
         ("country", "country", p.text("Country", 80)),
         ("lcType", "preferred_lc_type", p.text("LC type", 120)),
         ("status", "is_active", p.choice("Status", {"Active": True, "Draft": False})),
-        ("clauses", "standard_clauses", p.lines),
+        ("documents", "documents_46a", p.entry_lines("Documents required (46A)")),
+        ("conditions", "conditions_47a", p.entry_lines("Additional conditions (47A)")),
     ),
     "banks": (
         ("name", "name", p.text("Name", 120, required=True)),
@@ -51,6 +55,13 @@ SPECS = {
         ("email", "rfq_email", p.email),
         ("limitM", "limit_usd", p.millions),
         ("rfqTemplateId", "rfq_template", rfq_template),
+        ("bankText.presentation", "presentation_48", p.text("Period for presentation (48)", BANK_TEXT_CHARS)),
+        ("bankText.charges", "charges_71b", p.text("Charges (71B)", BANK_TEXT_CHARS)),
+        (
+            "bankText.instructions",
+            "instructions_78",
+            p.text("Instructions to the bank (78)", BANK_TEXT_CHARS),
+        ),
     ),
     "commodities": (
         ("hs", "hs_code", p.text("HS code", 12, required=True)),
@@ -208,6 +219,60 @@ def store(row, banks: list[int] | None, note: str, user) -> None:
     record_action(user, "MASTER_SAVED", row, note)
 
 
+def bank_text_keys(value) -> dict:
+    """Purpose:  The bank's own field texts of the body, under the keys SPECS lists them by.
+    Inputs:   value - the body's "bankText" object, or None when it is not sent.
+    Output:   {"bankText.presentation": ..., ...} for the keys sent; empty when none is sent.
+    Errors:   ValidationFailed when "bankText" is not an object.
+    Security: OWASP A03 - type checked; only keys listed in SPECS are read later.
+    Scope:    SOW step 5 (Bank Master, fields 48, 71B and 78)
+    """
+    # Not sent.
+    if value is None:
+        # Nothing to add.
+        return {}
+    # An object only.
+    if not isinstance(value, dict):
+        # Plain message.
+        raise p.refuse("Bank text", "send presentation, charges and instructions as text.")
+    # Prefixed keys.
+    return {f"bankText.{key}": text for key, text in value.items()}
+
+
+def clause_keys(data: dict) -> dict:
+    """Purpose:  The 46A and 47A lists from the single clause list, for screens that send only that.
+    Inputs:   data - the body.
+    Output:   {"documents": [...], "conditions": [...]}; empty when "clauses" is not sent alone.
+    Errors:   ValidationFailed when "clauses" is not a short list of texts.
+    Security: OWASP A03 - type and size checked before the lines are read.
+    Scope:    SOW step 5 (Supplier.clauses kept for the current screens)
+    """
+    # The two lists win; nothing to do without the single list.
+    if "clauses" not in data or {"documents", "conditions"} & data.keys():
+        # Nothing to add.
+        return {}
+    # Checked lines.
+    lines = p.entry_lines("Clauses")(data["clauses"]).splitlines()
+    # Sorted by their 46A mark.
+    found = split_clauses(lines)
+    # The two lists.
+    return {"documents": found["46A"], "conditions": found["47A"]}
+
+
+def prepared(body) -> dict:
+    """Purpose:  The body with nested and older keys turned into the keys SPECS reads.
+    Inputs:   body - the request body.
+    Output:   a dict; a body that is not an object counts as empty.
+    Errors:   ValidationFailed from bank_text_keys and clause_keys.
+    Security: OWASP A03.
+    Scope:    contract saveMaster
+    """
+    # Object body only.
+    data = body if isinstance(body, dict) else {}
+    # Bank texts, then the single clause list.
+    return data | bank_text_keys(data.get("bankText")) | clause_keys(data)
+
+
 def save_master(kind: str, key: str, body, user):
     """Purpose:  Create or change one master row and audit it.
     Inputs:   kind - master kind; key - id from the path; body - the screen row; user - who saves.
@@ -216,8 +281,8 @@ def save_master(kind: str, key: str, body, user):
     Security: OWASP A03 checked values; A09 audited; unique names give a plain message.
     Scope:    contract saveMaster
     """
-    # Object body only.
-    data = body if isinstance(body, dict) else {}
+    # Object body, with nested and older keys read.
+    data = prepared(body)
     # Row and checked values.
     row = row_for(kind, key)
     # Values onto the row.

@@ -51,7 +51,7 @@ R8_COLUMNS = [
     "LC pack approved",
     "Days to LC pack",
 ]
-# Column titles and MisRow keys of the MIS export, in order.
+# Column titles and MisRow keys of the MIS export, in order ("dates.x" reads the row's date stamps).
 MIS_COLUMNS = (
     ("Trade ID", "tradeId"),
     ("TC number", "tcNo"),
@@ -71,6 +71,8 @@ MIS_COLUMNS = (
     ("LC amount (USD)", "lcAmountUsd"),
     ("LC status", "lcStatus"),
     ("Stage", "stage"),
+    ("LC submitted", "dates.lcSubmitted"),
+    ("LC sent", "dates.lcSent"),
 )
 # Column titles of the trade list export.
 TRADE_COLUMNS = [
@@ -239,8 +241,8 @@ def cell(row: dict, key: str, names: dict[str, str]):
     Security: none.
     Scope:    BRD S6-A06
     """
-    # Raw value.
-    value = row[key]
+    # Raw value; "dates.x" is key x of the row's date stamps.
+    value = row["dates"][key[6:]] if key.startswith("dates.") else row[key]
     # Bank name.
     if key == "bank":
         # Name, else the id.

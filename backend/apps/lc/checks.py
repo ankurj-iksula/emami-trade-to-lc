@@ -32,8 +32,8 @@ def contract_blocks(trade) -> list[str]:
         (trade.currency != "USD", f"The contract is priced in {trade.currency}. LCs are opened in USD only."),
         (not trade.price_per_mt, "The contract has no price per MT."),
         (
-            not any(clauses_of(trade.supplier).values()),
-            "The supplier has no standard clauses in the Supplier Master. Ask the admin to add them.",
+            not clauses_of(trade.supplier)["46A"],
+            "The supplier has no documents required (46A) in the Supplier Master. Ask the admin to add them.",
         ),
     )
     # Sentences of the rules that apply.

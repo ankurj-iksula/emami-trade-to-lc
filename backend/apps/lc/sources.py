@@ -7,17 +7,14 @@ Scope: BRD S5-W04, S5-W09..S5-W12, S5-A04, S5-A05, S5-F01..S5-F22; defaults Q-S5
        Q-S5-A05-2, Q-S5-F02-1, Q-S5-F09-1, Q-S5-F11-1
 """
 
-import re
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
 from apps.extraction import review
 from apps.lc.words import amount_in_words
+from apps.masters.clauses import entries
 from apps.masters.models import setting
-
-# A supplier clause line marked for 46A or 47A, for example "46A: Commercial invoice in triplicate".
-CLAUSE_TAG = re.compile(r"^\s*(46A|47A)\s*[:.\-]?\s*", re.IGNORECASE)
 
 
 @dataclass(frozen=True)
@@ -30,7 +27,7 @@ class Context:
     trade: object
     # Confirmed contract values by key.
     contract: dict
-    # Supplier clauses split into 46A and 47A.
+    # Supplier lists for 46A and 47A.
     clauses: dict
 
 
@@ -70,50 +67,41 @@ def iso(day: date | None) -> str:
     return day.isoformat() if day else ""
 
 
-def split_clause(line: str) -> tuple[str, str]:
-    """Purpose:  Say which SWIFT field one supplier clause line belongs to.
-    Inputs:   line - one line of the Supplier Master clauses.
-    Output:   ("46A" or "47A", clause text); an unmarked line is an additional condition (47A).
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S5-F22; default Q-S5-A05-2
-    """
-    # Marked lines name their field.
-    match = CLAUSE_TAG.match(line)
-    # Unmarked lines are additional conditions.
-    return (match.group(1).upper(), line[match.end() :].strip()) if match else ("47A", line.strip())
-
-
-def clause_lines(supplier) -> list[str]:
-    """Purpose:  The non-empty lines of a supplier's standard clauses.
-    Inputs:   supplier - the Supplier Master row or None.
-    Output:   the lines; empty when the supplier has none.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S5-F22
-    """
-    # No supplier, no clauses.
-    text = supplier.standard_clauses if supplier else ""
-    # Non-empty lines only.
-    return [line for line in text.splitlines() if line.strip()]
-
-
 def clauses_of(supplier) -> dict[str, str]:
-    """Purpose:  The supplier's standard clauses split into 46A and 47A.
+    """Purpose:  The supplier's documents required (46A) and additional conditions (47A).
     Inputs:   supplier - the Supplier Master row or None.
-    Output:   {"46A": text, "47A": text}; empty texts when the supplier has none.
+    Output:   {"46A": text, "47A": text}, one entry per line; empty texts when the supplier has none.
     Errors:   none.
     Security: none.
     Scope:    BRD S5-W12, S5-D10, S5-F22; default Q-S5-A05-2
     """
-    # Both fields start empty.
-    found = {"46A": [], "47A": []}
-    # Sort each line into its field.
-    for tag, text in map(split_clause, clause_lines(supplier)):
-        # Keep its order.
-        found[tag].append(text)
-    # One text per field.
-    return {tag: "\n".join(texts) for tag, texts in found.items()}
+    # No supplier, no lists.
+    if supplier is None:
+        # Both empty.
+        return {"46A": "", "47A": ""}
+    # Each field from its own list.
+    return {
+        "46A": "\n".join(entries(supplier.documents_46a)),
+        "47A": "\n".join(entries(supplier.conditions_47a)),
+    }
+
+
+def bank_wording(bank) -> dict[str, str]:
+    """Purpose:  The bank's own text for fields 48, 71B and 78, where the Bank Master has it.
+    Inputs:   bank - the Bank Master row.
+    Output:   field key to text; a field the bank has no text for is left out, so it stays as before.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW step 5 (bank template fields 48, 71B and 78); BRD S5-A05
+    """
+    # Field key and the bank's text.
+    texts = {
+        "presentation": bank.presentation_48,
+        "charges": bank.charges_71b,
+        "instructions": bank.instructions_78,
+    }
+    # Filled ones only.
+    return {key: text.strip() for key, text in texts.items() if text.strip()}
 
 
 def contract_values(trade) -> dict[str, str]:
@@ -241,4 +229,6 @@ def live_values(app) -> dict[str, str]:
     # Contract values by their own keys.
     values = {key: contract_value(ctx, key) for key in CONTRACT_KEYS}
     # Then every other getter, as text.
-    return values | {key: str(getter(ctx) or "") for key, getter in GETTERS.items()}
+    values |= {key: str(getter(ctx) or "") for key, getter in GETTERS.items()}
+    # Then the bank's own text for 48, 71B and 78.
+    return values | bank_wording(app.bank)

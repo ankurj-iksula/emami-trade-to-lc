@@ -28,8 +28,12 @@ class Supplier(models.Model):
     preferred_banks = models.ManyToManyField("Bank", blank=True, related_name="preferred_by")
     # Usual LC type, for example Irrevocable at sight.
     preferred_lc_type = models.CharField(max_length=120, blank=True)
-    # Standard clauses and terms pre-filled into this supplier's LC drafts.
+    # Standard clauses and terms in one text; kept for now, no longer read (46A and 47A are below).
     standard_clauses = models.TextField(blank=True)
+    # Documents required for field 46A of this supplier's LC drafts, one per line.
+    documents_46a = models.TextField(blank=True)
+    # Additional conditions for field 47A of this supplier's LC drafts, one per line.
+    conditions_47a = models.TextField(blank=True)
     # Supplier-specific hints added to the extraction request for this supplier's documents.
     extraction_hints = models.TextField(blank=True)
     # Switched off suppliers stay in history but are not offered for new trades.
@@ -86,6 +90,12 @@ class Bank(models.Model):
     rfq_template = models.CharField(max_length=40, blank=True)
     # Emami's LC limit with this bank, in US dollars.
     limit_usd = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
+    # The bank's own wording for field 48 (period for presentation); empty means not set.
+    presentation_48 = models.TextField(blank=True)
+    # The bank's own wording for field 71B (charges); empty means not set.
+    charges_71b = models.TextField(blank=True)
+    # The bank's own wording for field 78 (instructions to the paying bank); empty means not set.
+    instructions_78 = models.TextField(blank=True)
     # Switched off banks stay in history but are not offered for new allocations.
     is_active = models.BooleanField(default=True)
 

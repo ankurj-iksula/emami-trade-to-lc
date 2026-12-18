@@ -93,8 +93,10 @@ def email_pack(trade, body: dict, user) -> str:
     draft = draft_of(app, body["email"])
     # Queue it.
     app.sent_email, app.status = outbound.queue(draft, user), Status.SENT
+    # Who sent it, and when.
+    app.sent_at, app.sent_by = timezone.now(), user
     # Save.
-    app.save(update_fields=["sent_email", "status", "updated_at"])
+    app.save(update_fields=["sent_email", "status", "sent_at", "sent_by", "updated_at"])
     # Audit sentence.
     return f"Emailed the LC pack for {app.bank} to {', '.join(draft.to)}"
 

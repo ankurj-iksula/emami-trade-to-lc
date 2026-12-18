@@ -7,6 +7,7 @@ Scope: SOW step 5 (Supplier Master, Bank Master), step 3 (vessels), steps 1-2 (c
 
 from django.db.models import Count
 
+from apps.masters.clauses import entries, joined_clauses
 from apps.masters.models import Bank, BankTemplate, Commodity, Port, Supplier, Vessel
 
 # Dollars in one million.
@@ -43,20 +44,25 @@ def supplier_view(row: Supplier) -> dict:
         "lcType": row.preferred_lc_type or None,
         "trades": getattr(row, "trade_count", 0),
         "status": "Active" if row.is_active else "Draft",
-        "clauses": clause_lines(row.standard_clauses),
-    }
+    } | lists_view(row)
 
 
-def clause_lines(text: str) -> list[str]:
-    """Purpose:  Stored clauses as a list, one per line, blank lines dropped.
-    Inputs:   text - stored clause text.
-    Output:   list of clauses.
+def lists_view(row: Supplier) -> dict:
+    """Purpose:  A supplier's 46A and 47A lists, and both as the single clause list of older screens.
+    Inputs:   row - the supplier.
+    Output:   {documents, conditions, clauses}; clauses holds the documents marked 46A, then the conditions.
     Errors:   none.
     Security: none.
-    Scope:    BRD S5 (supplier standard clauses)
+    Scope:    SOW step 5 (Supplier Master, fields 46A and 47A)
     """
-    # Non-blank lines.
-    return [line for line in text.splitlines() if line.strip()]
+    # One entry per stored line.
+    documents, conditions = entries(row.documents_46a), entries(row.conditions_47a)
+    # Screen shape.
+    return {
+        "documents": documents,
+        "conditions": conditions,
+        "clauses": joined_clauses(documents, conditions),
+    }
 
 
 def iso_day(value) -> str | None:
@@ -140,6 +146,23 @@ def bank_view(row: Bank) -> dict:
         "templates": templates,
         "limitM": million(row.limit_usd),
         "usedM": None,
+        "bankText": bank_text_view(row),
+    }
+
+
+def bank_text_view(row: Bank) -> dict:
+    """Purpose:  The bank's own wording for LC fields 48, 71B and 78.
+    Inputs:   row - the bank.
+    Output:   {presentation, charges, instructions}; empty text means not set.
+    Errors:   none.
+    Security: none.
+    Scope:    SOW step 5 (Bank Master, bank template text)
+    """
+    # Screen shape.
+    return {
+        "presentation": row.presentation_48,
+        "charges": row.charges_71b,
+        "instructions": row.instructions_78,
     }
 
 

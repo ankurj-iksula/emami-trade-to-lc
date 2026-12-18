@@ -245,22 +245,37 @@ def email(value) -> str:
     return address
 
 
-def lines(value) -> str:
-    """Purpose:  Turn a list of clause lines into stored text, one per line.
-    Inputs:   value - list of texts, or null.
-    Output:   the lines joined by new lines.
-    Errors:   ValidationFailed for a non-list, a non-text line, a line over 1000 characters or over 50 lines.
+def entry_lines(label: str):
+    """Purpose:  Parser for a list of entries kept one per line, such as the 46A documents list.
+    Inputs:   label - field name the user sees.
+    Output:   parser(value) -> the entries joined by new lines.
+    Errors:   the parser raises ValidationFailed for a non-list, a non-text entry, an entry over
+              1000 characters or more than 50 entries.
     Security: OWASP A03 - type and size checked.
-    Scope:    SOW step 5 (supplier standard clauses, Q-S5-A05-2)
+    Scope:    SOW step 5 (supplier 46A and 47A lists, Q-S5-A05-2)
     """
-    # Null is no clauses.
-    items = value or []
-    # A short list of short texts.
-    if not short_texts(items, LINES_MAX, LINE_CHARS):
-        # Plain message.
-        raise refuse("Clauses", "enter at most 50 lines of text.")
-    # One clause per line, blank lines dropped.
-    return "\n".join(item.strip().replace("\n", " ") for item in items if item.strip())
+
+    def parse(value) -> str:
+        """Purpose:  Check one list of entries.
+        Inputs:   value - list of texts, or null for none.
+        Output:   the trimmed entries, one per line, blank ones dropped.
+        Errors:   ValidationFailed.
+        Security: OWASP A03.
+        Scope:    SOW step 5
+        """
+        # Null is no entries.
+        items = value or []
+        # A short list of short texts.
+        if not short_texts(items, LINES_MAX, LINE_CHARS):
+            # Plain message.
+            raise refuse(label, f"enter at most {LINES_MAX} lines of at most {LINE_CHARS} characters.")
+        # One entry per line, trimmed, blank ones dropped.
+        return "\n".join(item.strip().replace("\n", " ") for item in items if item.strip())
+
+    # Never required.
+    parse.required = False
+    # Parser.
+    return parse
 
 
 def millions(value):

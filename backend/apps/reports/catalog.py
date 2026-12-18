@@ -201,6 +201,7 @@ VIEWS = {
     "mis-suppliers": Entry("Supplier performance", "", mistables.r6_suppliers, mis_viewer, True),
     "mis-banks": Entry("Bank-wise LC distribution", "", mistables.r7_banks, mis_viewer, True),
     "mis-compare": Entry("Compare", "", view_exports.compare_table, mis_viewer, True),
+    "mis-measures": Entry("MIS measures", "", view_exports.measures_table, mis_viewer),
 }
 
 
