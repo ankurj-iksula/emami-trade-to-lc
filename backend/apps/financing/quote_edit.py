@@ -25,7 +25,11 @@ LABELS = {
     "refRate": "reference rate",
     "validUntil": "validity date",
     "remarks": "remarks",
+    "currency": "quote currency",
+    "chargeUsd": "charge in USD",
 }
+# A note is not a new quote; every other typed value is a quote for the quantity now (Q-S4-A06-2).
+NOTES = frozenset({"remarks"})
 
 
 def quote_line(trade: Trade, body: dict) -> BankAllocation:
@@ -64,6 +68,22 @@ def note_edit(quote: BankQuote, key: str, old, user) -> None:
     quote.edits[key] = {"from": first, "by": display_name(user), "at": timezone.now().isoformat()}
 
 
+def for_quantity_now(quote: BankQuote, key: str) -> None:
+    """Purpose:  Clear "quantity changed" when Treasury retypes a quote value.
+    Inputs:   quote - the quote; key - the value typed, also when it stays the same.
+    Output:   none; the quote's quantity is saved.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S4-A06; default Q-S4-A06-2
+    """
+    # A remark changes nothing.
+    if key not in NOTES:
+        # The bank line's quantity as it is now.
+        quote.quoted_mt = quote.allocation.allocated_mt
+        # Only this column.
+        quote.save(update_fields=["quoted_mt", "updated_at"])
+
+
 def edit_quote(trade: Trade, body: dict, user) -> str | Change:
     """Purpose:  Command editQuote: confirm, edit or clear one quote value; start a hand quote if none.
     Inputs:   trade; body {"bank", "key" (QuoteKey), "value" (text or null)}; user - who edits.
@@ -78,6 +98,8 @@ def edit_quote(trade: Trade, body: dict, user) -> str | Change:
     column, value = from_screen(key, body["value"])
     # Existing quote, or one typed by hand.
     quote, _ = BankQuote.objects.get_or_create(allocation=line, defaults={"quoted_mt": line.allocated_mt})
+    # A retyped quote is for the quantity now.
+    for_quantity_now(quote, key)
     # Value before.
     old = getattr(quote, column)
     # The same value again is a confirmation, not an edit.

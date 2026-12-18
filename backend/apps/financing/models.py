@@ -82,6 +82,16 @@ class BankAllocation(TrackedModel):
     allocated_mt = models.DecimalField(max_digits=12, decimal_places=3)
     # RFQ email sent to this bank.
     rfq_email = models.ForeignKey(OutboundEmail, null=True, blank=True, on_delete=models.SET_NULL)
+    # Quantity named in the newest RFQ, to mark a later change of the split (Q-S4-A06-2).
+    rfq_mt = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    # Conversation of the newest RFQ as the mail client gave it, to match the reply (Q-S4-A04-1).
+    rfq_conversation_id = models.CharField(max_length=255, blank=True, db_index=True)
+    # Newest reply of the bank, also when its values are not used (Q-S4-A04-3); empty for a hand upload.
+    reply_email = models.ForeignKey(
+        InboundEmail, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    # When that reply arrived.
+    reply_at = models.DateTimeField(null=True, blank=True)
     # False once Treasury removed the bank; the line, its RFQ and its quote are kept for the record.
     active = models.BooleanField(default=True)
 
@@ -126,8 +136,14 @@ class BankQuote(TrackedModel):
     valid_until = models.DateField(null=True, blank=True)
     # Treasury's notes, for example a minimum charge or the bank's own wording (Q17, Q-S4-F04-1).
     remarks = models.CharField(max_length=500, blank=True)
-    # Bank line quantity when the quote arrived, to mark a later change (Q-S4-A06-2).
+    # Quantity the quote is for: the RFQ's, or the bank line's when Treasury typed it (Q-S4-A06-2).
     quoted_mt = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    # Currency the bank quoted in: an ISO code, or its own words when not known; empty when not stated.
+    currency = models.CharField(max_length=20, blank=True)
+    # Handling or minimum charge as the bank wrote it (Q17, Q-P-M21-1).
+    charge_text = models.CharField(max_length=500, blank=True)
+    # That charge in US dollars, recorded by Treasury as the bank confirmed it (Q-P-M21-1).
+    charge_usd = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
     # Treasury's edits per screen key: {"from": old value, "by": user name, "at": ISO time}.
     edits = models.JSONField(default=dict, blank=True)
     # Reply email.

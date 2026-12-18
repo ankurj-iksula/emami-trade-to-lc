@@ -42,10 +42,30 @@ def fill_docx(template_bytes: bytes, values: dict) -> bytes:
     return out.getvalue()
 
 
+def placeholders_of(template_bytes: bytes) -> set[str]:
+    """Purpose:  The placeholder names a Word template asks for.
+    Inputs:   template_bytes - the .docx template.
+    Output:   the names, for example {"amount", "fema_purpose_code"}.
+    Errors:   ValidationFailed when the template cannot be read.
+    Security: OWASP A03 - the template is only parsed, never run.
+    Scope:    SOW step 5 automation line 5
+    """
+    try:
+        # Template from bytes.
+        document = DocxTemplate(io.BytesIO(template_bytes))
+        # Names used in the body, the headers and the footers.
+        return document.get_undeclared_template_variables(SandboxedEnvironment(autoescape=True))
+    except Exception as error:  # failure path  # noqa: BLE001 - any template fault is a user-fixable template problem
+        # Plain message; the template is the admin's to fix.
+        raise ValidationFailed(
+            code="TEMPLATE_INVALID", message="A bank template could not be read. Check it in admin."
+        ) from error
+
+
 def to_pdf(docx_bytes: bytes, name: str) -> bytes | None:
     """Purpose:  Convert a .docx to PDF through Gotenberg, when it is configured.
     Inputs:   docx_bytes - the Word file; name - file name for the converter.
-    Output:   the PDF bytes, or None when no converter is configured (Word only).
+    Output:   the PDF bytes, or None when no converter is configured.
     Errors:   UpstreamFailed when the converter fails or times out.
     Security: OWASP A10 - a timeout on the outside call.
     Scope:    P-M06 (Word/PDF), D19

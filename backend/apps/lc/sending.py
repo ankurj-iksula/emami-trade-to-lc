@@ -10,6 +10,7 @@ from datetime import date
 
 from django.utils import timezone
 
+from apps.core.audit import record_action
 from apps.core.engines.commands import refuse
 from apps.core.errors import ValidationFailed
 from apps.lc import drafts
@@ -21,8 +22,8 @@ from apps.mailbox import outbound
 from apps.mailbox.models import OutboundEmail
 from apps.trades import steps
 
-# LC number form, as on the bank advice.
-LC_NUMBER = re.compile(r"^[A-Z0-9/-]{6,20}$")
+# The one rule for an LC number, the same as on the screen: 4 to 24 letters, digits, "/", "-" or ".".
+LC_NUMBER = re.compile(r"[A-Z0-9/.-]{4,24}")
 
 
 def recipients_of(app, email: dict) -> tuple[str, ...]:
@@ -93,12 +94,36 @@ def email_pack(trade, body: dict, user) -> str:
     draft = draft_of(app, body["email"])
     # Queue it.
     app.sent_email, app.status = outbound.queue(draft, user), Status.SENT
-    # Who sent it, and when.
-    app.sent_at, app.sent_by = timezone.now(), user
+    # Who sent it, and when; an earlier failure is over.
+    app.sent_at, app.sent_by, app.send_failure = timezone.now(), user, ""
     # Save.
-    app.save(update_fields=["sent_email", "status", "sent_at", "sent_by", "updated_at"])
+    app.save(update_fields=["sent_email", "status", "sent_at", "sent_by", "send_failure", "updated_at"])
     # Audit sentence.
     return f"Emailed the LC pack for {app.bank} to {', '.join(draft.to)}"
+
+
+def note_outcome(email: OutboundEmail, _conversation: str) -> None:
+    """Purpose:  Give a pack back for sending when its email failed.
+    Inputs:   email - the pack email after its send job; _conversation - unused.
+    Output:   none.
+    Errors:   none.
+    Security: OWASP A10 - a failed send is never shown as sent; A09 - the failure is in the history.
+    Scope:    BRD S5-A09, S5-X04; default Q13
+    """
+    # The pack this email carried, unless it was sent again since.
+    app = LCApplication.objects.filter(sent_email=email).select_related("bank", "trade").first()
+    # Sent, or no pack to change.
+    if app is None or email.status != OutboundEmail.Status.FAILED:
+        # Nothing to do.
+        return
+    # Approved again; a pack on hold or issued since then keeps its state.
+    app.status = Status.APPROVED if app.status == Status.SENT else app.status
+    # It never went out; the screen shows why.
+    app.sent_at, app.sent_by, app.send_failure = None, None, email.failure_reason
+    # Save.
+    app.save(update_fields=["status", "sent_at", "sent_by", "send_failure", "updated_at"])
+    # History row.
+    record_action(None, "LC_SEND_FAILED", app.trade, f"The email to {app.bank} failed: {app.send_failure}")
 
 
 def lc_number_of(body: dict, app) -> str:
@@ -112,11 +137,11 @@ def lc_number_of(body: dict, app) -> str:
     # Capitals, trimmed.
     number = str(body["lcNo"]).strip().upper()
     # Form as on the bank advice.
-    if not LC_NUMBER.match(number):
+    if not LC_NUMBER.fullmatch(number):
         # Plain message.
         raise ValidationFailed(
             code="LC_NUMBER_INVALID",
-            message="Enter the LC number as 6 to 20 letters, digits, slashes or hyphens.",
+            message="Enter the LC number as 4 to 24 letters, digits, slashes, hyphens or dots.",
         )
     # Not on another live LC.
     if (

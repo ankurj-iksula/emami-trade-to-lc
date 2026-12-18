@@ -6,8 +6,10 @@ Scope: ADR-001; SOW step 5
 
 from apps.core.engines.commands import Command, fixed_area, register
 from apps.core.roles import Area
-from apps.lc import drafts, files, generate, handlers, sections, sending
+from apps.lc import cancel, drafts, files, generate, handlers, sections, sending
+from apps.mailbox import outbound
 from apps.mailbox.files import register_file_kind
+from apps.mailbox.models import OutboundEmail
 from apps.trades import steps
 from apps.trades.detail import register_section
 
@@ -26,6 +28,8 @@ def register_step() -> None:
     register(Command("createLc", area, drafts.create_lc, (), ("S5-A02", "S5-A03")))
     # Drafts made again after a hold.
     register(Command("remakeLc", area, drafts.remake_lc, ("reason",), ("S5-A03", "S5-M06")))
+    # One draft taken off the trade, kept for the record.
+    register(Command("cancelDraft", area, cancel.cancel_draft, ("lc", "reason"), ("S5-A02",)))
     # Field edits.
     register(Command("editSwift", area, handlers.edit_swift, ("bank", "key", "value"), ("S5-A08", "S5-W05")))
     # Declarations.
@@ -46,6 +50,8 @@ def register_step() -> None:
     register(Command("emailPack", area, sending.email_pack, ("bank", "email"), ("S5-X04",)))
     # LC number.
     register(Command("recordLc", area, sending.record_lc, ("bank", "lcNo", "issuedOn"), ("S5-A09",)))
+    # A failed send gives the pack back.
+    outbound.on_outcome(OutboundEmail.Purpose.LC_PACK, sending.note_outcome)
     # Step rules: set attributes, never replace the rules object.
     steps.RULES[5].ready = drafts.ready
     # Holds on any reopen at or before Step 5.

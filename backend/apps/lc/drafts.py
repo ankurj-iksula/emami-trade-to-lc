@@ -12,8 +12,10 @@ from apps.core.audit import record_action
 from apps.core.engines.commands import refuse
 from apps.financing.models import BankAllocation, FinancingRequest
 from apps.lc import checks
+from apps.lc.cancel import cancel
 from apps.lc.models import LCApplication
 from apps.lc.packs import Status, live_of
+from apps.lc.sources import contract_values, last_shipment_day
 from apps.trades import steps
 
 # Rounding of LC amounts.
@@ -88,7 +90,7 @@ def draft_values(trade, allocation: BankAllocation) -> dict:
         "currency": trade.currency,
         "vessel_name": nomination.vessel_name,
         "vessel_imo": nomination.imo_number,
-        "latest_shipment_date": trade.shipment_to,
+        "latest_shipment_date": last_shipment_day(contract_values(trade)),
         **quote_values(allocation),
     }
 
@@ -229,10 +231,14 @@ def remake_lc(trade, body: dict, _user) -> str:
     if not held.exists():
         # Plain sentence.
         refuse("No LC draft is on hold.", code="NOTHING_ON_HOLD")
-    # Cancel them; the bank line is freed for the new draft.
-    count = held.update(status=Status.CANCELLED, allocation=None)
+    # The drafts, read before any of them changes.
+    old = list(held.select_related("bank", "trade"))
+    # Each one.
+    for app in old:
+        # Cancelled; the bank line is freed for the new draft.
+        cancel(app, reason)
     # New drafts.
-    return f"Cancelled {count} LC drafts on hold ({reason}). {create_drafts(trade)}"
+    return f"Cancelled {len(old)} LC drafts on hold ({reason}). {create_drafts(trade)}"
 
 
 def reopened(trade, user) -> None:
@@ -271,7 +277,31 @@ def ready(trade) -> list[str]:
         return ["No LC draft has been made for this trade yet."]
     # Issued count.
     issued = states.count(Status.ISSUED)
-    # All issued, or how many are left.
-    return (
-        [] if issued == len(states) else [f"Every LC must be issued first: {issued} of {len(states)} issued."]
+    # How many are left.
+    waiting = [f"Every LC must be issued first: {issued} of {len(states)} issued."]
+    # Then the banks that still have no draft.
+    return ([] if issued == len(states) else waiting) + no_draft(trade)
+
+
+def no_draft(trade) -> list[str]:
+    """Purpose:  Name the banks of the approved allocation that still have no LC draft.
+    Inputs:   trade - the trade.
+    Output:   one sentence, or an empty list.
+    Errors:   none.
+    Security: OWASP A04 - a bank skipped for its templates, or whose draft was cancelled, is not lost when
+              the other LCs are issued.
+    Scope:    BRD S5-A03, S5-A09; defaults Q-S5-A02-1, Q-S5-A04-1
+    """
+    # Bank lines with a quantity in an approved request.
+    lines = BankAllocation.objects.filter(
+        request__trade=trade,
+        request__status=FinancingRequest.Status.APPROVED,
+        active=True,
+        allocated_mt__gt=0,
     )
+    # Lines that have a live draft.
+    taken = live_of(trade).filter(allocation__isnull=False).values("allocation_id")
+    # Banks of the others.
+    names = [str(line.bank) for line in lines.exclude(pk__in=taken).select_related("bank")]
+    # One sentence for all.
+    return [f"These banks have no LC draft yet: {', '.join(names)}."] if names else []

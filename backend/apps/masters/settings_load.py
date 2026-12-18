@@ -94,9 +94,15 @@ def save_rfq(values: dict) -> None:
     # Stored subject and body.
     subject, body = template_rows()["rfq"]
     # Given parts over the stored ones.
-    set_template(
-        "rfq", {"subject": subject.value, "body": body.value} | pick(values, "subject", "body"), None
-    )
+    texts = {"subject": subject.value, "body": body.value} | pick(values, "subject", "body")
+    # Both start empty, so a first load needs both.
+    if not all(text.strip() for text in texts.values()):
+        # Plain message.
+        raise ValidationFailed(
+            code="EXCEL_RFQ", message="Fill both the RFQ subject and the RFQ body; one has no text yet."
+        )
+    # Saved.
+    set_template("rfq", texts, None)
 
 
 def pick(values: dict, *keys: str) -> dict[str, str]:

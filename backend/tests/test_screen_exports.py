@@ -105,6 +105,21 @@ def test_lc_register_export_takes_the_search(trades, make_user):
         assert ids(client, "lcs", filters) == wanted, filters
 
 
+@pytest.mark.parametrize(
+    ("stored", "note"), [("onHold", "On hold"), ("cancelled", "Cancelled"), ("draft", "")]
+)
+def test_parked_drafts_are_in_the_lc_export(trades, make_user, stored, note):
+    """The export has the drafts the screen shows: status Draft, with a note when on hold or cancelled."""
+    # One draft.
+    lc_for(trades[0], Bank.objects.create(name="Test Bank P", swift_code="TESTPXXX"), stored)
+    # Import-Export works on LCs.
+    client = client_for(make_user(Role.IMPORT_EXPORT))
+    # The filter of the screen finds it as a draft.
+    table = table_of(client, "/api/exports/lcs", {"status": "Draft"})
+    # Status and note.
+    assert (column_of(table, "Status"), column_of(table, "Note")) == (["Draft"], [note or None])
+
+
 def test_audit_export_takes_the_screen_filters(trades, make_user):
     """Person, area, kind and search give the rows the audit screen shows."""
     # Who acts.

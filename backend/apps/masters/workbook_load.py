@@ -69,7 +69,7 @@ def load_bank(data: dict, _files: Path | None) -> None:
     body = data | {
         "limitM": None if data["limit"] is None else data["limit"] / 1_000_000,
         "bankText": {name: data[name] for name in ("presentation", "charges", "instructions")},
-        "rfqTemplateId": RFQ_TEMPLATE,
+        "rfqTemplateId": getattr(row, "rfq_template", "") or RFQ_TEMPLATE,
     }
     # Saved bank.
     saved = save_master("banks", key_of(row), body, None)

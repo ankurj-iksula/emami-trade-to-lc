@@ -32,3 +32,6 @@ os.environ.setdefault("DJANGO_SECRET_KEY", "test-run-only-key")
 
 # The normal settings, now reading the pinned values.
 from config.settings import *  # noqa: E402, F403 - settings module pattern
+
+# Tests run without a PDF service; the tests of the PDF rule switch this off themselves.
+LC_WORD_ONLY = True

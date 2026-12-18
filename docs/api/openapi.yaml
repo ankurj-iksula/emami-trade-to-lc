@@ -220,13 +220,13 @@ paths:
   /templates:
     get:
       tags: [Masters and settings]
-      summary: Email templates (RFQ, LC pack, reminders).
+      summary: Email templates (RFQ, RFQ of one bank, LC pack, reminders). RFQ wording is empty until an admin saves it.
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Template" } } } } }
   /templates/{id}:
     put:
       tags: [Masters and settings]
-      summary: Saves an email template. Admin only.
+      summary: Saves an email template. The id rfq_bank_<bank id> gives a bank its own RFQ wording. Admin only.
       parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Template" } } } }
       responses:
@@ -274,7 +274,7 @@ paths:
   /lcs:
     get:
       tags: [LC register and reports]
-      summary: LC register (LC numbers recorded by users after the bank issues the LC).
+      summary: LC register. Every LC, also drafts on hold and cancelled ones, which carry a flag beside their status.
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Lc" } } } } }
   /mis:
@@ -515,7 +515,7 @@ components:
             accepted: { type: object, additionalProperties: { type: boolean } }
             vesselEmails: { type: array, items: { type: object, properties: { t: { type: string }, from: { type: string }, what: { type: string }, kind: { type: string } } } }
             financing: { type: [object, "null"] }
-            packs: { type: array, items: { type: object, properties: { bank: { type: string }, state: { type: string, enum: [draft, generated, sent, issued] }, edits: { type: object }, generatedAt: { type: string }, lcNo: { type: string } } } }
+            packs: { type: array, items: { type: object, properties: { bank: { type: string }, id: { type: string }, state: { type: string, enum: [draft, submitted, approved, sent, issued] }, onHold: { type: boolean }, cancelled: { type: boolean }, cancelReason: { type: [string, "null"] }, sendFailure: { type: [string, "null"] }, fundingCode: { type: [string, "null"] }, confPct: { type: [number, "null"] }, swift: { type: array, items: { $ref: "#/components/schemas/SwiftField" } }, problems: { type: array, items: { type: string } }, docs: { type: array, items: { $ref: "#/components/schemas/PackDoc" } }, declarations: { type: object, properties: { femaValues: { type: object, additionalProperties: { type: string } } } }, generatedAt: { type: [string, "null"] }, lcNo: { type: [string, "null"] } } } }
             log: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }
     EmailDraft:
       type: object
@@ -536,7 +536,9 @@ components:
         - { type: object, required: [type, bank, qty], properties: { type: { const: setAllocation }, bank: { type: string }, qty: { type: number } } }
         - { type: object, required: [type, bank, email], properties: { type: { const: sendRfq }, bank: { type: string }, email: { $ref: "#/components/schemas/EmailDraft" } } }
         - { type: object, required: [type], properties: { type: { const: lockAllocation }, reason: { type: string } } }
-        - { type: object, required: [type, bank, index, value], properties: { type: { const: editSwift }, bank: { type: string }, index: { type: integer }, value: { type: string } } }
+        - { type: object, required: [type, bank, key, value], properties: { type: { const: editSwift }, bank: { type: string }, key: { type: string }, value: { type: string } } }
+        - { type: object, required: [type, lc, reason], properties: { type: { const: cancelDraft }, lc: { type: string }, reason: { type: string } } }
+        - { type: object, required: [type, bank, key, value], properties: { type: { const: setDeclaration }, bank: { type: string }, key: { type: string }, value: {} } }  # key femaValues takes an object of name to text; null removes a name
         - { type: object, required: [type, bank], properties: { type: { const: generatePack }, bank: { type: string } } }
         - { type: object, required: [type, bank], properties: { type: { const: reopenPack }, bank: { type: string } } }
         - { type: object, required: [type, bank, email], properties: { type: { const: emailPack }, bank: { type: string }, email: { $ref: "#/components/schemas/EmailDraft" } } }
@@ -570,6 +572,22 @@ components:
         file: { type: [string, "null"] }
         size: { type: [string, "null"] }
         scanned: { type: boolean }
+    SwiftField:
+      type: object
+      properties:
+        key: { type: string }
+        value: { type: string }
+        required: { type: boolean }
+        contractText: { type: [string, "null"] }  # the contract's own clause for 46A, 47A, 48, 71B and 78
+        flag: { type: [string, "null"] }  # why the approver should look at the field
+    PackDoc:
+      type: object
+      properties:
+        name: { type: string }
+        kind: { type: string }
+        state: { type: string }  # byHand: the user arranges the item, no file
+        wordFileId: { type: [string, "null"] }
+        pdfMissing: { type: boolean }
     Lc:
       type: object
       properties:
@@ -583,5 +601,7 @@ components:
         tenor: { type: string }
         maturity: { type: [string, "null"] }
         maturityDays: { type: [integer, "null"] }
-        status: { type: string, enum: [Draft, Issued, Accepted, Matured, Paid] }
+        status: { type: string, enum: [Draft, Submitted for approval, Approved, Sent to bank, Issued] }
+        onHold: { type: boolean }
+        cancelled: { type: boolean }
         trade: { type: [string, "null"] }

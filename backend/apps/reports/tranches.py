@@ -9,7 +9,7 @@ Scope: BRD S6-D04, S6-F09 to S6-F15, S6-F17; defaults Q-S6-A02-1, Q13
 from apps.reports.stamps import minutes
 from apps.reports.values import related
 
-# Screen LC status of each LC draft status (Q13). On hold and cancelled drafts have no LC status.
+# Screen LC status of each LC draft status (Q13). Drafts on hold or cancelled hold outdated values: no MIS.
 LC_STATUS = {
     "draft": "Draft",
     "submitted": "Submitted for approval",

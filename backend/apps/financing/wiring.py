@@ -12,7 +12,8 @@ from apps.core.roles import Area
 from apps.extraction import routing
 from apps.financing import allocation, approval, closed, closed_view, quote_edit, quotes, records, rfq
 from apps.financing.sections import financing_section
-from apps.mailbox.models import DocumentKind
+from apps.mailbox import outbound
+from apps.mailbox.models import DocumentKind, OutboundEmail
 from apps.trades import steps
 from apps.trades.detail import register_section
 
@@ -54,6 +55,8 @@ def register_step() -> None:
     rules.on_reopened.append(records.unlock_on_reopen)
     # The Financing Request starts when the vessel is approved.
     steps.RULES[3].on_approved.append(records.create_on_vessel_approval)
+    # The thread of a sent RFQ, when the mail client gives it.
+    outbound.on_outcome(OutboundEmail.Purpose.RFQ, rfq.note_conversation)
     # Bank replies.
     routing.register(DocumentKind.BANK_QUOTE, quotes.on_bank_quote)
     # Screen sections: the shown request, then the earlier closed ones.

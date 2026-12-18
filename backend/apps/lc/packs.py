@@ -13,7 +13,33 @@ from apps.trades import steps
 # Shortcut to the states.
 Status = LCApplication.Status
 # States whose values are frozen at generation; the screen shows what went into the files.
-FROZEN = frozenset({Status.SUBMITTED, Status.APPROVED, Status.SENT, Status.ISSUED})
+FROZEN = frozenset({Status.SUBMITTED, Status.APPROVED, Status.SENT, Status.ISSUED, Status.CANCELLED})
+# Stored states that are not an LC Status: each is a draft with a flag (Q13).
+FLAGGED = frozenset({Status.ON_HOLD, Status.CANCELLED})
+
+
+def shown_state(app: LCApplication) -> LCApplication.Status:
+    """Purpose:  The LC Status of a pack: one of the five Q13 values.
+    Inputs:   app - the pack.
+    Output:   the status; a pack on hold or cancelled is a draft (see flags_of).
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S5-A09, S6-F15; default Q13
+    """
+    # On hold and cancelled are not statuses.
+    return Status.DRAFT if app.status in FLAGGED else Status(app.status)
+
+
+def flags_of(app: LCApplication) -> dict[str, bool]:
+    """Purpose:  Whether a pack is on hold or cancelled.
+    Inputs:   app - the pack.
+    Output:   {"onHold", "cancelled"}.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q13
+    """
+    # One flag each.
+    return {"onHold": app.status == Status.ON_HOLD, "cancelled": app.status == Status.CANCELLED}
 
 
 def live_of(trade):

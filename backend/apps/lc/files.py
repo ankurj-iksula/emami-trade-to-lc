@@ -5,6 +5,8 @@ Storage paths never leave the server; the screen sees file ids only.
 Scope: BRD S5-W16, S5-D06, S5-D08, S5-A06, S5-X04; defaults Q-S5-M05-1, Q-S5-D08-1
 """
 
+from django.conf import settings
+
 from apps.core.providers import file_store
 from apps.lc.models import LCDocument
 from apps.mailbox.files import missing, require_trade_view
@@ -34,6 +36,34 @@ def current_documents(app) -> list[LCDocument]:
     return list(app.documents.filter(created_at__gte=app.generated_at).select_related("template"))
 
 
+def without_pdf(app) -> list[str]:
+    """Purpose:  The generated documents that have a Word file and no PDF.
+    Inputs:   app - the LC application.
+    Output:   document names in pack order; always empty where Word only is allowed (LC_WORD_ONLY).
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S5-M05; default Q-S5-M05-1
+    """
+    # Files of the latest generation; on a developer machine Word files are enough.
+    files = [] if settings.LC_WORD_ONLY else current_documents(app)
+    # Templates that have their PDF.
+    done = with_pdf(files)
+    # The others; each has one file, the Word one.
+    return [doc.template.document_name for doc in files if doc.template_id not in done]
+
+
+def with_pdf(files: list[LCDocument]) -> set[int]:
+    """Purpose:  The templates of a generation that have a PDF.
+    Inputs:   files - the generated files.
+    Output:   template ids.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S5-M05
+    """
+    # PDF files only.
+    return {doc.template_id for doc in files if doc.file_format == LCDocument.Format.PDF}
+
+
 def file_id(pk) -> str | None:
     """Purpose:  The screen's id of a generated file.
     Inputs:   pk - the LCDocument id or None.
@@ -47,12 +77,12 @@ def file_id(pk) -> str | None:
 
 
 def docs_view(app) -> list[dict]:
-    """Purpose:  The pack's documents in the PackDoc shape, plus the policy copy line.
+    """Purpose:  The pack's documents in the PackDoc shape, plus the stamp paper and policy copy lines.
     Inputs:   app - the LC application with its bank.
     Output:   list of PackDoc dicts in template order.
     Errors:   none.
     Security: none.
-    Scope:    BRD S5-W08, S5-A06, S5-D08
+    Scope:    BRD S5-W08, S5-A06, S5-D07, S5-D08
     """
     # Current files by template and format.
     files = {}
@@ -64,18 +94,40 @@ def docs_view(app) -> list[dict]:
     templates = (
         BankTemplate.objects.filter(pk__in=files) if files else app.bank.templates.filter(is_active=True)
     )
+    # In pack order.
+    rows = list(templates.order_by("sequence", "pk"))
     # Names for the covering letter.
-    names = [template.document_name for template in templates.order_by("sequence", "pk")]
-    # One line per template, then the policy copy.
-    return [doc_row(t, files.get(t.pk, {}), names) for t in templates.order_by("sequence", "pk")] + [
-        policy_row(app)
-    ]
+    names = [template.document_name for template in rows]
+    # One line per template, then the items the user arranges.
+    return [doc_row(t, files.get(t.pk, {}), names) for t in rows] + stamp_rows(rows) + [policy_row(app)]
+
+
+def stamp_rows(templates: list[BankTemplate]) -> list[dict]:
+    """Purpose:  The stamp paper line of a pack whose bank has no stamp paper template.
+    Inputs:   templates - the pack's templates.
+    Output:   one PackDoc dict the user arranges by hand, with no file; empty when a template covers it.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S5-D07; default Q-S5-D07-1 (listed only; it stops nothing)
+    """
+    # Screen shape.
+    line = {
+        "templateId": None,
+        "name": "Stamp paper",
+        "kind": "stamp",
+        "state": "byHand",
+        "wordFileId": None,
+        "pdfFileId": None,
+    }
+    # A bank's own template is filled like any other.
+    return [] if any(template.kind == "stamp" for template in templates) else [line]
 
 
 def doc_row(template: BankTemplate, formats: dict, names: list[str]) -> dict:
     """Purpose:  One template's line in the PackDoc shape.
     Inputs:   template - the bank template; formats - {format: file pk}; names - every document name.
-    Output:   the PackDoc dict; a covering letter lists the other documents as enclosures.
+    Output:   the PackDoc dict; a covering letter lists the other documents as enclosures, and pdfMissing
+              is true when the Word file is there and its PDF is not.
     Errors:   none.
     Security: none.
     Scope:    BRD S5-D06, S5-W14 (the covering letter lists the enclosures)
@@ -90,6 +142,7 @@ def doc_row(template: BankTemplate, formats: dict, names: list[str]) -> dict:
         "state": "ready" if formats else "missing",
         "wordFileId": file_id(formats.get(LCDocument.Format.WORD)),
         "pdfFileId": file_id(formats.get(LCDocument.Format.PDF)),
+        "pdfMissing": set(formats) == {LCDocument.Format.WORD} and not settings.LC_WORD_ONLY,
     }
     # Enclosures only on the covering letter.
     return row | enclosures_of(template, kind, names)

@@ -18,7 +18,7 @@ from apps.financing import records
 from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
 from apps.financing.quotes import on_bank_quote
 from apps.mailbox.models import DocumentKind, InboundEmail, OutboundEmail
-from apps.masters.models import Bank
+from apps.masters.models import AppSetting, Bank
 from apps.trades import steps
 from apps.trades.models import Stage, Trade
 from apps.vessels.models import VesselNomination
@@ -65,7 +65,9 @@ def world(make_user):
     Scope:    tooling
     """
     # Banks from the Bank Master; the first is set up for RFQs.
-    bank = Bank.objects.create(name="Test Bank A", rfq_email=BANK_MAIL, rfq_template="tpl-1")
+    bank = Bank.objects.create(name="Test Bank A", rfq_email=BANK_MAIL, rfq_template="rfq")
+    # A new installation has no RFQ wording, so the shared one is written first.
+    AppSetting.objects.filter(key__in=("rfq_subject_template", "rfq_body_template")).update(value="Quote")
     # Second bank with no RFQ set-up.
     bank2 = Bank.objects.create(name="Test Bank B")
     # 5,000 MT with 2 percent tolerance.

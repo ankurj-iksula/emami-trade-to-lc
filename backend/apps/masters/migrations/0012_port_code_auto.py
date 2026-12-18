@@ -27,7 +27,7 @@ class Migration(migrations.Migration):
     """Add the port code and the demurrage limit."""
 
     # Runs after the RFQ settings.
-    dependencies = [("masters", "0010_rfq_settings_auto")]
+    dependencies = [("masters", "0011_empty_rfq_wording_auto")]
     # New column, then the setting row; backward leaves the row.
     operations = [
         migrations.AddField("port", "code", models.CharField(blank=True, max_length=10)),

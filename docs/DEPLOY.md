@@ -253,7 +253,7 @@ You can type them in under Admin, or fill the Excel file `Emami_Questions_and_Ma
    docker compose -f docker-compose.prod.yml exec web python -c "import urllib.request as u; print(u.urlopen('http://gotenberg:3000/health', timeout=10).read().decode())"
    ```
 
-6. Before the workshop, generate one LC pack on a test trade. Each bank form must have a Word file and a PDF file. If there is only Word, check `GOTENBERG_URL` in `.env.production`.
+6. Before the workshop, generate one LC pack on a test trade. Each bank form must have a Word file and a PDF file. If there is only Word, the pack says "The PDF is missing for" and cannot be submitted: check `GOTENBERG_URL` in `.env.production`. `LC_WORD_ONLY` is for developer machines; the server ignores it when `DJANGO_DEBUG` is false.
 
 ### 13. See the logs
 

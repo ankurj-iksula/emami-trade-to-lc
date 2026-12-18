@@ -13,6 +13,7 @@ from apps.core.errors import ValidationFailed
 from apps.core.models import AuditEntry
 from apps.lc import checks, declarations, fields
 from apps.lc.packs import Status, base_of, mark_changed, open_pack, require_state
+from apps.masters.parsers import swift
 from apps.trades import steps
 
 # Longest SWIFT field text accepted.
@@ -63,6 +64,20 @@ def check_editable(spec: fields.FieldDef) -> None:
         refuse("Enter the expiry date in the declarations.", code="FIELD_DECLARED")
 
 
+def typed_value(spec: fields.FieldDef, value) -> str:
+    """Purpose:  Read a value typed into an LC field.
+    Inputs:   spec - the field; value - text or None.
+    Output:   the text; a SWIFT code in capitals; "" restores the source.
+    Errors:   ValidationFailed for a long text or a SWIFT code of the wrong form.
+    Security: OWASP A03 - type, size and form checked.
+    Scope:    BRD S5-A08, S5-F08
+    """
+    # Text of a fitting length.
+    text = text_of(value, MAX_FIELD_CHARS)
+    # SWIFT codes follow the Bank Master's own rule.
+    return swift(text) if spec.key in fields.SWIFT_CODES else text
+
+
 def edit_swift(trade, body: dict, _user) -> Change:
     """Purpose:  Command editSwift: change one SWIFT field of a draft; an empty value restores the source.
     Inputs:   trade; body {"bank", "key", "value"}; _user - unused.
@@ -81,7 +96,7 @@ def edit_swift(trade, body: dict, _user) -> Change:
     check_editable(spec)
     # New value and the value it replaces.
     value, old = (
-        text_of(body.get("value"), MAX_FIELD_CHARS),
+        typed_value(spec, body.get("value")),
         fields.final_of(app, base_of(app)).get(spec.key, ""),
     )
     # Store or clear the change.

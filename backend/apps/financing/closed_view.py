@@ -10,8 +10,9 @@ from django.db.models import F
 from apps.core.roles import Area, can_view
 from apps.financing.closed import CLOSED
 from apps.financing.models import BankAllocation, FinancingRequest
+from apps.financing.quote_views import without_costs
 from apps.financing.records import live_request
-from apps.financing.sections import LINE_JOINS, financing_view, without_costs
+from apps.financing.sections import LINE_JOINS, financing_view
 from apps.trades.models import Trade
 
 

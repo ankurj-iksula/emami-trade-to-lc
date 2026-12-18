@@ -226,7 +226,7 @@
       }
     ],
     "acceptance_criteria": [
-      "Given an approved split across three banks, each with a template and contact address in the Bank Master, when Treasury sends the RFQs, then one RFQ email per bank goes from the shared trade mailbox to that bank's contact address, built from that bank's template.",
+      "Given an approved split across three banks, each with a template and contact address in the Bank Master, when Treasury sends the RFQs, then one RFQ email per bank goes from the shared trade mailbox to that bank's contact address, built from that bank's own template or, when it has none, from the shared RFQ template, with its own reference in the subject.",
       "Given an RFQ has been sent, when Treasury opens the Financing Request, then the sent email is shown against that bank and is recorded in the audit trail."
     ],
     "exclusions": [],
@@ -1549,7 +1549,7 @@
       }
     ],
     "acceptance_criteria": [
-      "Given an allocation across three banks, each with a template and contact address in the Bank Master, when Treasury sends the RFQs, then three emails leave the shared trade mailbox, one to each bank, each filled from that bank's template with its allocated quantity and the contract and vessel.",
+      "Given an allocation across three banks, each with a template and contact address in the Bank Master, when Treasury sends the RFQs, then three emails leave the shared trade mailbox, one to each bank, each filled from that bank's own template, else the shared one, with its allocated quantity and the contract and vessel.",
       "Given the mailbox fails to send the RFQ to one bank, when Treasury views the Financing Request, then that RFQ is not shown as sent.",
       "Given RFQs have been sent, when the audit trail is opened, then each sent RFQ is listed with the bank and the time."
     ],
@@ -2168,7 +2168,7 @@
     ],
     "exceptions": [],
     "acceptance_criteria": [
-      "Given Emami has loaded the bank list and RFQ templates, when the team generates a test RFQ for every bank in UAT, then every bank has a template and a contact address and each RFQ is produced with no manual drafting."
+      "Given Emami has loaded the bank list and RFQ templates, when the team generates a test RFQ for every bank in UAT, then every bank has a contact address and its own or the shared template, and each RFQ is produced with no manual drafting; with no template saved, sending is refused and the message names what is missing."
     ],
     "exclusions": [],
     "assumptions": [

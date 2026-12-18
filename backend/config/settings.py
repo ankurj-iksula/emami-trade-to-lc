@@ -188,6 +188,9 @@ BLOB_STORAGE = {
 }
 # Gotenberg service that turns Word files into PDF.
 GOTENBERG_URL = env_text("GOTENBERG_URL")
+# True lets an LC pack be submitted with Word files only. A developer machine has no PDF service, so it
+# is on there; without DEBUG it is always off, whatever the environment says (default Q-S5-M05-1).
+LC_WORD_ONLY = DEBUG and env_flag("LC_WORD_ONLY", True)
 # Seconds to wait for any outside service before giving up (scale rule: every call has a timeout).
 OUTSIDE_CALL_TIMEOUT_SECONDS = 60
 # Largest upload accepted from a user, in bytes (20 MB).

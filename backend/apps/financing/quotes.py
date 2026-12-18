@@ -9,8 +9,8 @@ Scope: SOW step 4, BRD S4-W04, S4-D02, S4-A04, S4-A08;
 from apps.core.audit import record_action
 from apps.extraction import review
 from apps.extraction.models import Extraction
-from apps.financing.allocation import is_expired
 from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
+from apps.financing.quote_checks import is_expired
 from apps.financing.quote_links import chosen_line, match_line
 from apps.financing.records import LOCKED, refresh_status
 from apps.financing.terms import from_reading
@@ -36,6 +36,8 @@ def on_bank_quote(extraction: Extraction, trade: Trade | None = None) -> Financi
         return None
     # Not on another trade any more, when a user corrects the link.
     withdraw_elsewhere(line, extraction)
+    # The bank answered, whether or not its values are used.
+    note_reply(line, extraction)
     # Store it (a locked allocation keeps its values).
     store_quote(line, extraction)
     # The request; its trade gets the email.
@@ -74,6 +76,32 @@ def withdraw_elsewhere(line: BankAllocation, extraction: Extraction) -> None:
         )
 
 
+def note_reply(line: BankAllocation, extraction: Extraction) -> None:
+    """Purpose:  Keep the bank's newest reply on its line, also when its values are not used.
+    Inputs:   line - the bank line; extraction - the reading of the reply.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S4-A04; default Q-S4-A04-3
+    """
+    # The reply email; a file uploaded by hand has none.
+    email = extraction.email
+    # When it arrived.
+    arrived = email.received_at if email else extraction.created_at
+    # A corrected link takes the reply off the line it was on before.
+    if email is not None:
+        # Normally none.
+        BankAllocation.objects.filter(reply_email=email).exclude(pk=line.pk).update(
+            reply_email=None, reply_at=None
+        )
+    # An older reply never hides a newer one.
+    if line.reply_at is None or arrived >= line.reply_at:
+        # Newest reply.
+        line.reply_email, line.reply_at = email, arrived
+        # Only these two columns.
+        line.save(update_fields=["reply_email", "reply_at", "updated_at"])
+
+
 def keeps_hand_values(line: BankAllocation) -> bool:
     """Purpose:  Say whether a line's quote was typed or corrected by Treasury.
     Inputs:   line - the RFQ line.
@@ -86,6 +114,18 @@ def keeps_hand_values(line: BankAllocation) -> bool:
     quote = BankQuote.objects.filter(allocation=line).first()
     # Typed by hand, or edited.
     return quote is not None and (quote.extraction_id is None or bool(quote.edits))
+
+
+def quantity_asked(line: BankAllocation):
+    """Purpose:  The quantity a bank's reply is for.
+    Inputs:   line - the bank line.
+    Output:   the quantity of the newest RFQ, or the line's quantity when no RFQ was sent.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S4-A06; default Q-S4-A06-2
+    """
+    # A split changed after the RFQ still shows as changed.
+    return line.allocated_mt if line.rfq_mt is None else line.rfq_mt
 
 
 def store_quote(line: BankAllocation, extraction: Extraction) -> BankQuote | None:
@@ -120,7 +160,7 @@ def store_quote(line: BankAllocation, extraction: Extraction) -> BankQuote | Non
     quote, _ = BankQuote.objects.update_or_create(
         allocation=line,
         defaults={**terms, "source_email": extraction.email, "extraction": extraction, "edits": {}}
-        | {"status": BankQuote.Status.RECEIVED, "quoted_mt": line.allocated_mt},
+        | {"status": BankQuote.Status.RECEIVED, "quoted_mt": quantity_asked(line)},
     )
     # Request status follows.
     refresh_status(request)

@@ -10,6 +10,7 @@ from datetime import datetime
 from apps.core import auditlog
 from apps.core.errors import ValidationFailed
 from apps.lc.models import LCApplication
+from apps.lc.packs import flags_of, shown_state
 from apps.lc.views import MAX_ROWS
 from apps.masters.models import Supplier
 from apps.masters.shapes import bank_short
@@ -229,7 +230,7 @@ def lc_matches(lc: LCApplication, filters: dict) -> bool:
     """
     # The values the screen compares.
     shown = {
-        "status": LC_STATUS[lc.status],
+        "status": shown_state(lc).label,
         "bank": str(lc.bank_id),
         "supplier": str(lc.trade.supplier_id or lc.trade.seller_name),
     }
@@ -237,6 +238,24 @@ def lc_matches(lc: LCApplication, filters: dict) -> bool:
     same = all(filters.get(key, value) == value for key, value in shown.items())
     # And the search text, trimmed as on screen.
     return same and has_text(filters.get("q", "").strip(), lc_text(lc))
+
+
+def lc_row(lc: LCApplication) -> list:
+    """Purpose:  One LC as the register screen shows it.
+    Inputs:   lc - the LC with its bank.
+    Output:   the R5 cells with one of the five statuses, plus "On hold", "Cancelled" or "".
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S6-D04, S6-A06; default Q13
+    """
+    # A draft on hold or cancelled is a draft with a note.
+    flags = flags_of(lc)
+    # The note in words.
+    note = "On hold" if flags["onHold"] else "Cancelled" if flags["cancelled"] else ""
+    # The same cells as the report, with the status of the screen.
+    cells = dict(zip(R5_COLUMNS, r5_row(lc), strict=True)) | {"Status": shown_state(lc).label}
+    # In column order.
+    return [*cells.values(), note]
 
 
 def lc_register(filters: dict, _user) -> tuple:
@@ -248,11 +267,11 @@ def lc_register(filters: dict, _user) -> tuple:
     Scope:    BRD S6-D04, S6-A06
     """
     # Same LCs and order as the screen.
-    lcs = LCApplication.objects.filter(status__in=LC_STATUS).select_related("trade__supplier", "bank")
+    lcs = LCApplication.objects.select_related("trade__supplier", "bank")
     # One row each.
-    data = [r5_row(lc) for lc in lcs.order_by("-created_at", "-pk")[:MAX_ROWS] if lc_matches(lc, filters)]
+    data = [lc_row(lc) for lc in lcs.order_by("-created_at", "-pk")[:MAX_ROWS] if lc_matches(lc, filters)]
     # Table.
-    return "LC register", R5_COLUMNS, data
+    return "LC register", [*R5_COLUMNS, "Note"], data
 
 
 def audit_log(filters: dict, user) -> tuple:

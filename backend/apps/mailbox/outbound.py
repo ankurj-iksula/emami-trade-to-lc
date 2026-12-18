@@ -6,13 +6,16 @@ Scope: D17 (outbound email from the shared mailbox), BRD S4-A03, S5-A09, S6-A07
 """
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import partial
 from pathlib import PurePosixPath
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+from django.db import transaction
 from django_q.tasks import async_task
 
 from apps.core.errors import AppError, ValidationFailed
@@ -24,6 +27,8 @@ from apps.mailbox.models import OutboundEmail
 log = logging.getLogger("trade_lc.jobs")
 # Most recipients on one email.
 MAX_RECIPIENTS = 20
+# What a step module does once an email of its purpose went out or failed, by purpose.
+OUTCOMES: dict[str, Callable[[OutboundEmail, str], None]] = {}
 
 
 @dataclass(frozen=True)
@@ -116,8 +121,21 @@ def check_address(address: str) -> None:
         ) from error
 
 
+def on_outcome(purpose: str, handler: Callable[[OutboundEmail, str], None]) -> None:
+    """Purpose:  Let a step module hear how the emails of one purpose went.
+    Inputs:   purpose - email purpose; handler - called with the email row and the conversation id
+              the mail client gave ("" when none).
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    D17; defaults Q13, Q-S4-A04-1
+    """
+    # One handler per purpose.
+    OUTCOMES[purpose] = handler
+
+
 def queue(draft: Draft, user) -> OutboundEmail:
-    """Purpose:  Store an email as queued and start its send job.
+    """Purpose:  Store an email as queued and start its send job once the command is saved.
     Inputs:   draft - the email; user - who pressed send, or None for the scheduler.
     Output:   the queued row.
     Errors:   ValidationFailed for a header with a line break.
@@ -139,8 +157,8 @@ def queue(draft: Draft, user) -> OutboundEmail:
         status=OutboundEmail.Status.QUEUED,
         sent_by=user,
     )
-    # Background send (inline when Q_SYNC is on).
-    async_task("apps.mailbox.outbound.send_job", outbound.pk)
+    # Background send (inline when Q_SYNC is on), after the step module has stored its own row.
+    transaction.on_commit(partial(async_task, "apps.mailbox.outbound.send_job", outbound.pk))
     # Queued row.
     return outbound
 
@@ -167,28 +185,52 @@ def to_mail(outbound: OutboundEmail, store) -> OutgoingMail:
 
 
 def send_job(outbound_id: int) -> str:
-    """Purpose:  Job: send one queued email and record the outcome.
+    """Purpose:  Job: send one queued email, record the outcome and tell the step module.
     Inputs:   outbound_id - id of the queued email.
     Output:   the final status.
-    Errors:   none; failures are stored on the row with their code.
+    Errors:   none; failures are stored on the row with a plain reason.
     Security: OWASP A10 - a failed send stays visible and is never shown as sent.
-    Scope:    D17
+    Scope:    D17; default Q13
     """
     # The email row.
     outbound = OutboundEmail.objects.get(pk=outbound_id)
-    try:
-        # Send through the configured adapter (Graph, or the local drop folder).
-        mail_client().send(to_mail(outbound, file_store()))
-        # Success.
-        outbound.status, outbound.sent_at = OutboundEmail.Status.SENT, datetime.now(UTC)
-    except AppError as error:  # failure path
-        # Visible failure.
-        outbound.status, outbound.failure_reason = OutboundEmail.Status.FAILED, error.code
-        # One log line with the code only.
-        log.warning(
-            "send_failed", extra={"event": "send_failed", "code": error.code, "outbound_id": outbound_id}
-        )
-    # Save the outcome.
-    outbound.save(update_fields=["status", "sent_at", "failure_reason"])
+    # Sent, or marked failed.
+    conversation = deliver(outbound)
+    # The step module of this purpose, if it wants to know.
+    handler = OUTCOMES.get(outbound.purpose)
+    # Both saved together.
+    with transaction.atomic():
+        # Save the outcome.
+        outbound.save(update_fields=["status", "sent_at", "failure_reason"])
+        # Reports have no handler.
+        if handler is not None:
+            # For example a failed LC pack goes back to approved.
+            handler(outbound, conversation)
     # Final state.
     return outbound.status
+
+
+def deliver(outbound: OutboundEmail) -> str:
+    """Purpose:  Hand one email to the mail client and set its status, not saved yet.
+    Inputs:   outbound - the email row.
+    Output:   the conversation id of the sent message when the mail client gives one, else "".
+    Errors:   none; a failure sets the status and a plain reason.
+    Security: OWASP A09 - the log holds the error code only.
+    Scope:    D17; default Q-S4-A04-1
+    """
+    try:
+        # Send through the configured adapter (Graph, or the local drop folder).
+        conversation = mail_client().send(to_mail(outbound, file_store()))
+    except AppError as error:  # failure path
+        # Visible failure with a reason a user can read.
+        outbound.status, outbound.failure_reason = OutboundEmail.Status.FAILED, error.message[:300]
+        # One log line with the code only.
+        log.warning(
+            "send_failed", extra={"event": "send_failed", "code": error.code, "outbound_id": outbound.pk}
+        )
+        # Nothing was sent.
+        return ""
+    # Success.
+    outbound.status, outbound.sent_at = OutboundEmail.Status.SENT, datetime.now(UTC)
+    # Thread of the sent message, if known.
+    return conversation or ""

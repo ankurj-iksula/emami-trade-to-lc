@@ -130,6 +130,19 @@ BANK_QUOTE = (
     FieldSpec("margin_bps", "Margin / Spread (bps)", "Quote", ("Margin", "Spread")),
     FieldSpec("reference_rate", "Reference Rate", "Quote", ("Benchmark",)),
     FieldSpec("valid_until", "Quote Validity", "Quote", ("Valid Until", "Validity")),
+    FieldSpec("quote_currency", "Quote Currency", "Quote", ("Currency",)),
+    FieldSpec(
+        "charges",
+        "Handling or Minimum Charges",
+        "Quote",
+        (
+            "Handling Charges",
+            "Handling Charge",
+            "Minimum Charges",
+            "Minimum Charge",
+            "Charges",
+        ),
+    ),  # fmt: skip
 )
 
 # Kind to field list; OTHER has none and is never extracted.

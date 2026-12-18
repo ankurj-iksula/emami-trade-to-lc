@@ -5,10 +5,13 @@ fields the screens always show); nothing is invented.
 Scope: SOW step 5 (Supplier Master, Bank Master), step 3 (vessels), steps 1-2 (commodities, ports)
 """
 
+from functools import partial
+
 from django.db.models import Count
 
 from apps.masters.clauses import entries, joined_clauses
 from apps.masters.models import Bank, BankTemplate, Commodity, Port, Supplier, Vessel
+from apps.masters.rfq_templates import filled_keys, template_for
 
 # Dollars in one million.
 MILLION = 1_000_000
@@ -124,10 +127,11 @@ def bank_short(row: Bank) -> str:
     return row.short_name or initials(row.name)
 
 
-def bank_view(row: Bank) -> dict:
+def bank_view(row: Bank, filled: set[str] | None = None) -> dict:
     """Purpose:  One bank in the Bank shape.
-    Inputs:   row - bank with templates prefetched.
-    Output:   the Bank dict; with no stored short name, the name's initials; amount used is null.
+    Inputs:   row - bank with templates prefetched; filled - rfq_templates.filled_keys for a list of banks.
+    Output:   the Bank dict; with no stored short name, the name's initials; amount used is null;
+              rfqTemplateId is the RFQ template in use (own or shared), null while no wording is written.
     Errors:   none.
     Security: none.
     Scope:    SOW step 4 (RFQ), step 5 (Bank Master, document set)
@@ -143,7 +147,7 @@ def bank_view(row: Bank) -> dict:
         "branch": row.branch or None,
         "email": row.rfq_email,
         "role": "Issuing",
-        "rfqTemplateId": row.rfq_template or None,
+        "rfqTemplateId": template_for(row, filled_keys() if filled is None else filled),
         "templates": templates,
         "limitM": million(row.limit_usd),
         "usedM": None,
@@ -258,8 +262,10 @@ def all_masters() -> dict:
         "ports": Port.objects.all(),
         "vessels": Vessel.objects.all(),
     }
+    # The RFQ texts are read once for all banks.
+    views = VIEWS | {"banks": partial(bank_view, filled=filled_keys())}
     # Screen shape of each list.
-    return {kind: [VIEWS[kind](row) for row in rows] for kind, rows in lists.items()}
+    return {kind: [views[kind](row) for row in rows] for kind, rows in lists.items()}
 
 
 # Shape builder of each master kind, for answers to a save.
