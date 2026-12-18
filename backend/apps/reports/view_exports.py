@@ -29,6 +29,8 @@ MEASURE_NAMES = {
 }
 # Cell text of a measure with no data, as on the screen.
 NO_DATA = "No data yet"
+# Filter of the LC pack export to the column it looks in.
+PACK_KEYS = {"lc": "pk", "line": "line_id", "bank": "bank_id"}
 
 
 def number_of(filters: dict, key: str) -> int:
@@ -50,44 +52,42 @@ def number_of(filters: dict, key: str) -> int:
 
 
 def clean_pack(raw) -> dict[str, str]:
-    """Purpose:  Check the filters of the LC pack export: trade, bank, and the LC when one is named.
-    Inputs:   raw - the filters sent.
-    Output:   the checked filters, the trade as its number.
-    Errors:   ValidationFailed for another key, a long value or a bad trade.
-    Security: OWASP A03 - fixed keys and sizes; the ids are checked in number_of.
-    Scope:    BRD S5-A05; default Q-S4-A02-1 (a bank may have an LC for each vessel)
+    """Purpose:  Check the filters of the LC pack export: the trade, and the LC, its line or its bank.
+    Inputs:   raw - filters of the request.
+    Output:   clean text filters; the trade as its number.
+    Errors:   ValidationFailed for a filter the screen does not have.
+    Security: OWASP A03 - fixed keys.
+    Scope:    BRD S5-D03, S6-A06; decision D31
     """
-    # Text values only, empty ones dropped.
+    # Text filters.
     filters = text_filters(raw)
-    # Known keys and short values.
-    check_keys(filters, ("trade", "bank", "lc"))
-    # The trade as its number.
+    # Only those of the screen.
+    check_keys(filters, ("trade", "line", "lc", "bank"))
+    # The number of the trade.
     return filters | ({"trade": trade_number(filters["trade"])} if "trade" in filters else {})
 
 
 def pack_of(filters: dict, user) -> LCApplication:
     """Purpose:  The LC draft an export is about.
-    Inputs:   filters - from clean_pack; user - who asks.
-    Output:   the LC named, else the bank's newest one on the trade, a cancelled one last.
-    Errors:   ValidationFailed for missing ids; NotFound for a trade the user cannot see or no draft.
-    Security: OWASP A01 - only a trade visible to the user.
-    Scope:    BRD S5-A05; default Q-S4-A02-1
+    Inputs:   filters - trade, and the LC, its line or its bank; user - who asks.
+    Output:   the draft, a live one before a cancelled one, the newest first.
+    Errors:   ValidationFailed without an id; NotFound when there is none.
+    Security: OWASP A01 - only trades this user may see.
+    Scope:    BRD S5-D03, S6-A06; decision D31
     """
-    # That bank's drafts on a trade the user can see.
-    apps = LCApplication.objects.filter(
-        trade__in=trades_for(user), trade_id=number_of(filters, "trade"), bank_id=number_of(filters, "bank")
-    )
-    # One is named.
-    if "lc" in filters:
-        # Only that one.
-        apps = apps.filter(pk=number_of(filters, "lc"))
-    # Standing ones first, then the newest.
+    # LCs of a trade this user may see.
+    apps = LCApplication.objects.filter(trade__in=trades_for(user), trade_id=number_of(filters, "trade"))
+    # What the request names.
+    named = PACK_KEYS.keys() & filters.keys() or {"bank"}
+    # All of it.
+    apps = apps.filter(**{PACK_KEYS[key]: number_of(filters, key) for key in named})
+    # Live ones first, then the newest.
     found = sorted(apps.select_related("bank"), key=lambda app: (is_cancelled(app), -app.pk))
     # None.
     if not found:
-        # Same answer as a missing view.
-        raise NotFound(code="EXPORT_NOT_FOUND", message="There is no LC draft for this trade and bank.")
-    # The first.
+        # Plain message.
+        raise NotFound(code="EXPORT_NOT_FOUND", message="There is no such LC draft for this trade.")
+    # The one to export.
     return found[0]
 
 

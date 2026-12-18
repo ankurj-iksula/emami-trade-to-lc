@@ -14,6 +14,7 @@ from apps.core.views import require_audit_view
 from apps.reports import compare, mistables, screens, tables, view_exports
 from apps.reports.mis import sees_costs
 from apps.reports.misfilters import clean_filters
+from apps.reports.plan_export import clean_plan, plan_lines, plan_viewer
 from apps.trades.api import require_any_role
 
 
@@ -156,6 +157,7 @@ REPORTS = {
 # Screen views that can be exported to Excel.
 VIEWS = {
     "trades": Entry("Trades", "", screens.trade_list, require_any_role, clean=screens.clean_trades),
+    "plan": Entry("LC plan", "", plan_lines, plan_viewer, clean=clean_plan),
     "allocation": Entry("LC lines", "", view_exports.allocation, finance_viewer, True),
     "pack": Entry("LC pack", "", view_exports.pack_fields, lc_viewer, clean=view_exports.clean_pack),
     "lcs": Entry("LC register", "", screens.lc_register, lc_viewer, clean=screens.clean_lcs),

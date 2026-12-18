@@ -3,6 +3,8 @@ The request goes by itself, to finance only, as soon as trade, vessel, LC bank a
 Scope: decision D34
 """
 
+from operator import itemgetter
+
 from django.utils import timezone
 
 from apps.core.audit import record_action
@@ -54,7 +56,7 @@ def shipment_of(trade: Trade) -> str:
 def line_rows(line: LCLine) -> list[str]:
     """Purpose:  The labelled values of one line in a request.
     Inputs:   line - complete.
-    Output:   one text line for each value, without the country, commodity or date when it is not known.
+    Output:   one text line for each value, without a value that is not known.
     Errors:   none.
     Security: none.
     Scope:    decisions D34, D43 (the labels of Emami's own request)
@@ -76,8 +78,8 @@ def line_rows(line: LCLine) -> list[str]:
         ("Shipment period", shipment_of(trade)),
         ("LC date", f"{line.lc_date:%d %b %Y}" if line.lc_date else ""),
     )
-    # As text.
-    return [f"{label}: {value or '-'}" for label, value in values]
+    # As text, without the empty ones.
+    return [": ".join(pair) for pair in filter(itemgetter(1), values)]
 
 
 def line_text(line: LCLine) -> str:

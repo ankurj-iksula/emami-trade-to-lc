@@ -368,10 +368,10 @@ paths:
       summary: Exports one screen to Excel with exactly the filters of that screen.
       description: >-
         trades takes step, supplier, view (open, mine, waiting) and q. lcs takes status, bank, supplier and q.
-        audit takes who, ref, edits ("edits") and q. allocation takes trade. pack takes trade, bank and,
-        when the bank has more than one LC on the trade, lc (its id).
+        audit takes who, ref, edits ("edits") and q. allocation takes trade. plan takes group (free, quote,
+        ready, given, cad), bank and q. pack takes trade and line, lc (its id) or bank.
         mis-compare takes kind (suppliers or banks), pick and the MIS filters. Every other view takes the MIS filters.
-      parameters: [ { name: view, in: path, required: true, schema: { type: string, enum: [trades, allocation, pack, lcs, audit, mis, mis-suppliers, mis-banks, mis-compare, mis-measures] } } ]
+      parameters: [ { name: view, in: path, required: true, schema: { type: string, enum: [trades, plan, allocation, pack, lcs, audit, mis, mis-suppliers, mis-banks, mis-compare, mis-measures] } } ]
       requestBody:
         required: true
         content:

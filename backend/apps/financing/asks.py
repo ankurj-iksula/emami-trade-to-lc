@@ -278,30 +278,56 @@ def block_for(line: LCLine, blocks: list[Block]) -> Block | None:
     return by_number or (fitting[0] if len(fitting) == 1 else None)
 
 
-def store_reply(asks: list[BankAsk], blocks: list[Block], extraction: Extraction) -> LCLine:
-    """Purpose:  Keep the reply of a bank with its requests.
-    Inputs:   asks - one for each line; blocks - rates of the reply; extraction.
-    Output:   the first line.
+def names_others(line: LCLine, blocks: list[Block]) -> bool:
+    """Purpose:  Say whether a reply is only about other lines of the request.
+    Inputs:   line; blocks - of the reply.
+    Output:   True when it names lines, but not this one.
     Errors:   none.
     Security: none.
-    Scope:    decisions D35, D43 (one reply can give the same rates for all lines)
+    Scope:    decisions D34, D35, D43
     """
-    # Each line.
-    for ask in asks:
+    # Every rate names a line.
+    return bool(blocks) and block_for(line, blocks) is None and all(block.line_id for block in blocks)
+
+
+def note_reply(ask: BankAsk, found: Block | None, extraction: Extraction) -> None:
+    """Purpose:  Keep the reply of a bank with one request.
+    Inputs:   ask; found - its rates, None when they are not clear; extraction.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    decisions D34, D35, D43
+    """
+    # Without rates when they are not clear.
+    block = found or Block()
+    # Rates of the parts that were asked for.
+    ask.reply = {key: block.parts[key]["rate"] for key in ask.parts if key in block.parts}
+    # Last day and time.
+    ask.reply_valid_until, ask.reply_at = block.valid_until, extraction.email.received_at
+    # Where it came from.
+    ask.reply_email, ask.reply_extraction = extraction.email, extraction
+    # Keep it.
+    ask.save()
+    # Audit trail.
+    record_action(None, "BANK_REPLIED", ask.line, f"{ask.line}: {ask.bank} answered")
+
+
+def store_reply(asks: list[BankAsk], blocks: list[Block], extraction: Extraction) -> LCLine:
+    """Purpose:  Keep the reply of a bank with the requests it answers.
+    Inputs:   asks - one for each line; blocks - rates of the reply; extraction.
+    Output:   the first line it answers.
+    Errors:   none.
+    Security: a reply about one line never changes another one.
+    Scope:    decisions D34, D35, D43
+    """
+    # A line that is not named keeps what it has.
+    answered = [ask for ask in asks if not names_others(ask.line, blocks)] or asks[:1]
+    # One by one.
+    for ask in answered:
         # Its rates.
-        block = block_for(ask.line, blocks) or Block()
-        # Parts that were asked for.
-        ask.reply = {key: block.parts[key]["rate"] for key in ask.parts if key in block.parts}
-        # Last day and time.
-        ask.reply_valid_until, ask.reply_at = block.valid_until, extraction.email.received_at
-        # The email.
-        ask.reply_email, ask.reply_extraction = extraction.email, extraction
-        # Stored.
-        ask.save()
-        # History.
-        record_action(None, "BANK_REPLIED", ask.line, f"{ask.line}: {ask.bank} answered")
-    # For the link to the trade.
-    return asks[0].line
+        note_reply(ask, block_for(ask.line, blocks), extraction)
+    # For the mailbox.
+    return answered[0].line
 
 
 def forget_reply(extraction: Extraction) -> None:

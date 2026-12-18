@@ -12,6 +12,7 @@ from apps.financing.models import BankAsk, FundingQuote
 from apps.mailbox.models import OutboundEmail
 from apps.masters.models import AppSetting
 from tests.line_helpers import add_line, quote_email
+from tests.mis_helpers import column_of, table_of
 from tests.plan_helpers import command, do, plan  # noqa: F401 - fixture used by name
 
 
@@ -154,3 +155,53 @@ def test_bank_request_closes_with_other_terms(plan, lines):
     do(plan["finance"], type="changeLine", line=str(lines[0].pk), changes={"qty": 900})
     # Closed.
     assert BankAsk.objects.get().closed
+
+
+def test_reply_for_one_line_leaves_the_other_alone(plan, lines):
+    """A reply that names one line of two is not used for the other one, now or later (D43)."""
+    # Asked for both.
+    ask(plan, lines)
+    # The first request.
+    first, sender = BankAsk.objects.order_by("pk").first(), plan["banks"][0].rfq_email
+    # Subject of every reply.
+    subject = f"Re: [ASK-{first.pk}]"
+    # The second line only.
+    route(quote_email(sender, subject, f"LC line: LC-{lines[1].pk}\nConfirmation: 0.60%"))
+    # The first one still waits.
+    waiting, answered = BankAsk.objects.order_by("line")
+    # No rate and no reply.
+    assert (waiting.reply, waiting.reply_at, answered.reply) == ({}, None, {"conf": "0.60%"})
+    # Then the first line.
+    route(quote_email(sender, f"RE: {subject}", f"LC line: LC-{lines[0].pk}\nConfirmation: 0.40%"))
+    # Both have their own.
+    assert list(BankAsk.objects.order_by("line").values_list("reply__conf", flat=True)) == ["0.40%", "0.60%"]
+
+
+def test_request_has_no_empty_rows(plan, lines):
+    """A value that is not known is left out of the email to a bank (D43)."""
+    # Text of each line.
+    texts = shown(plan)["bankAsks"]["texts"].values()
+    # Every row has a value.
+    assert texts and all(row.split(": ", 1)[1].strip(" -") for text in texts for row in text.splitlines())
+
+
+def test_plan_export_has_the_lines_on_screen(plan, lines):
+    """POST /exports/plan gives the lines of the status, bank and search of the screen (S6-A06)."""
+    # All lines.
+    names = column_of(table_of(plan["finance"], "/api/exports/plan", {}), "LC line")
+    # Both.
+    assert {str(line) for line in lines} <= set(names)
+    # One bank, waiting for a quote.
+    filters = {"group": "quote", "bank": str(plan["banks"][0].pk), "q": str(lines[0]).lower()}
+    # One line.
+    table = table_of(plan["finance"], "/api/exports/plan", filters)
+    # With the words of the screen.
+    assert column_of(table, "LC line") == [str(lines[0])]
+    # Its status.
+    assert column_of(table, "Status") == ["Waiting for finance quote"]
+    # Nothing is given to the bank.
+    assert table_of(plan["finance"], "/api/exports/plan", {"group": "given"})[1] == []
+    # Another filter is refused.
+    wrong = plan["finance"].post("/api/exports/plan", {"filters": {"group": "other"}}, format="json")
+    # Plain refusal.
+    assert wrong.status_code == 422

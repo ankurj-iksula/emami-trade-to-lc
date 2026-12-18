@@ -230,6 +230,10 @@ def test_exports_name_the_vessel(split):
     ]
     # 1,200 and 800 MT at USD 1,174; the first LC is not the newest, and is found by its id.
     assert "1,408,800" in cells[0] and "939,200" in cells[1]
+    # The screen sends the LC line.
+    by_line = filters | {"line": str(split["lines"][0].pk)}
+    # The same LC.
+    assert "1,408,800" in str(table_of(client_for(split["users"][0]), "/api/exports/pack", by_line)[1])
 
 
 def test_given_lc_does_not_move_with_its_vessel(split):
