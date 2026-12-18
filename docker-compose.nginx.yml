@@ -1,0 +1,28 @@
+# Extra settings for a server where another nginx already owns ports 80 and 443 (the workshop server).
+# Use both files together:
+#   docker compose -f docker-compose.prod.yml -f docker-compose.nginx.yml up -d
+# The server's own nginx gives HTTPS and passes trade2lc.iksulalive.com to 127.0.0.1:8090.
+# Memory limits keep the app near 2.4 GB, so the other projects on the server are not slowed down.
+
+services:
+  # Not started here: a service with a profile runs only when that profile is asked for.
+  caddy:
+    profiles: ["caddy"]
+
+  # Reachable only from the server itself, never straight from the internet.
+  frontend:
+    ports:
+      - "127.0.0.1:8090:80"
+    mem_limit: 64m
+
+  db:
+    mem_limit: 384m
+
+  gotenberg:
+    mem_limit: 768m
+
+  web:
+    mem_limit: 640m
+
+  worker:
+    mem_limit: 512m

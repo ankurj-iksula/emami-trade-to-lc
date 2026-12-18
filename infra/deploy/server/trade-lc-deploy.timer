@@ -1,0 +1,10 @@
+# Runs the check one minute after the last one ended, and after every server start.
+[Unit]
+Description=Trade to LC auto deploy, every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=1min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,14 @@
+# One check of GitHub; deploys when the workshop branch has a new version.
+[Unit]
+Description=Trade to LC auto deploy
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# systemd gives no HOME; git and docker look for their settings there.
+Environment=HOME=/root
+ExecStart=/bin/bash /opt/trade-lc/app/infra/deploy/server/deploy.sh
+TimeoutStartSec=45min
+# The other projects on this server go first.
+Nice=10
