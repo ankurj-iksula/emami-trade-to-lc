@@ -260,13 +260,14 @@ def mis_world(new_trade, settings, tmp_path):
     return new_trade
 
 
-def test_mis_rows_carry_first_lc_submitted_and_sent(mis_world, api):
-    """Every row of the trade shows the first submitted and the first sent time, in India time."""
+def test_mis_rows_carry_the_dates_of_their_own_lc(mis_world, api):
+    """Each bank row shows when its own LC was submitted and sent, in India time (Q-S6-F17-1)."""
     # MIS rows.
     rows = api[0].get("/api/mis").json()["rows"]
-    # Both dates on every row of the trade.
+    # One pair for each bank.
     assert {(r["dates"]["lcSubmitted"], r["dates"]["lcSent"]) for r in rows} == {
-        ("2026-03-01T08:15+05:30", "2026-03-04T09:30+05:30")
+        ("2026-03-02T05:00+05:30", "2026-03-04T09:30+05:30"),
+        ("2026-03-01T08:15+05:30", "2026-03-05T11:00+05:30"),
     }
 
 
@@ -300,8 +301,8 @@ def test_mis_export_has_lc_date_columns(mis_world, api):
     at = header.index("LC draft submitted")
     # With the approval between them, as on screen.
     assert header[at : at + 4] == ("LC draft submitted", "LC draft approved", "LC sent to bank", "LC issued")
-    # The first times of the trade.
-    assert (rows[0][at], rows[0][at + 2]) == ("2026-03-01T08:15+05:30", "2026-03-04T09:30+05:30")
+    # The times of the first bank's LC.
+    assert (rows[0][at], rows[0][at + 2]) == ("2026-03-02T05:00+05:30", "2026-03-04T09:30+05:30")
 
 
 def test_measures_export_gives_the_five_measures(mis_world, api):

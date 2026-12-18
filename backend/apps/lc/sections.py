@@ -126,12 +126,16 @@ def content_part(app: LCApplication) -> dict:
 def packs_section(trade, user) -> dict:
     """Purpose:  Section packs of the trade screen.
     Inputs:   trade - the trade; user - who looks at it.
-    Output:   {"packs": [Pack]}; an empty list when no draft was made. Funding code and confirmation cost
-              are null for users who may not view the financing area.
+    Output:   {"packs": [Pack]}; an empty list when no draft was made, and for users who may not view
+              LCs. Funding code and confirmation cost are null for users who may not view financing.
     Errors:   none.
-    Security: OWASP A01 - default Q-S6-A06-1, on top of the caller's view check.
+    Security: OWASP A01 - the rule of GET /lcs, and default Q-S6-A06-1.
     Scope:    SOW step 5; BRD S6-A06
     """
+    # Same rule as the LC list.
+    if not can_view(user, Area.LC):
+        # Nothing to show.
+        return {"packs": []}
     # Values only financing viewers see.
     hidden = {} if can_view(user, Area.FINANCING) else {"fundingCode": None, "confPct": None}
     # Every draft of the trade, cancelled ones included.

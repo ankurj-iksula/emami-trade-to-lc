@@ -72,6 +72,10 @@ class VesselNomination(TrackedModel):
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
     # A user confirmed or chose the link to the trade (Q-S3-F09-1).
     link_confirmed = models.BooleanField(default=False)
+    # The contract ships on this vessel beside others, so a new nomination never takes its place.
+    kept = models.BooleanField(default=False)
+    # A user took the vessel off its trade, so the system does not link it there again by itself.
+    taken_off = models.BooleanField(default=False)
     # Conditions the user accepted: rule id to the reason given (Q-S3-A05-1).
     acks = models.JSONField(default=dict, blank=True)
     # Who approved or turned down the vessel.

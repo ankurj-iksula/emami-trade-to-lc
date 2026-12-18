@@ -15,7 +15,7 @@ from rest_framework.test import APIClient
 
 from apps.core.roles import Role
 from apps.masters.models import AppSetting
-from apps.trades.models import Stage, Trade
+from apps.trades.models import Stage, Trade, TradeConfirmation
 from apps.vessels import compliance, intake
 from apps.vessels.models import VesselEvent, VesselNomination
 
@@ -249,6 +249,8 @@ def test_reopen_step_1_without_nomination(api, db):
     """Reopening Step 1 on a trade with no nomination runs the Step 3 hooks without failing."""
     # Trade at Step 2.
     trade = Trade.objects.create(stage=Stage.CONTRACT, tc_reference="TST-TC-502")
+    # With its confirmed TC.
+    TradeConfirmation.objects.create(trade=trade, status="confirmed")
     # Reopen.
     assert act(api, trade, {"type": "reopenStep", "step": 1, "reason": "Price corrected"}).status_code == 200
 

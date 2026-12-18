@@ -143,6 +143,10 @@ def test_quote_in_another_currency_waits_for_usd(at_step_4):  # noqa: F811 - fix
     on_bank_quote(
         reply(f"RFQ-{trade.pk}-{bank.pk}", {"funding_code": "FC-1", "charges": "Minimum EUR 250 per LC"})
     )
+    # Terms the bank did not give.
+    edit(at_step_4, "refRate", "SOFR")
+    # Typed by Treasury.
+    edit(at_step_4, "validUntil", "2999-12-31")
     # Screen values.
     shown = financing(client, trade)["quotes"][str(bank.pk)]
     # Currency and wording, no USD value.

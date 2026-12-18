@@ -1,18 +1,19 @@
 """Module: financing / checks of the bank split.
-With one vessel the bank split totals the contract quantity within its tolerance. When Treasury splits
-the contract over vessels, each request has its own quantity (setVesselQuantity): its bank split totals
-that quantity, and the requests together stay within the contract quantity plus the tolerance. One
-function (split_open) is used by submission and by approval.
+With one vessel the bank split totals the contract quantity within its tolerance, always. With more
+vessels each request has its own quantity (setVesselQuantity): its bank split totals that quantity,
+and the requests together stay within the contract quantity plus the tolerance. One function
+(split_open) is used by submission and by approval.
 Scope: SOW step 4, BRD S4-W02, S4-W06, S4-F02, S4-F09, S4-A02, S4-A06, S4-M04;
        defaults Q9, Q-S4-A02-1, Q-S4-F03-1, Q-S4-F08-1 in docs/OPEN_QUESTIONS.md
 """
 
 from decimal import Decimal
 
+from apps.core.engines.commands import refuse
 from apps.financing.allocation import mt, qty_of
 from apps.financing.models import FinancingRequest
 from apps.financing.quote_checks import quote_reasons
-from apps.financing.records import allocated_total, open_request
+from apps.financing.records import allocated_total, live_requests, open_request
 from apps.trades.models import Trade
 from apps.trades.values import first_number
 
@@ -54,12 +55,19 @@ def set_vessel_quantity(trade: Trade, body: dict, _user) -> str:
     """Purpose:  Command setVesselQuantity: the part of the contract that this vessel carries.
     Inputs:   trade; body {"qty" in MT, 0 for none, "request" with several vessels}; _user - unused.
     Output:   audit sentence.
-    Errors:   InvalidTransition when locked or Step 4 is closed; NotFound; ValidationFailed.
-    Security: OWASP A01 role checked by the engine; A03 value checked.
+    Errors:   InvalidTransition when locked, Step 4 is closed or the contract has one vessel; NotFound;
+              ValidationFailed.
+    Security: OWASP A01 role checked by the engine; A03 value checked; A04 - see split_reasons.
     Scope:    BRD S4-A02, S4-M04; default Q-S4-A02-1
     """
     # Open request and checked quantity.
     request, qty = open_request(trade, body), qty_of(body)
+    # One vessel carries the whole contract.
+    if qty and len(live_requests(trade)) == 1:
+        # 409.
+        refuse(
+            "The contract has one vessel, so its bank split totals the contract quantity.", code="ONE_VESSEL"
+        )
     # Zero takes the vessel quantity away.
     request.vessel_mt = qty or None
     # Save one column.
@@ -74,7 +82,7 @@ def set_vessel_quantity(trade: Trade, body: dict, _user) -> str:
 
 def whole_contract(trade: Trade, request: FinancingRequest) -> list[str]:
     """Purpose:  Check the split of the only vessel against the whole contract.
-    Inputs:   trade - the trade; request - its request, without a vessel quantity.
+    Inputs:   trade - the trade; request - its request.
     Output:   reasons; empty when the total is inside the band.
     Errors:   none.
     Security: none.
@@ -150,11 +158,11 @@ def split_reasons(trade: Trade, requests: list[FinancingRequest]) -> list[str]:
     Inputs:   trade - the trade; requests - its live requests, at least one.
     Output:   reasons; empty when every total is right.
     Errors:   none.
-    Security: none.
+    Security: OWASP A04 - with one vessel no part of the contract is left out without a word.
     Scope:    defaults Q9, Q-S4-A02-1
     """
-    # One vessel for the whole contract.
-    if len(requests) == 1 and requests[0].vessel_mt is None:
+    # One vessel for the whole contract, also when it had its own quantity beside another one.
+    if len(requests) == 1:
         # Against the contract.
         return whole_contract(trade, requests[0])
     # Each vessel, then all together.

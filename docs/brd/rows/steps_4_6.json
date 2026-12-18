@@ -1480,7 +1480,8 @@
       "Given the same request with a contract tolerance of 2%, when the bank lines total less than 4,900 MT or more than 5,100 MT, then the system names the allowed range and the allocation cannot be submitted or approved.",
       "Given a user who is not a Treasury user, when they open the Financing Request, then they cannot enter or change the allocation.",
       "Given a contract with two approved vessels, when Treasury submits the allocation, then each vessel's Financing Request has its own quantity, its bank lines total that quantity, and the vessels together are not above the contract quantity plus tolerance; otherwise the system refuses and names the vessel and the numbers.",
-      "Given two vessels that together carry less than the contract quantity, when Treasury submits the allocation, then it is accepted, because the rest may ship on a later vessel."
+      "Given two vessels that together carry less than the contract quantity, when Treasury submits the allocation, then it is accepted, because the rest may ship on a later vessel.",
+      "Given a contract with one approved vessel, when Treasury enters a quantity for that vessel, then the system refuses it, because the bank split of one vessel totals the contract quantity."
     ],
     "exclusions": [],
     "assumptions": [
@@ -1643,7 +1644,10 @@
       "Given an RFQ was sent to a bank, when the bank's reply with the terms in the body arrives, then the funding code, confirmation cost, tenor and margin are shown against that bank on the right Financing Request.",
       "Given a bank reply whose terms are in an attached scanned letter, when it arrives, then the terms are extracted from the attachment.",
       "Given two Financing Requests with open RFQs to the same bank, when the bank replies to one, then the quote is linked only to the request it answers.",
-      "Given a value cannot be read from the reply, when Treasury opens the request, then that field is empty and no value is guessed."
+      "Given a value cannot be read from the reply, when Treasury opens the request, then that field is empty and no value is guessed.",
+      "Given a bank reply linked to the wrong trade, when Treasury links the email to another trade, then its quote moves with it, unless the allocation is already submitted.",
+      "Given a bank line with a quantity whose quote has no funding code, confirmation cost, reference rate or validity date, when Treasury submits the allocation, then the system refuses it and names the bank and the missing terms.",
+      "Given a later reply of the same bank that names only some terms, when it arrives, then the terms it does not name stay as they were."
     ],
     "exclusions": [
       "Direct bank API integration (S4-X01, P-X03).",
@@ -3176,7 +3180,8 @@
     ],
     "acceptance_criteria": [
       "Given the sample contract price of USD 1,174 per MT, when MIS is opened, then the price shows USD 1,174 per MT.",
-      "Given any trade, then the price is shown in one currency only."
+      "Given any trade, then the price is shown in one currency only.",
+      "Given a price in a currency other than US dollars, when MIS is opened, then the US dollar column is empty for it."
     ],
     "exclusions": [
       "Multi-currency LC or multi-currency financing computations (P-X11)."
@@ -3278,7 +3283,8 @@
     ],
     "acceptance_criteria": [
       "Given discharge events linked to a vessel record for one trade, when MIS is opened, then the discharged quantity comes only from those linked events.",
-      "Given a vessel with no discharge event yet, when MIS is opened, then the discharged quantity is empty."
+      "Given a vessel with no discharge event yet, when MIS is opened, then the discharged quantity is empty.",
+      "Given a discharge event on a vessel that was rejected or replaced, when MIS is opened, then it is not counted."
     ],
     "exclusions": [],
     "assumptions": [
@@ -3736,6 +3742,7 @@
     "exceptions": [],
     "acceptance_criteria": [
       "Given a trade confirmed on one date, when MIS is opened or exported, then the confirmation date shown equals the time in the audit trail, and it is empty while that step is reopened.",
+      "Given two banks whose LCs were submitted or sent on different dates, when MIS is opened, then each bank row shows the dates of its own LC.",
       "Given a date range filter, when MIS is opened, then only trades whose TC email was received in that range are shown."
     ],
     "exclusions": [],

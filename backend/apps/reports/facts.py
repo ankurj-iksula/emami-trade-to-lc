@@ -12,9 +12,10 @@ from django.utils import timezone
 
 from apps.extraction.models import ExtractedField
 from apps.masters.models import Commodity
-from apps.reports.stamps import approval_dates, dates_of, lc_stamps, tc_received
+from apps.reports.stamps import approval_dates, dates_of, tc_received
 from apps.reports.values import as_float, blank_none, blank_text, related
 from apps.trades.commodity_choice import master_ids
+from apps.trades.currency import currency_in
 from apps.trades.models import ReviewStatus, Trade, TradeConfirmation
 from apps.trades.values import first_number
 from apps.vessels.models import VesselEvent, VesselNomination
@@ -80,10 +81,11 @@ def confirmed_trades():
     return trades.order_by("-pk")[:TRADE_LIMIT]
 
 
-def vessels_of(trade_ids: list[int]) -> dict[int, dict]:
+def vessels_of(trade_ids: list[int]) -> dict[int, list[tuple]]:
     """Purpose:  The approved vessels of each trade and their departure dates.
     Inputs:   trade_ids - trade ids.
-    Output:   {trade id: {vessel name: ETD date or None}}, in the order of the nominations.
+    Output:   {trade id: [(vessel name, ETD date or None)]}, in the order of the nominations; a ship
+              that makes two voyages for the contract is there twice.
     Errors:   none.
     Security: none.
     Scope:    BRD S6-F07; default Q-S4-A02-1 (a contract may ship on several vessels)
@@ -95,11 +97,11 @@ def vessels_of(trade_ids: list[int]) -> dict[int, dict]:
         .order_by("pk")
     )
     # An empty entry per trade.
-    found = {pk: {} for pk in trade_ids}
+    found = {pk: [] for pk in trade_ids}
     # Each vessel.
     for row in rows.select_related("vessel"):
         # By its name.
-        found[row.trade_id][vessel_title(row)] = etd_of(row)
+        found[row.trade_id].append((vessel_title(row), etd_of(row)))
     # Lookup.
     return found
 
@@ -131,7 +133,7 @@ def etd_of(nomination):
 
 
 def discharged_of(trade_ids: list[int]) -> dict[int, float]:
-    """Purpose:  The discharged quantity of each trade: the sum of its discharge events.
+    """Purpose:  The discharged quantity of each trade: the sum over its approved vessels' discharge events.
     Inputs:   trade_ids - trade ids.
     Output:   {trade id: MT}; trades with no discharge event are left out (null on screen).
     Errors:   none.
@@ -141,7 +143,10 @@ def discharged_of(trade_ids: list[int]) -> dict[int, float]:
     # Sum per trade.
     rows = (
         VesselEvent.objects.filter(
-            nomination__trade_id__in=trade_ids, kind="discharge", quantity_mt__isnull=False
+            nomination__trade_id__in=trade_ids,
+            nomination__status__in=VESSEL_OK,
+            kind="discharge",
+            quantity_mt__isnull=False,
         )
         .values("nomination__trade_id")
         .annotate(total=Sum("quantity_mt"))
@@ -176,12 +181,28 @@ def tc_terms(trade_ids: list[int]) -> dict[int, dict[str, str]]:
     return terms
 
 
+def dollars(trade: Trade, terms: dict | None, price) -> float | None:
+    """Purpose:  The price of a trade for the US dollar column.
+    Inputs:   trade - the trade; terms - the confirmed TC's texts while the TC is the source, else None;
+              price - the price per MT.
+    Output:   the price, or None when the trade or the price text names another currency.
+    Errors:   none.
+    Security: OWASP A04 - a price in another currency is never shown as US dollars.
+    Scope:    BRD S6-F06
+    """
+    # Both the stored currency and the words of the TC.
+    named = {trade.currency, currency_in((terms or {}).get("price", ""))}
+    # Only US dollars, or a TC that names no currency.
+    return as_float(price) if named <= {"USD", None} else None
+
+
 def amounts_of(trade: Trade, lookups: dict) -> dict:
     """Purpose:  Quantity and price of a MisRow, and where they come from.
     Inputs:   trade - the trade with joins; lookups - batch results.
-    Output:   {"qtyMt", "priceUsd", "fromTc"}; fromTc is True until the contract is confirmed.
+    Output:   {"qtyMt", "priceUsd", "fromTc"}; fromTc is True until the contract is confirmed, and
+              priceUsd is None for a price in another currency.
     Errors:   none.
-    Security: none.
+    Security: see dollars.
     Scope:    BRD S6-F05, S6-F06; default Q-S6-F05-1
     """
     # Contract confirmed by a user.
@@ -196,7 +217,7 @@ def amounts_of(trade: Trade, lookups: dict) -> dict:
         # As read and checked, never the values of a contract that was reopened.
         quantity, price = (first_number(terms.get(key) or "") for key in ("quantity", "price"))
     # Row part.
-    return {"qtyMt": as_float(quantity), "priceUsd": as_float(price), "fromTc": from_tc}
+    return {"qtyMt": as_float(quantity), "priceUsd": dollars(trade, terms, price), "fromTc": from_tc}
 
 
 def commodity_of(trade: Trade, lookups: dict) -> dict:
@@ -217,7 +238,7 @@ def commodity_of(trade: Trade, lookups: dict) -> dict:
     }
 
 
-def approved_steps(trade: Trade, vessels: dict) -> dict[str, bool]:
+def approved_steps(trade: Trade, vessels: list) -> dict[str, bool]:
     """Purpose:  Say which of steps 1 to 3 are approved now.
     Inputs:   trade - the trade with joins; vessels - its approved vessels, see vessels_of.
     Output:   {date stamp: True while that step is approved}.
@@ -242,7 +263,9 @@ def trade_part(trade: Trade, lookups: dict) -> dict:
     Scope:    BRD S6-F01..S6-F08, S6-F16; defaults Q-S6-F05-1, Q-S6-M02-1
     """
     # Approved vessels with their departure dates.
-    vessels = lookups["vessels"].get(trade.pk, {})
+    vessels = lookups["vessels"].get(trade.pk, [])
+    # Their names, each once.
+    names = list(dict.fromkeys(name for name, _etd in vessels))
     # Steps approved now.
     approved = approved_steps(trade, vessels)
     # Row part, with the commodity and the amounts.
@@ -254,13 +277,13 @@ def trade_part(trade: Trade, lookups: dict) -> dict:
         "supplierInMaster": trade.supplier_id is not None,
         **commodity_of(trade, lookups),
         **amounts_of(trade, lookups),
-        "vessel": " and ".join(vessels) or None,
+        "vessel": " and ".join(names) or None,
         "dischargedMt": lookups["discharged"].get(trade.pk),
         "stage": STAGES.get(trade.stage, "Trade confirmation"),
         "dates": dates_of(trade.pk, lookups, approved),
         "_supplierId": blank_text(trade.supplier_id),
-        "_vessels": list(vessels),
-        "_onTime": on_time(list(vessels.values()), trade.shipment_to),
+        "_vessels": names,
+        "_onTime": on_time([etd for _name, etd in vessels], trade.shipment_to),
     }
 
 
@@ -318,7 +341,6 @@ def trade_parts(trades) -> list[tuple[Trade, dict]]:
         "received": tc_received(ids),
         "vessels": vessels_of(ids),
         "discharged": discharged_of(ids),
-        "lc": lc_stamps(ids),
         "tc": tc_terms(ids),
         "commodityIds": master_ids(),
         "commodityNames": dict(Commodity.objects.values_list("pk", "description")),

@@ -13,8 +13,13 @@ from rest_framework.views import exception_handler
 from apps.core.errors import AppError, NotFound, ValidationFailed
 from apps.extraction.readers import kind_of_file
 
-# Document files that cannot be read here but may be kept, for example an old Word Q88 (Q-S3-A02-2).
-STORED_ONLY = (".doc", ".rtf", ".odt", ".txt", ".csv", ".xls", ".xlsx", ".ods", ".msg", ".eml")
+# Files that run on a computer: never kept. Any other file may be kept unread, for example an old Word
+# Q88 or a ZIP (Q-S3-A02-2).
+PROGRAMS = (
+    *(".exe", ".com", ".scr", ".msi", ".msp", ".dll", ".sys", ".cpl", ".pif", ".bat", ".cmd", ".ps1"),
+    *(".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".lnk", ".reg", ".jar", ".sh", ".app"),
+    *(".apk", ".dmg", ".iso", ".img", ".vhd", ".html", ".htm", ".svg"),
+)
 # Structured API log.
 log = logging.getLogger("trade_lc.api")
 
@@ -85,10 +90,11 @@ def read_upload(request, keep_unread: bool = False) -> dict:
 def check_upload(name: str, content_type: str, size_bytes: int, keep_unread: bool = False) -> None:
     """Purpose:  Refuse an upload that is too large or not a document type.
     Inputs:   name - file name; content_type - declared type; size_bytes - file size;
-              keep_unread - other known document files are kept too.
+              keep_unread - any other file is kept too, except a program.
     Output:   none.
     Errors:   ValidationFailed.
-    Security: OWASP A04 unrestricted upload - known document types only, never a program.
+    Security: OWASP A04 unrestricted upload - never a program; a stored file is never run or opened as a
+              page, it is only sent back as a download.
     Scope:    SOW step 2 (manual upload); default Q-S3-A02-2
     """
     # Size limit.
@@ -96,7 +102,7 @@ def check_upload(name: str, content_type: str, size_bytes: int, keep_unread: boo
         # Refuse.
         raise ValidationFailed(code="UPLOAD_TOO_LARGE", message="The file must be 20 MB or smaller.")
     # Documents kept without reading.
-    if keep_unread and name.lower().endswith(STORED_ONLY):
+    if keep_unread and not name.lower().endswith(PROGRAMS):
         # Fine.
         return
     # Readable types only.

@@ -113,15 +113,31 @@ def require_kind_view(user, kind: str) -> None:
 def file_kind(item: Attachment) -> str:
     """Purpose:  The document kind of a stored file.
     Inputs:   item - the Attachment.
-    Output:   the kind of its email's reading, else of its own reading, else of the kept file; or "".
+    Output:   the kind of its email, else of its own reading, else of the kept file; or "".
     Errors:   none.
     Security: one answer used by every check on who may open a file (OWASP A01).
     Scope:    defaults Q-S6-A06-1, Q-S4-D04-1
     """
     # Its email first.
-    read = reading_kind("email_id", item.email_id) or reading_kind("attachment_id", item.pk)
+    read = email_kind(item.email) or reading_kind("attachment_id", item.pk)
     # Else what it was kept as.
     return read or kept_kind(item)
+
+
+def email_kind(email: InboundEmail | None) -> str:
+    """Purpose:  The document kind of an email.
+    Inputs:   email - the email, or None for a file without one.
+    Output:   the kind it was classified as, or set by a user; else the kind of its reading; or "".
+    Errors:   none.
+    Security: OWASP A01 - a bank quote whose values could not be read is still a bank quote.
+    Scope:    default Q-S6-A06-1
+    """
+    # No email.
+    if email is None:
+        # No kind.
+        return ""
+    # The email's own kind first.
+    return email.kind or reading_kind("email_id", email.pk)
 
 
 def attachment_trade(item: Attachment) -> int | None:
@@ -177,7 +193,7 @@ def email_resolver(pk: int, user) -> tuple[str, str, bytes]:
     # Access to the email's trade, and to quotes.
     require_trade_view(user, email.trade_id)
     # A bank quote only for financing viewers.
-    require_kind_view(user, reading_kind("email_id", pk))
+    require_kind_view(user, email_kind(email))
     # Body as a text file.
     return f"email-{pk}.txt", "text/plain; charset=utf-8", email.body_text.encode("utf-8")
 

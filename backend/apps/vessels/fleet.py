@@ -49,23 +49,30 @@ def open_nomination(trade: Trade, named: VesselNomination | None = None) -> Vess
 
 
 def keep(trade: Trade, nomination: VesselNomination) -> str:
-    """Purpose:  Put a substituted vessel back in play beside the vessel that took its place.
+    """Purpose:  Put a substituted vessel back in play: beside the vessel that took its place, or alone
+              when that one was turned down.
     Inputs:   trade - the trade, with Step 3 not approved yet; nomination - the substituted one.
     Output:   audit sentence.
-    Errors:   InvalidTransition when it was not substituted, or no other vessel is in play.
+    Errors:   InvalidTransition when it was not substituted.
     Security: OWASP A04 - only a user decides that a contract ships on several vessels.
     Scope:    default Q-S4-A02-1
     """
     # The other vessels.
     others = in_play(trade)
     # Only a vessel another one replaced.
-    if nomination.status != VesselNomination.Status.REPLACED or not others:
+    if nomination.status != VesselNomination.Status.REPLACED:
         # 409.
-        refuse("Only a vessel that another one replaced can be kept beside it.", code="VESSEL_NOT_REPLACED")
-    # Open for review again.
-    nomination.status = VesselNomination.Status.PENDING
+        refuse("Only a vessel that another one replaced can be kept.", code="VESSEL_NOT_REPLACED")
+    # Open for review again, beside the others.
+    nomination.status, nomination.kept = VesselNomination.Status.PENDING, bool(others)
     # Save.
-    nomination.save(update_fields=["status", "updated_at"])
+    nomination.save(update_fields=["status", "kept", "updated_at"])
+    # No later nomination takes the place of one of them.
+    trade.nominations.filter(pk__in=[item.pk for item in others]).update(kept=True)
+    # Alone again.
+    if not others:
+        # Audit sentence.
+        return f"The contract ships on {vessel_label(nomination)} again"
     # Every vessel by name.
     names = " and ".join(vessel_label(item) for item in [nomination, *others])
     # Audit sentence.
@@ -75,17 +82,20 @@ def keep(trade: Trade, nomination: VesselNomination) -> str:
 def replace_earlier(trade: Trade) -> None:
     """Purpose:  Mark the one pending vessel of a trade as substituted before a new one is linked.
     Inputs:   trade - the trade.
-    Output:   none; with several vessels nothing changes, because only a user knows which one falls away.
+    Output:   none; nothing changes when a user kept several vessels, also when one of them was turned
+              down since, because only a user knows which one falls away.
     Errors:   none.
     Security: none (the earlier nomination is kept).
     Scope:    BRD S3-O01; default Q-S4-A02-1
     """
     # Vessels in play.
     vessels = in_play(trade)
+    # Pending ones that no user kept beside another.
+    ids = [item.pk for item in vessels if item.status == VesselNomination.Status.PENDING and not item.kept]
     # One vessel: the new one takes its place.
-    if len(vessels) == 1 and vessels[0].status == VesselNomination.Status.PENDING:
+    if len(vessels) == 1:
         # Kept as substituted.
-        trade.nominations.filter(pk=vessels[0].pk).update(status=VesselNomination.Status.REPLACED)
+        trade.nominations.filter(pk__in=ids).update(status=VesselNomination.Status.REPLACED)
 
 
 def decided(trade: Trade) -> bool:

@@ -1,5 +1,5 @@
 """Module: financing / what stops a bank's quote from being approved.
-Every line with a quantity needs a funding code and a quote that is still valid, and a quote that is not
+Every line with a quantity needs a complete quote that is still valid, and a quote that is not
 in US dollars needs its USD value and the bank's own wording first. Plain sentences for the screen; the
 system converts no currency.
 Scope: SOW step 4, BRD S4-W06, S4-A06, S4-F08, P-M21;
@@ -10,6 +10,7 @@ from django.utils import timezone
 
 from apps.extraction import review
 from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
+from apps.financing.terms import shown
 from apps.trades.currency import currency_in
 
 # The only currency LCs, charges and costs are kept in (BRD S5-F10, P-M21).
@@ -130,14 +131,50 @@ def currency_reasons(lines) -> list[str]:
     ]
 
 
+def missing_terms(quote: BankQuote | None) -> list[str]:
+    """Purpose:  The terms a bank did not give and Treasury has not typed yet.
+    Inputs:   quote - the quote or None.
+    Output:   their names; empty without a quote, because its funding code is asked for first.
+    Errors:   none.
+    Security: OWASP A04 - without a validity date an expired quote would go unseen.
+    Scope:    defaults Q-S4-A04-2 (a missing value is entered by Treasury), Q-S4-F08-1
+    """
+    # The funding code comes first.
+    if quote is None:
+        # Nothing more to ask.
+        return []
+    # Each term and the values that give it; an unreadable validity has its own sentence.
+    given = {
+        "confirmation cost": (shown(quote.confirmation_cost_pct), quote.charge_text),
+        "reference rate": (quote.reference_rate,),
+        "validity date": (quote.valid_until, validity_unread(quote)),
+    }
+    # Those with no value at all; a cost of 0 is a value.
+    return [name for name, values in given.items() if not any(values)]
+
+
+def missing_reasons(lines) -> list[str]:
+    """Purpose:  Ask Treasury for the terms that are missing from the quotes.
+    Inputs:   lines - allocation lines with bank and quote joined.
+    Output:   one reason for each bank; empty when every quote is complete.
+    Errors:   none.
+    Security: names of terms only, never a value.
+    Scope:    default Q-S4-A04-2
+    """
+    # Bank and its missing terms.
+    gaps = [(line.bank.name, missing_terms(quote_of(line))) for line in lines]
+    # One sentence each.
+    return [f"Enter by hand for {name}'s quote: {', '.join(terms)}." for name, terms in gaps if terms]
+
+
 def quote_reasons(request: FinancingRequest) -> list[str]:
     """Purpose:  Say which bank lines cannot be approved because of their quote.
     Inputs:   request - the request.
-    Output:   reasons; empty when every line with a quantity has a valid quote with a funding code.
+    Output:   reasons; empty when every line with a quantity has a valid and complete quote.
     Errors:   none.
     Security: OWASP A04 - an expired quote, an unreadable validity or a line without a funding code is
               never approved.
-    Scope:    BRD S4-W06; defaults Q-S4-F03-1, Q-S4-F08-1, Q-P-M21-1
+    Scope:    BRD S4-W06; defaults Q-S4-F03-1, Q-S4-F08-1, Q-S4-A04-2, Q-P-M21-1
     """
     # Lines with a quantity, with bank and quote.
     lines = BankAllocation.objects.filter(request=request, active=True, allocated_mt__gt=0).select_related(
@@ -156,5 +193,5 @@ def quote_reasons(request: FinancingRequest) -> list[str]:
         f"The validity date of {name}'s quote could not be read. Enter it by hand."
         for name in banks_where(lines, validity_unread)
     ]
-    # Quotes in another currency.
-    return reasons + currency_reasons(lines)
+    # Missing terms, then quotes in another currency.
+    return reasons + missing_reasons(lines) + currency_reasons(lines)

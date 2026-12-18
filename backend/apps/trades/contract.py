@@ -6,13 +6,13 @@ the step engine and line changes through the review engine (ADR-001).
 Scope: SOW step 2, BRD S2-A01..S2-A05; defaults Q3, Q4, Q5 in docs/OPEN_QUESTIONS.md
 """
 
-from apps.core.audit import record_action
+from apps.core.audit import Change, record_action
 from apps.core.engines.commands import Command, fixed_area, refuse, register
 from apps.core.errors import NotFound, ValidationFailed
 from apps.core.roles import Area
 from apps.extraction import review
 from apps.extraction.models import Extraction
-from apps.trades import contract_keys, fields, links, revision, steps
+from apps.trades import commodity_choice, contract_keys, fields, links, revision, steps
 from apps.trades.apply import apply_values
 from apps.trades.detail import register_section
 from apps.trades.models import ReconciliationLine, ReviewStatus, SalesContract, Stage, Trade
@@ -304,6 +304,41 @@ def refresh(trade: Trade) -> None:
     if contract is not None and contract.extraction is not None:
         # New lines, no decisions.
         reconcile(contract)
+    # With no TC the commodity is chosen here, and is chosen again.
+    if is_contract_only(trade):
+        # No choice; the caller saves the trade.
+        commodity_choice.clear(trade)
+
+
+def is_contract_only(trade: Trade) -> bool:
+    """Purpose:  Say whether a trade started from a contract, with no trade confirmation.
+    Inputs:   trade.
+    Output:   True when its contract has no TC to compare with.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S2-A01, S2-A03
+    """
+    # Source of its contract.
+    return getattr(contract_of(trade), "source", "") == SalesContract.Source.MANUAL
+
+
+def choose_commodity(trade: Trade, value, _body: dict) -> Change:
+    """Purpose:  Store the Commodity Master record for a trade with no TC, while Step 2 is open.
+    Inputs:   trade; value - the record's id, or "" to clear the choice; _body - unused.
+    Output:   the Change for the audit trail.
+    Errors:   InvalidTransition when Step 2 is closed or the choice belongs to Step 1; ValidationFailed
+              for an unknown record.
+    Security: OWASP A04 - no change after approval.
+    Scope:    defaults Q-S1-F02-1, Q-S6-F04-1
+    """
+    # Step 2 is open and has a contract.
+    review.ensure_open(open_contract(trade).extraction)
+    # A trade with a TC has its choice in Step 1.
+    if not is_contract_only(trade):
+        # Plain sentence.
+        refuse("Choose the commodity in Step 1 for a trade with a trade confirmation.")
+    # Stored.
+    return commodity_choice.choose(trade, value)
 
 
 def decision_of(body: dict) -> tuple[str, str]:
@@ -426,21 +461,37 @@ def ready(trade: Trade) -> list[str]:
         return ["There is no sales contract to approve: none has arrived or it was rejected."]
     # Differences with no decision yet (accepted or rejected both count, default Q4).
     open_lines = contract.reconciliation.filter(outcome__in=DECIDE).exclude(decision__in=DECISIONS)
-    # Lines of a contract with no TC that are not approved or edited.
-    open_manual = (
-        contract.source == "manual"
-        and contract.extraction.fields.filter(review__in=("pending", "rejected")).exists()
-    )
     # Dates worked out from a month that nobody confirmed.
     open_dates = contract.extraction.fields.filter(worked=True, review="pending").exists()
     # Every reason with its sentence.
     checks = (
         (open_lines.exists(), "Decide on every difference first."),
-        (open_manual, "Every contract line must be approved first."),
         (open_dates, "Confirm the shipment dates that were worked out from the month."),
     )
-    # The ones that apply.
-    return [sentence for applies, sentence in checks if applies]
+    # The ones that apply, and those of a contract with no TC.
+    return [sentence for applies, sentence in checks if applies] + contract_only_reasons(trade)
+
+
+def contract_only_reasons(trade: Trade) -> list[str]:
+    """Purpose:  What is still open on a contract with no TC, where this is the only review.
+    Inputs:   trade - the trade, with its contract.
+    Output:   reasons; empty when ready, and for a trade with a TC.
+    Errors:   none.
+    Security: OWASP A04 - nothing is approved with an open line.
+    Scope:    BRD S2-A03; default Q-S1-F02-1
+    """
+    # Its TC was reviewed in Step 1.
+    if not is_contract_only(trade):
+        # Nothing more.
+        return []
+    # Lines that are not approved or edited.
+    open_lines = trade.contract.extraction.fields.filter(review__in=("pending", "rejected"))
+    # First reason.
+    reasons = ["Every contract line must be approved first."] if open_lines.exists() else []
+    # And the record MIS groups by.
+    chosen = trade.commodity_master_id is not None
+    # Both.
+    return reasons if chosen else [*reasons, "Choose the commodity from the commodity master."]
 
 
 def approved(trade: Trade, user) -> None:
@@ -454,7 +505,7 @@ def approved(trade: Trade, user) -> None:
     # Contract values win over TC values.
     values = review.values_of(trade.contract.extraction)
     # Onto the trade, renamed for the copier.
-    apply_values(trade, contract_keys.trade_values(values))
+    apply_values(trade, tc_values_of(trade), contract_keys.trade_values(values))
     # Seller's contract number.
     trade.contract_reference = (values.get("contractNo") or trade.contract_reference)[:80]
     # Save every copied value.
@@ -566,7 +617,15 @@ def contract_fields(contract: SalesContract) -> list[dict]:
     # Threshold once.
     high = review.high_threshold()
     # Screen order.
-    return [review.field_view(field, high) for field in contract.extraction.fields.all()]
+    rows = [review.field_view(field, high) for field in contract.extraction.fields.all()]
+    # With a TC the commodity is chosen in Step 1.
+    if not is_contract_only(contract.trade):
+        # Terms only.
+        return rows
+    # The commodity as the contract writes it.
+    written = next((row["value"] for row in rows if row["key"] == "commodity"), "")
+    # Terms, then the choice.
+    return [*rows, commodity_choice.field_view(contract.trade, written)]
 
 
 def manual_lines(contract: SalesContract) -> list[dict]:
@@ -625,7 +684,10 @@ def register_step() -> None:
     steps.RULES[1].on_approved.append(tc_approved)
     # Contract fields through the shared field commands.
     fields.register_doc(
-        "contract", fields.ReviewedDoc(Area.SALES_CONTRACT, open_field, changed=field_changed)
+        "contract",
+        fields.ReviewedDoc(
+            Area.SALES_CONTRACT, open_field, {commodity_choice.KEY: choose_commodity}, field_changed
+        ),
     )
     # Compare again after an accepted revision.
     revision.REFRESH.setdefault("contract", []).append(refresh)

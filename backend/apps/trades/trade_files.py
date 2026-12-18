@@ -13,7 +13,7 @@ from apps.extraction.models import Extraction
 from apps.mailbox.models import Attachment, InboundEmail
 from apps.trades import revision
 from apps.trades.detail import register_card, register_section
-from apps.trades.models import ReviewStatus, SalesContract, Trade
+from apps.trades.models import ReviewStatus, Trade
 
 # Screen source by reader name.
 SOURCE_OF_READER = {"pdf_text": "pdf", "document_intelligence": "pdf", "docx_local": "docx"}
@@ -163,9 +163,9 @@ def intake_card(trade: Trade) -> dict:
     Scope:    BRD S1-W05, S2-D01
     """
     # First email of the trade (the TC, or the contract for a contract-only trade).
-    first = trade.inbound_emails.order_by("received_at").first()
-    # Newest contract.
-    contract = SalesContract.objects.filter(trade=trade).order_by("-created_at", "-pk").first()
+    first = min(trade.inbound_emails.all(), key=lambda item: (item.received_at, item.pk), default=None)
+    # Its contract.
+    contract = getattr(trade, "contract", None)
     # Plain values.
     return {
         "brokerEmail": first.sender if first else "",

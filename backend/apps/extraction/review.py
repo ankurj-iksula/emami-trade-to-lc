@@ -187,8 +187,8 @@ def pick_value(field: ExtractedField, source) -> Change:
         # Edited to the body value.
         field.edited_value, field.review = field.body_value, ExtractedField.Review.EDITED
     else:
-        # File value checked.
-        field.review = ExtractedField.Review.APPROVED
+        # File value checked; a value typed before the pick is taken back.
+        field.edited_value, field.review = "", ExtractedField.Review.APPROVED
     # Decided: the difference is gone.
     field.body_value = ""
     # Save the three columns.

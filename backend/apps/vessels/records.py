@@ -66,7 +66,9 @@ def in_play(trade: Trade | None) -> list[VesselNomination]:
         # Nothing to find.
         return []
     # Live ones.
-    return list(trade.nominations.filter(status__in=LIVE).order_by("-pk"))
+    live = [item for item in trade.nominations.all() if item.status in LIVE]
+    # Newest first; sorted here so the trade list can read all vessels at once.
+    return sorted(live, key=lambda item: -item.pk)
 
 
 def as_datetime(value: str) -> datetime | None:

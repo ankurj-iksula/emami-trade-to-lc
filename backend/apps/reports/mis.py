@@ -18,6 +18,13 @@ from apps.reports.tranches import tranches_of
 
 # Columns hidden from users without the financing view right.
 FINANCE_KEYS = ("fundingCode", "confPct")
+# Date stamps of an LC and the tranche key each comes from.
+LC_STAMPS = {
+    "lcSubmitted": "_lcSubmitted",
+    "lcPackApproved": "_lcApproved",
+    "lcSent": "_lcSent",
+    "lcIssued": "_lcIssued",
+}
 
 
 def joined(part: dict, tranche: dict, allocation_at) -> dict:
@@ -28,12 +35,10 @@ def joined(part: dict, tranche: dict, allocation_at) -> dict:
     Security: none.
     Scope:    default Q-S6-A02-1 (trade values repeat on each tranche row)
     """
-    # LC stamps of this tranche.
-    stamps = {"allocationApproved": allocation_at, "lcPackApproved": tranche.pop("_lcApproved", None)}
-    # Issue date.
-    stamps["lcIssued"] = tranche.pop("_lcIssued", None)
+    # LC stamps of this tranche; each bank's LC has its own.
+    stamps = {name: tranche.pop(key, None) for name, key in LC_STAMPS.items()}
     # Row.
-    return part | tranche | {"dates": part["dates"] | stamps}
+    return part | tranche | {"dates": part["dates"] | {"allocationApproved": allocation_at} | stamps}
 
 
 def every_row() -> list[dict]:

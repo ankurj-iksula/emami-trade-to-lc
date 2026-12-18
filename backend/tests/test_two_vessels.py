@@ -179,6 +179,8 @@ def finance(world, requests: tuple, sizes: tuple[int, int]) -> str:
             {"type": "setAllocation", "bank": str(alpha.pk), "qty": size},
             {"type": "setAllocation", "bank": str(beta.pk), "qty": 0},
             {"type": "editQuote", "bank": str(alpha.pk), "key": "fundingCode", "value": "FC1"},
+            {"type": "editQuote", "bank": str(alpha.pk), "key": "confPct", "value": "0"},
+            {"type": "editQuote", "bank": str(alpha.pk), "key": "refRate", "value": "SOFR"},
             {"type": "editQuote", "bank": str(alpha.pk), "key": "validUntil", "value": "2999-12-31"},
         ):
             # For this vessel.
@@ -247,7 +249,7 @@ def test_mis_finds_each_vessel_before_the_bank_split(split):
     # Two approved vessels.
     add_vessel(split)
     # Lookup of the two names.
-    names = list(vessels_of([split["trade"].pk])[split["trade"].pk])
+    names = [name for name, _etd in vessels_of([split["trade"].pk])[split["trade"].pk]]
     # In the order of the nominations.
     assert names == ["MT TEST", "MT TEST MOON"]
     # A row as the MIS has it.
@@ -313,6 +315,12 @@ def sent_lc(world) -> LCApplication:
     test_step_5.done(world["users"][0], trade, {"type": "createLc"})
     # Bank Alpha's.
     app = LCApplication.objects.get(bank=world["banks"][0])
+    # With the terms that finance() enters again.
+    app.allocation.quote.__class__.objects.update(confirmation_cost_pct=0, reference_rate="SOFR")
+    # On the LC too.
+    LCApplication.objects.filter(pk=app.pk).update(confirmation_pct=0)
+    # As stored.
+    app.refresh_from_db()
     # The other bank's draft is cancelled.
     LCApplication.objects.exclude(pk=app.pk).delete()
     # Sent, with its values frozen.

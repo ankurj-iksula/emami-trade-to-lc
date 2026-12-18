@@ -72,6 +72,8 @@ def register_step() -> None:
     outbound.on_outcome(OutboundEmail.Purpose.RFQ, rfq.note_conversation)
     # Bank replies.
     routing.register(DocumentKind.BANK_QUOTE, quotes.on_bank_quote)
+    # A user corrects the link of a reply.
+    routing.register_detacher(DocumentKind.BANK_QUOTE, quotes.detach)
     # Screen sections: the shown request, then the earlier closed ones.
     register_section(financing_section)
     # Closed requests of a replaced vessel.

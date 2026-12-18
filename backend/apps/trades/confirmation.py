@@ -52,10 +52,12 @@ def same_values(trade: Trade, extraction: Extraction) -> bool:
     Output:   True for an identical repeat.
     Errors:   none.
     Security: none.
-    Scope:    default Q1 (duplicate vs revision)
+    Scope:    default Q1 (duplicate vs revision; after a rejection a user decides again)
     """
-    # The reading in use and every reading that waits.
-    known = [tc_reading(trade), *Extraction.objects.filter(pk__in=held_tcs(trade))]
+    # Every reading that waits.
+    known = list(Extraction.objects.filter(pk__in=held_tcs(trade)))
+    # And the one in use; a TC sent again after it was rejected is never only a copy.
+    known += [tc_reading(trade)] if trade.confirmation.status != ReviewStatus.REJECTED else []
     # Values as the documents write them, so a user's edit never makes a copy look different.
     return any(review.read_values(item) == review.read_values(extraction) for item in known if item)
 
@@ -374,12 +376,16 @@ def reopened(trade: Trade, user) -> None:
     """Purpose:  Hook: open the TC and its reading for review again.
     Inputs:   trade; user.
     Output:   none.
-    Errors:   none.
+    Errors:   InvalidTransition for a trade that started from a contract: nothing could close it again.
     Security: none.
-    Scope:    BRD S1-A04
+    Scope:    BRD S1-A04, S2-A01
     """
+    # This hook runs only when Step 1 itself is reopened.
+    if getattr(trade, "confirmation", None) is None:
+        # 409.
+        refuse("This trade started from a contract and has no Step 1 to reopen. Reopen Step 2 instead.")
     # A rejected TC stays rejected.
-    if getattr(trade, "confirmation", None) is None or trade.confirmation.status == ReviewStatus.REJECTED:
+    if trade.confirmation.status == ReviewStatus.REJECTED:
         # Nothing to open.
         return
     # Both records.

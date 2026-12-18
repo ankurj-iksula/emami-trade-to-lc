@@ -7,14 +7,18 @@ Scope: SOW step 4, BRD S4-W04, S4-D02, S4-A04, S4-A08;
 """
 
 from apps.core.audit import record_action
+from apps.core.engines.commands import refuse
 from apps.extraction import review
 from apps.extraction.models import Extraction
 from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
 from apps.financing.quote_checks import is_expired
 from apps.financing.quote_links import chosen_line, match_line
 from apps.financing.records import LOCKED, refresh_status
-from apps.financing.terms import from_reading
+from apps.financing.terms import from_reading, unstated
 from apps.trades.models import Trade
+
+# Records read with a quote.
+QUOTE_JOINS = ("allocation__request", "allocation__bank")
 
 
 def on_bank_quote(extraction: Extraction, trade: Trade | None = None) -> FinancingRequest | None:
@@ -44,6 +48,65 @@ def on_bank_quote(extraction: Extraction, trade: Trade | None = None) -> Financi
     return line.request
 
 
+def detach(extraction: Extraction, _user) -> None:
+    """Purpose:  Take a bank reply off its trade before a user links it elsewhere or changes its type.
+    Inputs:   extraction - the reading of the reply; _user - unused.
+    Output:   none.
+    Errors:   InvalidTransition when its quote is in a submitted or approved bank split.
+    Security: OWASP A04 - a locked split never changes; A09 - the history keeps the removal.
+    Scope:    default Q-S4-A04-1 (Treasury corrects a wrong link)
+    """
+    # Quotes made from this reading, normally none or one.
+    for quote in BankQuote.objects.filter(extraction=extraction).select_related(*QUOTE_JOINS):
+        # Locked.
+        if quote.allocation.request.status in LOCKED:
+            # 409.
+            refuse("The bank split with this quote is already submitted. Return or reopen it first.")
+        # Off its line.
+        withdraw(quote)
+    # The reply leaves its line too.
+    if extraction.email is not None:
+        # Normally one line.
+        forget_reply(BankAllocation.objects.filter(reply_email=extraction.email))
+
+
+def forget_reply(lines) -> None:
+    """Purpose:  Say on bank lines that the reply they had is not theirs.
+    Inputs:   lines - a queryset of bank lines.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S4-A04; default Q-S4-A04-3
+    """
+    # No reply.
+    lines.update(reply_email=None, reply_at=None)
+
+
+def withdraw(quote: BankQuote) -> None:
+    """Purpose:  Take a quote off a line when its reply belongs elsewhere.
+    Inputs:   quote - the quote with its line, bank and request, in a split that is not locked.
+    Output:   none; values Treasury typed stay, as a quote typed by hand.
+    Errors:   none.
+    Security: OWASP A09 - audited, without the bank's terms.
+    Scope:    default Q-S4-A04-1
+    """
+    # Its request.
+    request = quote.allocation.request
+    # Treasury worked on it.
+    if quote.edits:
+        # No reply behind it any more.
+        BankQuote.objects.filter(pk=quote.pk).update(extraction=None, source_email=None)
+    else:  # only what the reply said
+        # Taken off.
+        quote.delete()
+    # Request status follows.
+    refresh_status(request)
+    # Audit row.
+    record_action(
+        None, "QUOTE_WITHDRAWN", request, f"The reply of {quote.allocation.bank.name} was taken off."
+    )
+
+
 def withdraw_elsewhere(line: BankAllocation, extraction: Extraction) -> None:
     """Purpose:  Take this reply's quote off the line it was stored on before, when the link was corrected.
     Inputs:   line - the line it belongs to; extraction - the reading of the reply.
@@ -57,23 +120,12 @@ def withdraw_elsewhere(line: BankAllocation, extraction: Extraction) -> None:
         BankQuote.objects.filter(extraction=extraction, edits={})
         .exclude(allocation=line)
         .exclude(allocation__request__status__in=LOCKED)
-        .select_related("allocation__request", "allocation__bank")
+        .select_related(*QUOTE_JOINS)
     )
     # Normally none or one.
     for quote in wrong:
-        # Its request.
-        request = quote.allocation.request
-        # Taken off.
-        quote.delete()
-        # Request status follows.
-        refresh_status(request)
-        # Audit row.
-        record_action(
-            None,
-            "QUOTE_WITHDRAWN",
-            request,
-            f"Quote from {quote.allocation.bank.name} moved to another trade.",
-        )
+        # Taken off, with its audit row.
+        withdraw(quote)
 
 
 def note_reply(line: BankAllocation, extraction: Extraction) -> None:
@@ -91,9 +143,7 @@ def note_reply(line: BankAllocation, extraction: Extraction) -> None:
     # A corrected link takes the reply off the line it was on before.
     if email is not None:
         # Normally none.
-        BankAllocation.objects.filter(reply_email=email).exclude(pk=line.pk).update(
-            reply_email=None, reply_at=None
-        )
+        forget_reply(BankAllocation.objects.filter(reply_email=email).exclude(pk=line.pk))
     # An older reply never hides a newer one.
     if line.reply_at is None or arrived >= line.reply_at:
         # Newest reply.
@@ -128,6 +178,29 @@ def quantity_asked(line: BankAllocation):
     return line.allocated_mt if line.rfq_mt is None else line.rfq_mt
 
 
+def terms_for(line: BankAllocation, extraction: Extraction) -> dict:
+    """Purpose:  The terms a line has after a reply: what the reply says, and the earlier terms it is
+              silent about.
+    Inputs:   line - the bank line; extraction - the reading of the reply.
+    Output:   quote columns; nothing earlier is kept when the earlier quote was for another quantity.
+    Errors:   none.
+    Security: none (each value stays a proposal until Treasury submits).
+    Scope:    defaults Q-S4-A04-2, Q-S4-A06-2
+    """
+    # As read; unreadable values stay empty.
+    values = review.values_of(extraction)
+    # Quote columns.
+    terms = from_reading(values)
+    # The earlier quote for the same quantity.
+    earlier = BankQuote.objects.filter(allocation=line, quoted_mt=quantity_asked(line)).first()
+    # First quote, or for another quantity.
+    if earlier is None:
+        # The reply only.
+        return terms
+    # Earlier terms the reply does not mention.
+    return terms | {column: getattr(earlier, column) for column in unstated(values)}
+
+
 def store_quote(line: BankAllocation, extraction: Extraction) -> BankQuote | None:
     """Purpose:  Store a reply's terms on a line, unless the allocation is submitted or approved.
     Inputs:   line - the matched line; extraction - the reading of the reply.
@@ -154,8 +227,8 @@ def store_quote(line: BankAllocation, extraction: Extraction) -> BankQuote | Non
         )
         # Nothing stored.
         return None
-    # Terms read from the reply; unreadable values stay empty.
-    terms = from_reading(review.values_of(extraction))
+    # Terms read from the reply, with the earlier ones it does not mention.
+    terms = terms_for(line, extraction)
     # A newer reply replaces the line's quote; the audit trail keeps the history.
     quote, _ = BankQuote.objects.update_or_create(
         allocation=line,

@@ -20,6 +20,8 @@ LC_STATUS = {
 }
 # LC draft states that mean the pack was approved.
 PACK_APPROVED = ("approved", "sent", "issued")
+# LC statuses that come after submission, and after sending.
+PACK_SUBMITTED, PACK_SENT = ("submitted", *PACK_APPROVED), ("sent", "issued")
 # Tranche keys with no value yet.
 EMPTY = dict.fromkeys(("bank", "allocatedMt", "fundingCode", "confPct", "lcNo", "lcAmountUsd", "lcStatus"))
 
@@ -48,13 +50,34 @@ def when(value) -> str | None:
     return None if value is None else value.isoformat()
 
 
+def stamps_of(lc) -> dict:
+    """Purpose:  The date stamps of one LC.
+    Inputs:   lc - the LCApplication.
+    Output:   the "_lc" stamps; those of a step the LC was taken back from are None.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S6-F17; default Q-S6-F17-1 (a date stamp for each LC event)
+    """
+    # Stamp, its time, and the statuses in which it stands.
+    events = (
+        ("_lcSubmitted", lc.submitted_at, PACK_SUBMITTED),
+        ("_lcApproved", lc.decided_at, PACK_APPROVED),
+        ("_lcSent", lc.sent_at, PACK_SENT),
+    )
+    # Those that stand, and the issue date as typed.
+    return {name: minutes(at) if lc.status in states else None for name, at, states in events} | {
+        "_lcIssued": when(lc.issued_on)
+    }
+
+
 def lc_tranche(lc) -> dict:
     """Purpose:  The tranche values of one LC draft.
     Inputs:   lc - the LCApplication.
-    Output:   tranche part of a MisRow, plus "_lcApproved" and "_lcIssued" date stamps.
+    Output:   tranche part of a MisRow, plus the "_lc" date stamps. An amount in another currency is
+              left out, because the column is in US dollars.
     Errors:   none.
     Security: none.
-    Scope:    BRD S6-F09 to S6-F15
+    Scope:    BRD S6-F09 to S6-F15, S6-F17; default Q-S6-F17-1
     """
     # Tranche part.
     return {
@@ -63,11 +86,9 @@ def lc_tranche(lc) -> dict:
         "fundingCode": lc.funding_code or None,
         "confPct": number(lc.confirmation_pct),
         "lcNo": lc.lc_number or None,
-        "lcAmountUsd": number(lc.amount),
+        "lcAmountUsd": number(lc.amount) if lc.currency == "USD" else None,
         "lcStatus": LC_STATUS[lc.status],
-        "_lcApproved": minutes(lc.decided_at) if lc.status in PACK_APPROVED else None,
-        "_lcIssued": when(lc.issued_on),
-    }
+    } | stamps_of(lc)
 
 
 def allocation_tranche(line, lc) -> dict:

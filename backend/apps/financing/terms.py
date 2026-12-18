@@ -172,6 +172,22 @@ def from_reading(values: dict[str, str]) -> dict:
     return terms | charge_terms(values)
 
 
+def unstated(values: dict[str, str]) -> set[str]:
+    """Purpose:  The quote columns a bank reply says nothing about.
+    Inputs:   values - reader key to value text.
+    Output:   model field names; a value the bank wrote but that cannot be read is not among them.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S4-A04-2 (a later reply that gives only a new validity keeps the other terms)
+    """
+    # Terms with no text in the reply.
+    silent = {column for key, (column, _read) in FROM_READING.items() if not values.get(key, "").strip()}
+    # Currency and charge go together.
+    charge = charge_terms(values)
+    # Added when the reply names neither.
+    return silent if any(charge.values()) else silent | set(charge)
+
+
 def screen_text(key: str, value) -> str:
     """Purpose:  Check a typed quote value's key and type, and give it as trimmed text.
     Inputs:   key - screen key such as "fundingCode"; value - the value sent, None to clear.

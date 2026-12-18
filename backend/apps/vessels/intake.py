@@ -117,8 +117,8 @@ def detach(extraction: Extraction, _user) -> None:
     trade = nomination.trade
     # History of that trade.
     record_action(None, "NOMINATION_UNLINKED", trade, f"Vessel taken off: {nomination.vessel_name}")
-    # Waits without a trade, open for review again.
-    nomination.trade, nomination.link_confirmed = None, False
+    # Waits without a trade for a user, open for review again.
+    nomination.trade, nomination.link_confirmed, nomination.taken_off = None, False, True
     # Pending again.
     nomination.status = VesselNomination.Status.PENDING
     # Save.
@@ -186,10 +186,12 @@ def link(nomination: VesselNomination, trade: Trade | None, confirmed: bool = Fa
         return False
     # The one earlier pending nomination is kept as substituted.
     replace_earlier(trade)
+    # Beside the vessels a user kept, if any.
+    nomination.kept = bool(in_play(trade))
     # Link.
-    nomination.trade, nomination.link_confirmed = trade, confirmed
-    # Save two columns.
-    nomination.save(update_fields=["trade", "link_confirmed", "updated_at"])
+    nomination.trade, nomination.link_confirmed, nomination.taken_off = trade, confirmed, False
+    # Save these columns.
+    nomination.save(update_fields=["trade", "link_confirmed", "kept", "taken_off", "updated_at"])
     # The email shows its trade in the mailbox.
     link_email(nomination.extraction, trade)
     # Linked.
@@ -222,7 +224,7 @@ def on_vessel_nomination(extraction: Extraction, trade: Trade | None = None) -> 
     # A user's choice, else the single trade the nomination names.
     found = trade or named_trade(extraction, refs)
     # A later document about a vessel that is already nominated and still open.
-    earlier = latest_q88.open_match(extraction, found)
+    earlier = latest_q88.open_match(extraction, found, refs)
     # It joins that nomination.
     if earlier is not None:
         # Compared with the first reading.
@@ -267,11 +269,12 @@ def link_waiting(trade: Trade, _user) -> None:
     if not trade.contract_reference:
         # Nothing to link.
         return
-    # Waiting nominations with this reference, oldest first so the newest ends up current.
+    # Waiting nominations with this reference, oldest first so the newest ends up current. One that a user
+    # took off a trade waits for a user.
     waiting = VesselNomination.objects.filter(
-        trade__isnull=True, status=VesselNomination.Status.PENDING, reference__iexact=trade.contract_reference
-    ).order_by("pk")
+        trade__isnull=True, taken_off=False, status=VesselNomination.Status.PENDING
+    ).filter(reference__iexact=trade.contract_reference)
     # Link each in turn.
-    for nomination in waiting:
+    for nomination in waiting.order_by("pk"):
         # Same rules as on arrival.
         link(nomination, trade)

@@ -32,9 +32,9 @@ class AuditEntry(models.Model):
     # Field a user changed, with its value before and after; empty for other actions.
     field = models.CharField(max_length=120, blank=True)
     # Value before.
-    old_value = models.CharField(max_length=500, blank=True)
+    old_value = models.TextField(blank=True)
     # Value after.
-    new_value = models.CharField(max_length=500, blank=True)
+    new_value = models.TextField(blank=True)
     # Trade the record belongs to, so one trade's history is one query; empty for master data.
     trade_ref = models.CharField(max_length=32, blank=True, db_index=True)
 

@@ -99,6 +99,8 @@ class LCApplication(TrackedModel):
     )
     # When the documents were generated; empty when a later change made them out of date.
     generated_at = models.DateTimeField(null=True, blank=True)
+    # Ids of the users who changed a field or a declaration of this pack; none of them approves it (Q10).
+    editors = models.JSONField(default=list, blank=True)
     # Who submitted the pack for approval.
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"

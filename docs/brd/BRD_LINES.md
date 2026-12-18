@@ -276,6 +276,7 @@
 - **Acceptance criteria:**
   - Given the sample TC, when the system processes it, then the commodity is shown on the review screen as 'CDSBO' or as Crude Degummed Soybean Oil.
   - Given the user corrects the commodity, when the user confirms the trade, then the corrected commodity is stored and the change is in the audit trail.
+  - Given a trade that started from a contract with no TC, when the user reviews the contract in Step 2, then the user chooses the commodity from the commodity master there, and the contract cannot be approved without it.
 - **Assumptions:**
   - Default for Q-S1-F02-1: The commodity is kept exactly as written in the document. On the review screen the user selects the matching commodity from the commodity master; the system may suggest one but does not choose it. If no match exists, the admin adds it to the master.
 - **Open questions:**
@@ -407,6 +408,7 @@
   - Given a TC email arrives in the shared trade mailbox, when the system reads the mailbox, then the email is identified as a Trade Confirmation and listed for review.
   - Given a contract email arrives in the mailbox, when the system reads it, then it is not listed as a Trade Confirmation.
   - Given the system reads the same TC email a second time, when processing ends, then there is still only one TC record for that email.
+  - Given a TC that was rejected, when the same TC arrives again, then no second trade is made and the TC waits for a user to accept or reject it.
 - **Assumptions:**
   - A single recipient mailbox is a prerequisite (P-M13)
   - Default for Q1: A repeated TC number never creates a second trade and never replaces the first TC on its own. If it arrives with identical content, the email is stored and linked to the existing trade as a duplicate. If any field is different, it is held as a possible revision next to the first TC, and a user chooses to accept it (its values replace the earlier ones and the step is reopened) or to ignore it.
@@ -1007,6 +1009,7 @@
   - Given a reviewed contract, when the user confirms it, then the contract shows as confirmed and the audit trail records the user and the time.
   - Given a contract that is not confirmed, when the user selects 'Create LC', then that contract is not offered.
   - Given a confirmed contract, when a revised contract for the same trade arrives, then the system does not replace the confirmed contract on its own while Q5 is open.
+  - Given a revised contract from another seller, when it is approved, then the supplier link and the terms of the earlier contract are not kept, and a term that only the TC gives comes from the TC.
 - **Exclusions:**
   - Digital signature handling (P-X22)
 - **Assumptions:**
@@ -1550,6 +1553,7 @@
 - **Acceptance criteria:**
   - Given the sample nomination and Q88, when the system extracts them, then the vessel name, IMO number, capacity, insurance details, class society, discharge port and contract reference are shown for review.
   - Given a Q88 field that cannot be read, when the review screen opens, then the field is shown as not found and is not filled with a guessed value.
+  - Given a file the system cannot read, or a scan while the reading service is down, when a user uploads it for a vessel, then the file is stored and the user enters the fields by hand; only programs and web pages are refused.
 - **Assumptions:**
   - Vessel documents are standardized Q88 format (S3-M01)
   - Default for Q-S3-A02-1: The system fills the vessel fields from the nomination and the Q88 as a proposal, and the user confirms or edits every field by hand before Step 3 can be approved. This meets D12 ('entered by hand') and scope line S3-A02.
@@ -1596,6 +1600,7 @@
   - Given a Q88 whose insurance has expired against the date that Q8 defines, when the checklist runs, then the insurance item is flagged as expired.
   - Given the administrator has not set a vessel-age limit, a demurrage limit or a list of approved class societies, when the checklist runs, then each of those lines shows 'check by hand' and needs a reason; no demurrage-ratio or last-cargo rule is applied.
   - Given a nomination whose values differ in a way Q-S3-A04-1 defines as a mismatch, when the checklist runs, then the item is flagged as a mismatch.
+  - Given one ship nominated for two contracts, when the second nomination arrives, then the vessel record of the first contract does not change.
 - **Assumptions:**
   - Default for Q7: Only the four checks in the 9 June scope are built: IMO number, capacity, insurance and class. Vessel age and demurrage limits exist as admin settings that start empty; while a setting is empty, its line shows 'check by hand'.
   - Default for Q8: Approved class societies are an admin list that starts empty (empty means 'check by hand'), and insurance counts as expired when its expiry date is before the vessel ETA, or before today when there is no ETA.
@@ -2281,6 +2286,7 @@
   - Given a user who is not a Treasury user, when they open the Financing Request, then they cannot enter or change the allocation.
   - Given a contract with two approved vessels, when Treasury submits the allocation, then each vessel's Financing Request has its own quantity, its bank lines total that quantity, and the vessels together are not above the contract quantity plus tolerance; otherwise the system refuses and names the vessel and the numbers.
   - Given two vessels that together carry less than the contract quantity, when Treasury submits the allocation, then it is accepted, because the rest may ship on a later vessel.
+  - Given a contract with one approved vessel, when Treasury enters a quantity for that vessel, then the system refuses it, because the bank split of one vessel totals the contract quantity.
 - **Assumptions:**
   - Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.
   - Default for Q-S4-A02-1: For a contract shipped on more than one vessel, Treasury enters the quantity for each vessel's Financing Request, and the requests together must stay within the contract quantity plus tolerance. With one vessel, the bank split totals the contract quantity within its tolerance (Q9).
@@ -2337,6 +2343,9 @@
   - Given a bank reply whose terms are in an attached scanned letter, when it arrives, then the terms are extracted from the attachment.
   - Given two Financing Requests with open RFQs to the same bank, when the bank replies to one, then the quote is linked only to the request it answers.
   - Given a value cannot be read from the reply, when Treasury opens the request, then that field is empty and no value is guessed.
+  - Given a bank reply linked to the wrong trade, when Treasury links the email to another trade, then its quote moves with it, unless the allocation is already submitted.
+  - Given a bank line with a quantity whose quote has no funding code, confirmation cost, reference rate or validity date, when Treasury submits the allocation, then the system refuses it and names the bank and the missing terms.
+  - Given a later reply of the same bank that names only some terms, when it arrives, then the terms it does not name stay as they were.
 - **Exclusions:**
   - Direct bank API integration (S4-X01, P-X03).
   - Funding-code and confirmation-cost validation against bank statements (P-X13).
@@ -3657,6 +3666,7 @@
 - **Acceptance criteria:**
   - Given the user edits a field on a draft, when the change is saved, then every document of that draft shows the new value and the audit trail records the old value, the new value, the user and the time.
   - Given the user edits a field on the draft for bank A, when the change is saved, then the drafts for the other banks do not change.
+  - Given a 46A or 47A text of 100 lines of 65 characters, when the user changes its last word, then the change is saved and the audit trail shows the whole old and new text.
 - **Assumptions:**
   - Default for Q-S5-A08-1: The quantity, price, LC amount, currency, issuing bank, funding code and confirmation cost cannot be edited on the draft; to change them, the earlier step is reopened. Every other field may be edited on the draft, and every edit keeps the old and the new value in the audit trail.
   - Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything.
@@ -3680,6 +3690,7 @@
   - A required item (FEMA declaration, OGL status or insurance value) is missing. - The draft is not submitted until it is filled (PM R13, S5-F17, S5-F18, S5-F19).
 - **Acceptance criteria:**
   - Given a reviewed draft with all required items, when the user submits it, then the approval authority can open it and approve it or return it.
+  - Given two users who each prepared the pack of one bank, when each opens the other's pack, then they can approve it, and neither can approve the pack they prepared or changed.
   - Given the approval authority returns a draft, when the preparer opens it, then they can change it and submit it again, and both the return and the new submission are in the audit trail.
   - Given a draft without the OGL status, when the user submits it, then the system does not submit it and shows the missing item.
 - **Exclusions:**
@@ -3873,6 +3884,7 @@
   - The allocation changes after LC drafts exist. - Open question Q-S5-A03-1
 - **Acceptance criteria:**
   - Given a contract whose allocation is not approved, when the user opens LC preparation, then 'Create LC' is not offered.
+  - Given a bank was taken off a reopened allocation, when the user makes the drafts again, then the draft of that bank is cancelled, also when no other draft is needed.
   - Given LC drafts exist, when the team checks the audit trail, then Treasury's approval of the allocation is recorded before the LC creation.
 - **Assumptions:**
   - Treasury allocation is finalized and approved before LC creation (S5-M06, P-M16)
@@ -4201,6 +4213,7 @@
 - **Acceptance criteria:**
   - Given the sample contract price of USD 1,174 per MT, when MIS is opened, then the price shows USD 1,174 per MT.
   - Given any trade, then the price is shown in one currency only.
+  - Given a price in a currency other than US dollars, when MIS is opened, then the US dollar column is empty for it.
 - **Exclusions:**
   - Multi-currency LC or multi-currency financing computations (P-X11).
 - **Assumptions:**
@@ -4235,6 +4248,7 @@
 - **Acceptance criteria:**
   - Given discharge events linked to a vessel record for one trade, when MIS is opened, then the discharged quantity comes only from those linked events.
   - Given a vessel with no discharge event yet, when MIS is opened, then the discharged quantity is empty.
+  - Given a discharge event on a vessel that was rejected or replaced, when MIS is opened, then it is not counted.
 - **Assumptions:**
   - Default for Q-S6-F08-1: The discharged quantity is the sum of the discharge events linked to that trade. When a vessel carries more than one trade, each discharge email is linked to one trade by the user (Q-S3-F01-1), so the system never splits a quantity on its own.
 - **Open questions:**
@@ -4384,6 +4398,7 @@
   - Time measures are taken from audit trail timestamps. (PM section 10)
 - **Acceptance criteria:**
   - Given a trade confirmed on one date, when MIS is opened or exported, then the confirmation date shown equals the time in the audit trail, and it is empty while that step is reopened.
+  - Given two banks whose LCs were submitted or sent on different dates, when MIS is opened, then each bank row shows the dates of its own LC.
   - Given a date range filter, when MIS is opened, then only trades whose TC email was received in that range are shown.
 - **Assumptions:**
   - Default for Q-S6-F17-1: MIS shows a date stamp for each confirmation, approval and LC event, and the 'Date range' filter uses the date the TC email was received. The date stamps are: TC email received, TC confirmed, contract confirmed, vessel approved, allocation approved, LC submitted for approval, LC approved, LC sent to bank and LC issue date.

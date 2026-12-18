@@ -50,8 +50,10 @@ def remake_lc(trade, body: dict, _user) -> str:
     if "cancelled" not in done and not open_lines(trade):
         # Nothing to make.
         return "Nothing changed in the LCs already sent, so they go on"
-    # And the new ones.
-    return f"{old_sentence(done, reason)} {create_drafts(trade)}"
+    # New ones for the lines without a draft; none when a bank was taken off the allocation.
+    made = create_drafts(trade) if open_lines(trade) else "No other draft is needed"
+    # Both parts.
+    return f"{old_sentence(done, reason)} {made}"
 
 
 def old_sentence(done: list[str], reason: str) -> str:

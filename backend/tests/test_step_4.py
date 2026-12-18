@@ -131,6 +131,8 @@ def allocate(world, qty: int, valid: str = "2999-12-31") -> None:
         {"type": "addAllocationBank", "bank": bank},
         {"type": "setAllocation", "bank": bank, "qty": qty},
         {"type": "editQuote", "bank": bank, "key": "fundingCode", "value": "FC-TEST-1"},
+        {"type": "editQuote", "bank": bank, "key": "confPct", "value": "0.5%"},
+        {"type": "editQuote", "bank": bank, "key": "refRate", "value": "SOFR"},
         {"type": "editQuote", "bank": bank, "key": "validUntil", "value": valid},
     ):
         # Each succeeds.

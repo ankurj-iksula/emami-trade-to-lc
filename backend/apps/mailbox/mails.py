@@ -4,12 +4,14 @@ frontend/src/api/types.ts. Values the system does not hold (duplicate of, bank) 
 Scope: SOW steps 1-5 (mail intake view), D12/D13 (manual upload), D17 (sent items)
 """
 
+from django.db.models import Q
+
 from apps.core.names import display_name
 from apps.extraction.models import Extraction
 from apps.mailbox.links import kept_kind, reading_trades
 from apps.mailbox.models import Attachment, DocumentKind, InboundEmail, OutboundEmail
 from apps.vessels.forwarded import is_forwarded
-from apps.vessels.timeline import candidates_for
+from apps.vessels.timeline import candidates_of
 
 # Screen type and step of each document kind.
 KIND_TYPE = {
@@ -29,6 +31,8 @@ OUTBOUND_STATE = {"sent": "done"}
 FORWARDED = "This email was forwarded. Confirm which trade it belongs to."
 # Longest body text sent to the screen.
 BODY_MAX = 20000
+# Newest rows of each box on the screen, and the most rows with everything that waits for a trade.
+BOX_LIMIT, WAITING_LIMIT = 300, 1000
 
 
 def link_state(chosen: bool, trade_id) -> str:
@@ -252,11 +256,15 @@ def with_candidates(rows: list[dict]) -> list[dict]:
     waiting = {int(row["id"][3:]): row for row in filter(waits_for_trade, rows)}
     # A forwarded one says why it waits.
     list(map(say_forwarded, waiting.values()))
-    # Their readings, oldest first so the newest wins.
-    for reading in Extraction.objects.filter(email_id__in=waiting).order_by("pk"):
-        # Trades with that vessel and an open voyage.
-        waiting[reading.email_id]["candidates"] = [str(pk) for pk in candidates_for(reading)]
-    # Same rows.
+    # Their readings, oldest first so the newest one wins below.
+    readings = list(Extraction.objects.filter(email_id__in=waiting).order_by("pk"))
+    # Trades for all of them at once.
+    found = candidates_of(readings)
+    # On the row.
+    for reading in readings:
+        # As text, as every id on the screen.
+        waiting[reading.email_id]["candidates"] = [str(pk) for pk in found[reading.pk]]
+    # Same list.
     return rows
 
 
@@ -276,25 +284,38 @@ def upload_mails(items) -> list[dict]:
     return [upload_mail(item, readings.get(item.pk, (kept_kind(item), item.trade_id))) for item in items]
 
 
-def all_mails(limit: int = 300) -> list[dict]:
+def listed(rows, moment: str):
+    """Purpose:  The newest rows of a box, and every older one that still waits for a trade.
+    Inputs:   rows - queryset of received emails or hand uploads; moment - name of its time column.
+    Output:   queryset, newest first. When more than WAITING_LIMIT wait, older ones show up as soon as a
+              user links newer ones or marks them as not relevant.
+    Errors:   none.
+    Security: none.
+    Scope:    defaults Q-S1-A01-1, Q-S3-A06-1 (nothing that waits for a user disappears)
+    """
+    # Newest first.
+    ordered = rows.order_by(f"-{moment}", "-pk")
+    # The newest ones, whatever their state.
+    newest = list(ordered.values_list("pk", flat=True)[:BOX_LIMIT])
+    # Those, and what waits.
+    return ordered.filter(Q(pk__in=newest) | Q(trade=None, not_relevant=False))[:WAITING_LIMIT]
+
+
+def all_mails() -> list[dict]:
     """Purpose:  Received emails, hand uploads and sent emails together, newest first.
-    Inputs:   limit - most rows of each box.
+    Inputs:   none.
     Output:   list of Mail dicts.
     Errors:   none.
     Security: none.
     Scope:    SOW steps 1-5; D12/D13; D17
     """
-    # Newest received, with files in one extra query.
-    inbound = InboundEmail.objects.prefetch_related("attachments").order_by("-received_at")[:limit]
-    # Newest hand uploads.
-    uploads = (
-        Attachment.objects.filter(email=None)
-        .select_related("uploaded_by")
-        .order_by("-created_at", "-pk")[:limit]
-    )
-    # Newest sent.
-    outbound = [outbound_mail(e) for e in OutboundEmail.objects.order_by("-created_at", "-pk")[:limit]]
-    # All boxes, newest first (ISO times sort by time).
-    rows = inbound_mails(inbound) + upload_mails(uploads) + outbound
-    # Sorted.
+    # Received emails with their files.
+    inbound = listed(InboundEmail.objects.prefetch_related("attachments"), "received_at")
+    # Files a user uploaded by hand.
+    uploads = listed(Attachment.objects.filter(email=None).select_related("uploaded_by"), "created_at")
+    # Newest sent emails.
+    sent = OutboundEmail.objects.order_by("-created_at", "-pk")[:BOX_LIMIT]
+    # One list.
+    rows = inbound_mails(inbound) + upload_mails(uploads) + list(map(outbound_mail, sent))
+    # Newest first.
     return sorted(rows, key=lambda row: row["time"], reverse=True)

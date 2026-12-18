@@ -776,7 +776,8 @@
     ],
     "acceptance_criteria": [
       "Given the sample TC, when the system processes it, then the commodity is shown on the review screen as 'CDSBO' or as Crude Degummed Soybean Oil.",
-      "Given the user corrects the commodity, when the user confirms the trade, then the corrected commodity is stored and the change is in the audit trail."
+      "Given the user corrects the commodity, when the user confirms the trade, then the corrected commodity is stored and the change is in the audit trail.",
+      "Given a trade that started from a contract with no TC, when the user reviews the contract in Step 2, then the user chooses the commodity from the commodity master there, and the contract cannot be approved without it."
     ],
     "exclusions": [],
     "assumptions": [
@@ -1181,7 +1182,8 @@
     "acceptance_criteria": [
       "Given a TC email arrives in the shared trade mailbox, when the system reads the mailbox, then the email is identified as a Trade Confirmation and listed for review.",
       "Given a contract email arrives in the mailbox, when the system reads it, then it is not listed as a Trade Confirmation.",
-      "Given the system reads the same TC email a second time, when processing ends, then there is still only one TC record for that email."
+      "Given the system reads the same TC email a second time, when processing ends, then there is still only one TC record for that email.",
+      "Given a TC that was rejected, when the same TC arrives again, then no second trade is made and the TC waits for a user to accept or reject it."
     ],
     "exclusions": [],
     "assumptions": [
@@ -2917,7 +2919,8 @@
     "acceptance_criteria": [
       "Given a reviewed contract, when the user confirms it, then the contract shows as confirmed and the audit trail records the user and the time.",
       "Given a contract that is not confirmed, when the user selects 'Create LC', then that contract is not offered.",
-      "Given a confirmed contract, when a revised contract for the same trade arrives, then the system does not replace the confirmed contract on its own while Q5 is open."
+      "Given a confirmed contract, when a revised contract for the same trade arrives, then the system does not replace the confirmed contract on its own while Q5 is open.",
+      "Given a revised contract from another seller, when it is approved, then the supplier link and the terms of the earlier contract are not kept, and a term that only the TC gives comes from the TC."
     ],
     "exclusions": [
       "Digital signature handling (P-X22)"
@@ -4485,7 +4488,8 @@
     ],
     "acceptance_criteria": [
       "Given the sample nomination and Q88, when the system extracts them, then the vessel name, IMO number, capacity, insurance details, class society, discharge port and contract reference are shown for review.",
-      "Given a Q88 field that cannot be read, when the review screen opens, then the field is shown as not found and is not filled with a guessed value."
+      "Given a Q88 field that cannot be read, when the review screen opens, then the field is shown as not found and is not filled with a guessed value.",
+      "Given a file the system cannot read, or a scan while the reading service is down, when a user uploads it for a vessel, then the file is stored and the user enters the fields by hand; only programs and web pages are refused."
     ],
     "exclusions": [],
     "assumptions": [
@@ -4624,7 +4628,8 @@
     "acceptance_criteria": [
       "Given a Q88 whose insurance has expired against the date that Q8 defines, when the checklist runs, then the insurance item is flagged as expired.",
       "Given the administrator has not set a vessel-age limit, a demurrage limit or a list of approved class societies, when the checklist runs, then each of those lines shows 'check by hand' and needs a reason; no demurrage-ratio or last-cargo rule is applied.",
-      "Given a nomination whose values differ in a way Q-S3-A04-1 defines as a mismatch, when the checklist runs, then the item is flagged as a mismatch."
+      "Given a nomination whose values differ in a way Q-S3-A04-1 defines as a mismatch, when the checklist runs, then the item is flagged as a mismatch.",
+      "Given one ship nominated for two contracts, when the second nomination arrives, then the vessel record of the first contract does not change."
     ],
     "exclusions": [],
     "assumptions": [

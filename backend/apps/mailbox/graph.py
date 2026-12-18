@@ -6,6 +6,7 @@ Scope: SOW steps 1-5 (mail intake), D17 (outbound email)
 """
 
 import base64
+import time
 from datetime import datetime
 
 import httpx
@@ -23,6 +24,8 @@ PAGE_SIZE = 50
 MESSAGE_FIELDS = "id,conversationId,from,subject,receivedDateTime,body,hasAttachments"
 # Graph type name of a real file attachment (others are calendar items or links).
 FILE_ATTACHMENT = "#microsoft.graph.fileAttachment"
+# How often, and after how many seconds each time, a sent email is looked for in Sent Items.
+SENT_TRIES, SENT_WAIT_SECONDS = 3, 2
 # Graph accepts inline attachments up to about 3 MB in total per sendMail call.
 SEND_LIMIT_BYTES = 3 * 1024 * 1024
 
@@ -151,10 +154,42 @@ class GraphMailClient:
             if item.get("@odata.type") == FILE_ATTACHMENT
         )
 
-    def send(self, mail: OutgoingMail) -> None:
+    def thread_of(self, subject: str) -> str:
+        """Purpose:  The conversation id of an email that was just sent, so its reply is matched by thread.
+        Inputs:   subject - the subject it was sent with.
+        Output:   the id, or "" when Sent Items does not show the email yet or cannot be read; a reply is
+                  then matched by the reference in its subject.
+        Errors:   none; the email is sent already, so a failure here is never a failed send.
+        Security: OWASP A03 - quotes in the subject are escaped; needs the read right only.
+        Scope:    default Q-S4-A04-1
+        """
+        # Sent Items of the one mailbox, by the whole subject.
+        url = f"{self.mailbox_root}/mailFolders/sentitems/messages"
+        # A quote inside a Graph text is written twice.
+        wanted = subject.replace("'", "''")
+        # One message, its thread only.
+        params = {"$filter": f"subject eq '{wanted}'", "$top": 1, "$select": "conversationId"}
+        # The copy appears a moment after sending.
+        for _try in range(SENT_TRIES):
+            # Give Exchange a moment.
+            time.sleep(SENT_WAIT_SECONDS)
+            try:
+                # The sent copy, when it is there.
+                found = self.get_json(url, params).get("value", [])
+            except UpstreamFailed:  # failure path
+                # Not readable now.
+                found = []
+            # Found.
+            if found:
+                # Its thread.
+                return found[0].get("conversationId", "")
+        # Not known.
+        return ""
+
+    def send(self, mail: OutgoingMail) -> str:
         """Purpose:  Send one email from the shared mailbox and keep it in Sent Items.
         Inputs:   mail - recipients, subject, body and files.
-        Output:   none.
+        Output:   the conversation id of the sent email, see thread_of.
         Errors:   UpstreamFailed when the files are too large or Graph refuses.
         Security: recipients come from master data only (checked by the caller).
         Scope:    D17 (outbound email)
@@ -175,6 +210,8 @@ class GraphMailClient:
         except httpx.HTTPError as error:  # failure path
             # One typed error for the caller.
             raise UpstreamFailed(code="GRAPH_SEND_FAILED", message="The email could not be sent.") from error
+        # Its thread.
+        return self.thread_of(mail.subject)
 
 
 def graph_payload(mail: OutgoingMail) -> dict:

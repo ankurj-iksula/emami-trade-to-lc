@@ -14,7 +14,7 @@ from django.utils import timezone
 from apps.core.audit import record_action
 from apps.core.engines.commands import refuse
 from apps.extraction import review
-from apps.extraction.models import Extraction
+from apps.extraction.models import ExtractedField, Extraction
 from apps.extraction.routing import link_email
 from apps.trades.models import Trade
 from apps.trades.values import first_number
@@ -60,9 +60,25 @@ def event_kind(text: str) -> str:
     return next((kind for pattern, kind in KIND_WORDS if pattern.search(text or "")), VesselEvent.Kind.OTHER)
 
 
-def open_voyages(vessel_name: str) -> list[VesselNomination]:
+def live_voyages() -> list[VesselNomination]:
+    """Purpose:  Every live nomination of a trade with an open voyage.
+    Inputs:   none.
+    Output:   the nominations, newest first.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S3-F01-1 (closed voyages are never candidates)
+    """
+    # Live, linked, voyage still open.
+    live = VesselNomination.objects.filter(
+        status__in=LIVE, trade__isnull=False, voyage_closed_at__isnull=True
+    )
+    # Newest first.
+    return list(live.order_by("-pk")[:LIVE_LIMIT])
+
+
+def open_voyages(vessel_name: str, live: list[VesselNomination] | None = None) -> list[VesselNomination]:
     """Purpose:  Every live nomination with an open voyage that carries a vessel name.
-    Inputs:   vessel_name - the name as written in the email.
+    Inputs:   vessel_name - the name as written in the email; live - live_voyages(), when known already.
     Output:   the nominations, newest first.
     Errors:   none.
     Security: none.
@@ -70,26 +86,31 @@ def open_voyages(vessel_name: str) -> list[VesselNomination]:
     """
     # Normalised name; empty names never match.
     wanted = plain_name(vessel_name)
-    # Live, linked, voyage still open, newest first.
-    live = VesselNomination.objects.filter(
-        status__in=LIVE, trade__isnull=False, voyage_closed_at__isnull=True
-    ).order_by("-pk")[:LIVE_LIMIT]
     # Same name.
-    return [item for item in live if is_named(item, wanted)]
+    return [item for item in (live_voyages() if live is None else live) if is_named(item, wanted)]
 
 
-def candidates_for(extraction: Extraction) -> list[int]:
-    """Purpose:  The trades a user can pick from for a follow-up email that is not linked.
-    Inputs:   extraction - the update reading.
-    Output:   trade ids, newest nomination first, each once.
+def candidates_of(readings: list[Extraction]) -> dict[int, list[int]]:
+    """Purpose:  The trades a user can pick from for follow-up emails that are not linked.
+    Inputs:   readings - the update readings.
+    Output:   {reading id: trade ids, newest nomination first, each once}.
     Errors:   none.
     Security: none.
     Scope:    default Q-S3-F01-1 (the candidate trades are shown)
     """
-    # Trades of the matching voyages.
-    trades = [item.trade_id for item in open_voyages(review.values_of(extraction).get("vessel_name", ""))]
-    # Each once, in order.
-    return list(dict.fromkeys(trades))
+    # The vessel name of every reading, as checked by the user.
+    fields = ExtractedField.objects.filter(extraction__in=readings, key="vessel_name")
+    # By reading.
+    names = {
+        item.extraction_id: item.final_value for item in fields.exclude(review=ExtractedField.Review.REJECTED)
+    }
+    # Voyages, read once for all of them.
+    live = live_voyages() if names else []
+    # Trades of the matching voyages, each once, in order.
+    return {
+        item.pk: list(dict.fromkeys(v.trade_id for v in open_voyages(names.get(item.pk, ""), live)))
+        for item in readings
+    }
 
 
 def target_of(vessel_name: str) -> VesselNomination | None:

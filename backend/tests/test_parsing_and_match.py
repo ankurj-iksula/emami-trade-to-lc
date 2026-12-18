@@ -185,4 +185,8 @@ def test_validity_typed_by_hand_or_readable_clears_the_reason(step_4):
     # Stored again.
     readable = store_reply(line, "Aug 31, 2999")
     # Read, and nothing to say about it.
-    assert (readable.valid_until, split_open(trade, [request])) == (date(2999, 8, 31), [])
+    assert readable.valid_until == date(2999, 8, 31)
+    # Only the terms this reply does not give are asked for (Q-S4-A04-2).
+    assert split_open(trade, [request]) == [
+        "Enter by hand for Test Bank A's quote: confirmation cost, reference rate."
+    ]

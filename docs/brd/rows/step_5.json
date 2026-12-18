@@ -3256,7 +3256,8 @@
     ],
     "acceptance_criteria": [
       "Given the user edits a field on a draft, when the change is saved, then every document of that draft shows the new value and the audit trail records the old value, the new value, the user and the time.",
-      "Given the user edits a field on the draft for bank A, when the change is saved, then the drafts for the other banks do not change."
+      "Given the user edits a field on the draft for bank A, when the change is saved, then the drafts for the other banks do not change.",
+      "Given a 46A or 47A text of 100 lines of 65 characters, when the user changes its last word, then the change is saved and the audit trail shows the whole old and new text."
     ],
     "exclusions": [],
     "assumptions": [
@@ -3352,6 +3353,7 @@
     ],
     "acceptance_criteria": [
       "Given a reviewed draft with all required items, when the user submits it, then the approval authority can open it and approve it or return it.",
+      "Given two users who each prepared the pack of one bank, when each opens the other's pack, then they can approve it, and neither can approve the pack they prepared or changed.",
       "Given the approval authority returns a draft, when the preparer opens it, then they can change it and submit it again, and both the return and the new submission are in the audit trail.",
       "Given a draft without the OGL status, when the user submits it, then the system does not submit it and shows the missing item."
     ],
@@ -3873,6 +3875,7 @@
     ],
     "acceptance_criteria": [
       "Given a contract whose allocation is not approved, when the user opens LC preparation, then 'Create LC' is not offered.",
+      "Given a bank was taken off a reopened allocation, when the user makes the drafts again, then the draft of that bank is cancelled, also when no other draft is needed.",
       "Given LC drafts exist, when the team checks the audit trail, then Treasury's approval of the allocation is recorded before the LC creation."
     ],
     "exclusions": [],

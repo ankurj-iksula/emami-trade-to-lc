@@ -8,6 +8,7 @@ Scope: BRD S5-W16, S5-D06, S5-D08, S5-A06, S5-X04; defaults Q-S5-M05-1, Q-S5-D08
 from django.conf import settings
 
 from apps.core.providers import file_store
+from apps.core.roles import Area, require_view
 from apps.lc.models import LCDocument
 from apps.mailbox.files import missing, require_trade_view
 from apps.mailbox.models import Attachment
@@ -224,7 +225,7 @@ def lcd_resolver(pk: int, user) -> tuple[str, str, bytes]:
     Inputs:   pk - the LCDocument id; user - the request user.
     Output:   (file name, content type, bytes).
     Errors:   NotFound when the file does not exist or its trade is hidden; AccessDenied.
-    Security: OWASP A01 - the same trade view rule as GET /trades/{id}; the path stays on the server.
+    Security: OWASP A01 - the view rules of GET /lcs and GET /trades/{id}; the path stays on the server.
     Scope:    BRD S5-W16, S5-X04 (download for manual submission)
     """
     # The file with its pack.
@@ -233,7 +234,9 @@ def lcd_resolver(pk: int, user) -> tuple[str, str, bytes]:
     if doc is None:
         # Same answer as any missing file.
         raise missing()
-    # The user must see the trade.
+    # The user must see LCs.
+    require_view(user, Area.LC)
+    # And the trade.
     require_trade_view(user, doc.application.trade_id)
     # File parts.
     return doc.filename, CONTENT_TYPES[doc.file_format], file_store().read(doc.path)

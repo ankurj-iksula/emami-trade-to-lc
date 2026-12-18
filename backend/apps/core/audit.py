@@ -52,8 +52,9 @@ def record_action(actor, action: str, record, note: "str | Change" = "") -> Audi
         record_id=str(record.pk),
         note=change.note[:NOTE_MAX_CHARS],
         field=change.field[:FIELD_MAX_CHARS],
-        old_value=change.old[:NOTE_MAX_CHARS],
-        new_value=change.new[:NOTE_MAX_CHARS],
+        # Whole values: a change at the end of a long text must be visible.
+        old_value=change.old,
+        new_value=change.new,
         trade_ref=trade_ref_of(record),
     )
 

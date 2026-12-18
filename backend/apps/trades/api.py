@@ -5,6 +5,7 @@ Scope: SOW steps 1-5 (user actions), step 6 automation line 2 (consolidated view
 """
 
 from django.db import transaction
+from django.db.models import Prefetch
 from rest_framework.decorators import api_view
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -13,11 +14,14 @@ from apps.core.api import get_or_404
 from apps.core.engines.commands import dispatch
 from apps.core.errors import AccessDenied, ValidationFailed
 from apps.core.roles import roles_of
+from apps.mailbox.models import InboundEmail
 from apps.trades.detail import trade_card, trade_detail
 from apps.trades.models import Trade
 
 # Joins every list row needs, so the list is a fixed number of queries.
 LIST_JOINS = ("supplier", "owner")
+# Emails of all listed trades in one query, without their long texts.
+EMAILS = Prefetch("inbound_emails", InboundEmail.objects.only("trade_id", "sender", "received_at"))
 
 
 def require_any_role(user) -> None:
@@ -60,7 +64,8 @@ def trade_list(request: Request) -> Response:
     # Visible trades, newest first, capped.
     trades = (
         trades_for(request.user)
-        .select_related("confirmation__extraction", "supplier")
+        .select_related("confirmation__extraction__reviewed_by", "contract", "supplier")
+        .prefetch_related(EMAILS, "nominations")
         .order_by("-created_at", "-pk")[:500]
     )
     # Screen shape.

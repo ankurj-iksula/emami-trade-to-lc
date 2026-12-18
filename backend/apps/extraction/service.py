@@ -5,11 +5,12 @@ routing.py hands the result to the step module that owns it.
 Scope: SOW steps 1-4 (read, OCR, extract, store), D17 (scanned documents)
 """
 
+import logging
 from dataclasses import dataclass
 
 from django.db import transaction
 
-from apps.core.errors import AppError, ValidationFailed
+from apps.core.errors import AppError, UpstreamFailed, ValidationFailed
 from apps.core.storage import sha256_of
 from apps.extraction.differences import body_differences
 from apps.extraction.language import is_english
@@ -20,6 +21,8 @@ from apps.mailbox.models import Attachment, DocumentKind, InboundEmail
 
 # Characters of text the classifier sees; the start of a document says what it is.
 CLASSIFY_CHARS = 4000
+# Structured extraction log.
+log = logging.getLogger("trade_lc.extraction")
 
 
 @dataclass(frozen=True)
@@ -249,7 +252,7 @@ def ingest_upload(service: ExtractionService, upload: dict, kind: str, user) -> 
     Inputs:   service - the extraction service; upload - {"name", "content_type", "content"};
               kind - DocumentKind; user - who uploaded.
     Output:   the saved extraction linked to the stored file.
-    Errors:   UpstreamFailed when AI or OCR fails; a file that cannot be read gives empty fields.
+    Errors:   UpstreamFailed when the AI service fails; a file that cannot be read gives empty fields.
     Security: OWASP A04 - type and size checked by the API; stored path built from a hash.
     Scope:    SOW step 2 (manual upload, no Trade Confirmation); defaults Q-S1-M01-1, Q-P-X23-1
     """
@@ -271,15 +274,18 @@ def ingest_upload(service: ExtractionService, upload: dict, kind: str, user) -> 
 def upload_text(service: ExtractionService, attachment: Attachment, upload: dict) -> SourceText:
     """Purpose:  The text of an uploaded file, or no text when the file cannot be read.
     Inputs:   service; attachment - the stored file; upload - its parts.
-    Output:   the text; empty for an unreadable file, so the user types the fields by hand.
-    Errors:   UpstreamFailed when the OCR service fails (the user can try again).
+    Output:   the text; empty for an unreadable file and when the OCR service fails, so the file is kept
+              and the user types the fields by hand.
+    Errors:   none.
     Security: none.
     Scope:    defaults Q-S1-M01-1, Q-S2-M01-1, Q-P-X23-1
     """
     try:
         # Read through the chosen reader.
         read = service.reader.read(attachment.filename, attachment.content_type, upload["content"])
-    except ValidationFailed:  # failure path
+    except (ValidationFailed, UpstreamFailed) as error:  # failure path
+        # Seen in the log, without the file name.
+        log.warning("upload_not_read", extra={"event": "upload_not_read", "code": error.code})
         # Kept, with nothing read.
         return SourceText("", "unreadable", 0)
     # As read.

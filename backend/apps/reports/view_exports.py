@@ -17,7 +17,7 @@ from apps.reports.values import related
 from apps.trades.api import trades_for
 
 # Column titles of one LC draft's fields.
-PACK_COLUMNS = ["Tag", "Field", "Value", "Source"]
+PACK_COLUMNS = ["Trade ID", "TC number", "Tag", "Field", "Value", "Source"]
 # Column titles of the measures card.
 MEASURE_COLUMNS = ["Measure", "Value"]
 # Measure key and its name as the MIS screen shows it, with the unit.
@@ -103,8 +103,13 @@ def pack_fields(filters: dict, user) -> tuple:
     """
     # The draft.
     app = pack_of(filters, user)
+    # Both trade numbers, on every row as in the other reports (Q-S1-F01-1).
+    head = [app.trade_id, app.trade.tc_reference]
     # One row per field.
-    rows = [[f["tag"], f["label"], f["value"], f["source"]] for f in field_view(app, base_of(app))]
+    rows = [
+        [*head, field["tag"], field["label"], field["value"], field["source"]]
+        for field in field_view(app, base_of(app))
+    ]
     # Table.
     return f"LC pack {app.bank.name}", PACK_COLUMNS, rows
 

@@ -63,9 +63,10 @@ def is_open(nomination: VesselNomination | None) -> bool:
     return nomination is not None and nomination.status == VesselNomination.Status.PENDING
 
 
-def open_match(extraction: Extraction, trade: Trade | None) -> VesselNomination | None:
+def open_match(extraction: Extraction, trade: Trade | None, refs: list[str]) -> VesselNomination | None:
     """Purpose:  The pending nomination a new reading belongs to.
-    Inputs:   extraction - the new reading; trade - its trade, or None when no trade was found.
+    Inputs:   extraction - the new reading; trade - its trade, or None when no trade was found; refs -
+              the contract references it gives.
     Output:   the nomination, or None when the reading is a new nomination.
     Errors:   none.
     Security: none.
@@ -76,7 +77,7 @@ def open_match(extraction: Extraction, trade: Trade | None) -> VesselNomination 
     # Without a trade: by the vessel alone.
     if trade is None:
         # The single one, or none.
-        return only_pending(extraction, values)
+        return only_pending(extraction, values, refs)
     # Pending vessels of the trade.
     waiting = list(filter(is_open, in_play(trade)))
     # A file that names no vessel can be about any of them; else the same vessel only.
@@ -109,12 +110,24 @@ def single(found: list[VesselNomination]) -> VesselNomination | None:
     return found[0] if len(found) == 1 else None
 
 
-def only_pending(extraction: Extraction, values: dict[str, str]) -> VesselNomination | None:
+def same_contract(nomination: VesselNomination, refs: list[str]) -> bool:
+    """Purpose:  Say whether a nomination can be for the contract a reading names.
+    Inputs:   nomination - the nomination; refs - the contract references of the reading.
+    Output:   True when the reading names no contract, or the contract of the nomination.
+    Errors:   none.
+    Security: OWASP A04 - one ship can be nominated for two contracts; the second never changes the first.
+    Scope:    default Q-S3-A04-1
+    """
+    # Any case.
+    return not refs or nomination.reference.lower() in [ref.lower() for ref in refs]
+
+
+def only_pending(extraction: Extraction, values: dict[str, str], refs: list[str]) -> VesselNomination | None:
     """Purpose:  The one pending nomination of a vessel, whatever its trade.
-    Inputs:   extraction - the new reading; values - its values.
+    Inputs:   extraction - the new reading; values - its values; refs - its contract references.
     Output:   the nomination when exactly one fits, else None.
     Errors:   none.
-    Security: none.
+    Security: see same_contract.
     Scope:    default Q-S3-A04-1 (more than one is for a user to decide)
     """
     # Every other pending nomination, newest first.
@@ -123,10 +136,8 @@ def only_pending(extraction: Extraction, values: dict[str, str]) -> VesselNomina
         .exclude(extraction=extraction)
         .order_by("-pk")[:LIVE_LIMIT]
     )
-    # Those of the same vessel.
-    found = [item for item in waiting if same_vessel(item, values)]
-    # Only a single one.
-    return found[0] if len(found) == 1 else None
+    # Those of the same vessel and contract, and only a single one.
+    return single([item for item in matching(waiting, values) if same_contract(item, refs)])
 
 
 def attach(nomination: VesselNomination, extraction: Extraction, confirmed: bool) -> VesselNomination:

@@ -432,7 +432,7 @@ components:
         commodity: { type: string, description: As written in the document }
         commodityMaster: { type: [string, "null"], description: Name of the master record }
         qtyMt: { type: [number, "null"] }
-        priceUsd: { type: [number, "null"] }
+        priceUsd: { type: [number, "null"], description: Empty for a price in another currency }
         fromTc: { type: boolean, description: Quantity and price come from the trade confirmation }
         vessel: { type: [string, "null"] }
         dischargedMt: { type: [number, "null"] }
@@ -442,9 +442,9 @@ components:
         fundingCode: { type: [string, "null"], description: Empty without view rights on financing }
         confPct: { type: [number, "null"], description: Empty without view rights on financing }
         lcNo: { type: [string, "null"] }
-        lcAmountUsd: { type: [number, "null"] }
+        lcAmountUsd: { type: [number, "null"], description: Empty for an LC in another currency }
         lcStatus: { type: [string, "null"] }
-        dates: { type: object, description: Nine date stamps; the date of a step is empty while the step is not approved, additionalProperties: { type: [string, "null"] } }
+        dates: { type: object, description: Nine date stamps; the date of a step is empty while the step is not approved; LC dates are those of the LC in this row, additionalProperties: { type: [string, "null"] } }
     SupplierStat:
       type: object
       properties:
@@ -518,7 +518,7 @@ components:
             financing: { type: [object, "null"] }  # the first of financings; costStatement by bank is {fileId, name} or null
             financings: { type: array, items: { type: object, properties: { id: { type: string }, vessel: { type: [string, "null"] }, nomination: { type: string }, vesselQty: { type: [number, "null"] } } } }  # one for each vessel, newest first
             vessels: { type: array, items: { type: object, properties: { nomination: { type: string }, checks: { type: array, items: { type: object } }, accepted: { type: object }, vesselEmails: { type: array, items: { type: object } } } } }  # one for each vessel, newest first
-            packs: { type: array, items: { type: object, properties: { bank: { type: string }, vessel: { type: [string, "null"] }, id: { type: string }, state: { type: string, enum: [draft, submitted, approved, sent, issued] }, onHold: { type: boolean }, cancelled: { type: boolean }, cancelReason: { type: [string, "null"] }, sendFailure: { type: [string, "null"] }, fundingCode: { type: [string, "null"] }, confPct: { type: [number, "null"] }, swift: { type: array, items: { $ref: "#/components/schemas/SwiftField" } }, problems: { type: array, items: { type: string } }, docs: { type: array, items: { $ref: "#/components/schemas/PackDoc" } }, declarations: { type: object, properties: { femaValues: { type: object, additionalProperties: { type: string } } } }, generatedAt: { type: [string, "null"] }, lcNo: { type: [string, "null"] } } } }
+            packs: { type: array, description: Empty without view rights on LCs, items: { type: object, properties: { bank: { type: string }, vessel: { type: [string, "null"] }, id: { type: string }, state: { type: string, enum: [draft, submitted, approved, sent, issued] }, onHold: { type: boolean }, cancelled: { type: boolean }, cancelReason: { type: [string, "null"] }, sendFailure: { type: [string, "null"] }, fundingCode: { type: [string, "null"] }, confPct: { type: [number, "null"] }, swift: { type: array, items: { $ref: "#/components/schemas/SwiftField" } }, problems: { type: array, items: { type: string } }, docs: { type: array, items: { $ref: "#/components/schemas/PackDoc" } }, declarations: { type: object, properties: { femaValues: { type: object, additionalProperties: { type: string } } } }, generatedAt: { type: [string, "null"] }, lcNo: { type: [string, "null"] } } } }
             log: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }
     EmailDraft:
       type: object
@@ -537,8 +537,8 @@ components:
         - { type: object, required: [type, key, value, toMaster], properties: { type: { const: addVesselItem }, key: { type: string }, value: { type: string }, toMaster: { type: boolean } } }
         - { type: object, required: [type], properties: { type: { const: ignoreQ88Item } } }
         - { type: object, required: [type, bank, qty], properties: { type: { const: setAllocation }, request: { type: string, description: Id of the financing request; needed when the trade has several vessels }, bank: { type: string }, qty: { type: number } } }
-        - { type: object, required: [type, qty], properties: { type: { const: setVesselQuantity }, qty: { type: number, description: MT on this vessel; 0 takes it away }, request: { type: string, description: Id of the financing request; needed when the trade has several vessels } } }
-        - { type: object, required: [type, nomination], properties: { type: { const: keepVessel }, nomination: { type: string, description: Id of a substituted vessel that also carries the contract } } }
+        - { type: object, required: [type, qty], properties: { type: { const: setVesselQuantity }, qty: { type: number, description: MT on this vessel; 0 takes it away. 409 ONE_VESSEL when the contract has one vessel }, request: { type: string, description: Id of the financing request; needed when the trade has several vessels } } }
+        - { type: object, required: [type, nomination], properties: { type: { const: keepVessel }, nomination: { type: string, description: Id of a substituted vessel that also carries the contract, or that comes back when the vessel after it was turned down } } }
         - { type: object, required: [type, bank, fileId], properties: { type: { const: setCostStatement }, bank: { type: string }, fileId: { type: [string, "null"], description: A bank file of this trade; null takes it off }, request: { type: string, description: Id of the financing request; needed when the trade has several vessels } } }
         - { type: object, required: [type, bank, email], properties: { type: { const: sendRfq }, request: { type: string, description: Id of the financing request; needed when the trade has several vessels }, bank: { type: string }, email: { $ref: "#/components/schemas/EmailDraft" } } }
         - { type: object, required: [type], properties: { type: { const: lockAllocation }, reason: { type: string } } }

@@ -10,18 +10,14 @@ from django.utils import timezone
 from apps.core.audit import Change
 from apps.core.engines.commands import refuse
 from apps.core.errors import ValidationFailed
-from apps.core.models import AuditEntry
 from apps.lc import checks, declarations, fields
 from apps.lc.packs import Status, base_of, mark_changed, open_pack, require_state
 from apps.masters.parsers import swift
 from apps.trades import steps
 
-# Longest SWIFT field text accepted.
-MAX_FIELD_CHARS = 2000
-
-
-# Audit actions of the commands that change a pack's content (apps/lc/register.py).
-EDIT_ACTIONS = ("CMD_editSwift", "CMD_setDeclaration")
+# Longest SWIFT field text accepted: 100 lines of 65 characters, as in fields 46A and 47A of the MT 700,
+# with their line breaks.
+MAX_FIELD_CHARS = 100 * 66
 
 
 def text_of(value, limit: int) -> str:
@@ -78,9 +74,21 @@ def typed_value(spec: fields.FieldDef, value) -> str:
     return swift(text) if spec.key in fields.SWIFT_CODES else text
 
 
-def edit_swift(trade, body: dict, _user) -> Change:
+def note_editor(app, user) -> None:
+    """Purpose:  Remember who changed a pack, so this user does not approve it.
+    Inputs:   app - the pack, saved by the caller; user - who changed it.
+    Output:   none.
+    Errors:   none.
+    Security: OWASP A04 four eyes - kept on the pack, so another bank's pack is not affected.
+    Scope:    default Q10
+    """
+    # Each user once.
+    app.editors = sorted({*app.editors, user.pk})
+
+
+def edit_swift(trade, body: dict, user) -> Change:
     """Purpose:  Command editSwift: change one SWIFT field of a draft; an empty value restores the source.
-    Inputs:   trade; body {"bank", "key", "value"}; _user - unused.
+    Inputs:   trade; body {"bank", "key", "value"}; user - who changes it.
     Output:   the audit sentence with the old and the new value.
     Errors:   ValidationFailed, NotFound, InvalidTransition (locked field or pack not a draft).
     Security: OWASP A09 - old and new values go to the audit trail.
@@ -105,17 +113,19 @@ def edit_swift(trade, body: dict, _user) -> Change:
     )
     # Documents must be generated again.
     mark_changed(app)
+    # By whom.
+    note_editor(app, user)
     # Save.
-    app.save(update_fields=["overrides", "generated_at", "updated_at"])
+    app.save(update_fields=["overrides", "editors", "generated_at", "updated_at"])
     # Field with the old and the new value; an empty value restored the source.
     new = fields.final_of(app, base_of(app)).get(spec.key, "")
     # Sentence says which bank's draft.
     return Change(f"{'Changed' if value else 'Restored'} {spec.title} for {app.bank}", spec.title, old, new)
 
 
-def set_declaration(trade, body: dict, _user) -> Change:
+def set_declaration(trade, body: dict, user) -> Change:
     """Purpose:  Command setDeclaration: set FEMA, OGL, insurance value, policy copy or expiry on a draft.
-    Inputs:   trade; body {"bank", "key", "value"}; _user - unused.
+    Inputs:   trade; body {"bank", "key", "value"}; user - who sets it.
     Output:   the audit sentence.
     Errors:   ValidationFailed, NotFound, InvalidTransition.
     Security: OWASP A03 - each key has its own checker.
@@ -129,6 +139,8 @@ def set_declaration(trade, body: dict, _user) -> Change:
     change = declarations.change(app, body["key"], body["value"])
     # Documents must be generated again.
     mark_changed(app)
+    # By whom.
+    note_editor(app, user)
     # Save.
     app.save()
     # Plain words with the old and the new value.
@@ -180,22 +192,6 @@ def decide(app, status: str, user, reason: str) -> None:
     app.save()
 
 
-def editors_of(trade) -> set[int]:
-    """Purpose:  The users who changed a field, a declaration or a document of any LC pack of the trade.
-    Inputs:   trade - the trade.
-    Output:   their user ids.
-    Errors:   none.
-    Security: OWASP A04 four eyes - read from the audit trail, which users cannot change.
-    Scope:    default Q10
-    """
-    # Edit commands on this trade, by anyone.
-    rows = AuditEntry.objects.filter(
-        record_type="trades.Trade", record_id=str(trade.pk), action__in=EDIT_ACTIONS, actor__isnull=False
-    )
-    # Their users.
-    return set(rows.values_list("actor_id", flat=True))
-
-
 def approve_pack(trade, body: dict, user) -> str:
     """Purpose:  Command approvePack: approve a submitted pack.
     Inputs:   trade; body {"bank"}; user - the approver.
@@ -209,7 +205,7 @@ def approve_pack(trade, body: dict, user) -> str:
     # Submitted packs only.
     require_state(app, {Status.SUBMITTED}, "Only a submitted pack can be approved.")
     # A second user: not the preparer, the submitter, or anyone who changed a pack field.
-    if user.pk in {app.generated_by_id, app.submitted_by_id} | editors_of(trade):
+    if user.pk in {app.generated_by_id, app.submitted_by_id, *app.editors}:
         # Plain sentence.
         refuse("A different user must approve the pack. You prepared or changed it.", code="SAME_USER")
     # Approved.
