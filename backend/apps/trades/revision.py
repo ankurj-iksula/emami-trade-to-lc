@@ -14,6 +14,7 @@ from apps.extraction.models import Extraction
 from apps.extraction.routing import link_email
 from apps.trades import steps
 from apps.trades.models import SalesContract, Trade
+from apps.trades.revision_changes import changes_between
 
 # Step that reviews each kind, and the area whose change right is needed.
 KINDS = {"tc": (1, Area.TRADE_CONFIRMATION), "contract": (2, Area.SALES_CONTRACT)}
@@ -55,15 +56,36 @@ def hold(trade: Trade, kind: str, reading: Extraction) -> None:
 def pending_of(trade: Trade) -> dict | None:
     """Purpose:  The trade's pending revision in the screen shape.
     Inputs:   trade.
-    Output:   {"kind", "mailId", "receivedAt"} or None.
+    Output:   {"kind", "mailId", "receivedAt", "changes"} or None; changes lists every field whose
+              held value differs from the current one as {"key", "label", "from", "to"}.
     Errors:   none.
     Security: none.
     Scope:    defaults Q1, Q5
     """
     # Stored note.
     note = trade.step_notes.get(NOTE_KEY)
+    # Nothing waits.
+    if not note:
+        # No revision.
+        return None
+    # What the held reading changes against the current reading of the same document.
+    changes = changes_between(current_reading_id(trade, note["kind"]), note["reading"])
     # Screen shape without the internal reading id.
-    return {key: note[key] for key in ("kind", "mailId", "receivedAt")} if note else None
+    return {key: note[key] for key in ("kind", "mailId", "receivedAt")} | {"changes": changes}
+
+
+def current_reading_id(trade: Trade, kind: str) -> int | None:
+    """Purpose:  The id of the reading the trade uses now for a TC or a contract.
+    Inputs:   trade; kind - "tc" or "contract".
+    Output:   the reading id, or None when the trade has no such document.
+    Errors:   none.
+    Security: none.
+    Scope:    defaults Q1, Q5
+    """
+    # The record that holds the reading.
+    record = getattr(trade, "confirmation", None) if kind == "tc" else contract_record(trade)
+    # Its reading, if any.
+    return record.extraction_id if record else None
 
 
 def reason_of(body: dict) -> str:

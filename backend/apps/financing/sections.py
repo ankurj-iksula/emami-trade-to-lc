@@ -2,10 +2,12 @@
 Builds the "financing" block of TradeDetail in the Financing and Quote shapes of
 frontend/src/api/types.ts: the banks and their quantities, each bank's RFQ and quote side by side,
 and who submitted and approved the allocation. Unknown values are null; nothing is ranked or invented.
-Scope: SOW step 4, BRD S4-D01, S4-W05, S4-W07, S4-A05, S4-F01..S4-F10; defaults Q-S4-A05-1, Q-S4-A06-2
+Scope: SOW step 4, BRD S4-D01, S4-W05, S4-W07, S4-A05, S4-F01..S4-F10, S4-M04;
+       defaults Q-S4-A05-1, Q-S4-A06-2, Q-S4-M04-1
 """
 
 from apps.core.roles import Area, can_view
+from apps.financing.closed import closed_state, newest_closed
 from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
 from apps.financing.records import live_request
 from apps.financing.terms import shown
@@ -19,6 +21,7 @@ STATUS_VIEW = {
     FinancingRequest.Status.QUOTES_IN: "open",
     FinancingRequest.Status.SUBMITTED: "submitted",
     FinancingRequest.Status.APPROVED: "approved",
+    FinancingRequest.Status.SUBSTITUTED: "closed",
 }
 # Readers that mean the quote came from a scanned file.
 SCANNED_READERS = frozenset({"document_intelligence"})
@@ -26,6 +29,8 @@ SCANNED_READERS = frozenset({"document_intelligence"})
 
 # Quote values only financing viewers see (default Q-S6-A06-1).
 COST_KEYS = ("fundingCode", "confPct", "marginPct", "refRate")
+# Rows joined to each bank line for the screen.
+LINE_JOINS = ("bank", "rfq_email", "quote__source_email", "quote__extraction")
 
 
 def when(value) -> str | None:
@@ -216,20 +221,23 @@ def people(request: FinancingRequest) -> dict:
     }
 
 
-def financing_view(trade: Trade, request: FinancingRequest) -> dict:
-    """Purpose:  The Financing shape of one request.
-    Inputs:   trade - the trade; request - its live request.
+def financing_view(trade: Trade, request: FinancingRequest, lines: list | None = None) -> dict:
+    """Purpose:  The Financing shape of one request, with its closed state.
+    Inputs:   trade - the trade; request - the request; lines - its active lines in order, read
+              here when not given.
     Output:   the Financing dict.
     Errors:   none.
     Security: none.
-    Scope:    BRD S4-D01, S4-W05, S4-F10, S4-A05
+    Scope:    BRD S4-D01, S4-W05, S4-F10, S4-A05, S4-M04
     """
-    # Active lines in the order Treasury added them.
-    lines = list(
-        BankAllocation.objects.filter(request=request, active=True)
-        .select_related("bank", "rfq_email", "quote__source_email", "quote__extraction")
-        .order_by("created_at", "pk")
-    )
+    # Active lines in the order Treasury added them, unless the caller read them already.
+    if lines is None:
+        # One query.
+        lines = list(
+            BankAllocation.objects.filter(request=request, active=True)
+            .select_related(*LINE_JOINS)
+            .order_by("created_at", "pk")
+        )
     # Screen shape.
     return (
         {
@@ -244,21 +252,23 @@ def financing_view(trade: Trade, request: FinancingRequest) -> dict:
         }
         | people(request)
         | rfq_parts(lines)
+        | closed_state(request)
     )
 
 
 def financing_section(trade: Trade, user) -> dict:
     """Purpose:  Section "financing" of the trade screen; null when the trade has no request.
     Inputs:   trade - the trade; user - who asks.
-    Output:   {"financing": Financing dict or None}; costs are null for users without the
-              financing view right.
+    Output:   {"financing": Financing dict or None}: the live request, else the newest closed one,
+              with closedReason and closedAt; costs are null for users without the financing view
+              right.
     Errors:   none.
     Security: OWASP A01 - funding codes, confirmation cost, margin and reference rate only for
               financing viewers (default Q-S6-A06-1).
     Scope:    SOW step 4
     """
-    # The request, if any.
-    request = live_request(trade)
+    # The live request, else the newest closed one.
+    request = live_request(trade) or newest_closed(trade)
     # Nothing to show.
     if request is None:
         # Null section.

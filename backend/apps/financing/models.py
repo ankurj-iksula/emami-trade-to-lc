@@ -57,6 +57,8 @@ class FinancingRequest(TrackedModel):
     approved_at = models.DateTimeField(null=True, blank=True)
     # Why the approver sent it back, shown until it is submitted again.
     return_reason = models.CharField(max_length=300, blank=True)
+    # When it was closed because the vessel was replaced; empty while it is live.
+    closed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         """Table options."""

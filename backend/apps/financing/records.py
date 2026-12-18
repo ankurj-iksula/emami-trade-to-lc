@@ -6,6 +6,7 @@ Scope: SOW step 4, BRD S4-W01, S4-A01, S4-A07, S4-F10, S4-M04; defaults Q-S4-A01
 """
 
 from django.db.models import Sum
+from django.utils import timezone
 
 from apps.core.audit import record_action
 from apps.core.engines.commands import refuse
@@ -98,8 +99,8 @@ def close_substituted(trade: Trade, request: FinancingRequest) -> int:
     """
     # Other live requests of the trade.
     others = FinancingRequest.objects.filter(trade=trade, status__in=LIVE).exclude(pk=request.pk)
-    # Closed for the record.
-    return others.update(status=FinancingRequest.Status.SUBSTITUTED)
+    # Closed for the record, with the time it was closed.
+    return others.update(status=FinancingRequest.Status.SUBSTITUTED, closed_at=timezone.now())
 
 
 def request_sentence(request: FinancingRequest, closed: int) -> str:

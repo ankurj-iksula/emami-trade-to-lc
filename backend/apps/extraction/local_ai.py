@@ -68,13 +68,27 @@ class LocalAIClient:
         """
         # Lines with outer spaces removed.
         lines = [line.strip() for line in text.splitlines() if line.strip()]
-        # One reading per field.
-        return [read_field(spec, lines) for spec in specs]
+        # One reading per field; the other fields' names tell which lines belong elsewhere.
+        return [read_field(spec, lines, names_except(specs, spec)) for spec in specs]
 
 
-def read_field(spec: FieldSpec, lines: list[str]) -> FieldReading:
+def names_except(specs: tuple[FieldSpec, ...], spec: FieldSpec) -> tuple[str, ...]:
+    """Purpose:  The labels and other names of every field except one.
+    Inputs:   specs - all fields of the document; spec - the field being read.
+    Output:   the names, in lower case.
+    Errors:   none.
+    Security: none.
+    Scope:    infra
+    """
+    # Names of the other fields only.
+    return tuple(
+        name.lower() for other in specs if other is not spec for name in (other.label, *other.synonyms)
+    )
+
+
+def read_field(spec: FieldSpec, lines: list[str], others: tuple[str, ...] = ()) -> FieldReading:
     """Purpose:  Find one field's value in the document lines.
-    Inputs:   spec - field to read; lines - document lines.
+    Inputs:   spec - field to read; lines - document lines; others - the other fields' names.
     Output:   the reading.
     Errors:   none.
     Security: labels are escaped before use in a pattern.
@@ -84,13 +98,59 @@ def read_field(spec: FieldSpec, lines: list[str]) -> FieldReading:
     names = sorted((spec.label, *spec.synonyms), key=len, reverse=True)
     # Try each name on each line.
     for name in names:
-        # Name at line start, then ":" or spaces, then the value.
-        pattern = re.compile(rf"^{re.escape(name)}\s*[:\-]?\s+(.+)$", re.IGNORECASE)
-        # First line that matches.
-        value = next((match.group(1).strip() for line in lines if (match := pattern.match(line))), "")
+        # First line labelled with this name.
+        value = value_after(name, lines, others)
         # Stop at the first name that finds a value.
         if value:
             # Found.
             return FieldReading(spec.key, value, MATCH_CONFIDENCE)
     # Not found.
     return FieldReading(spec.key, "", 0.0)
+
+
+def value_after(name: str, lines: list[str], others: tuple[str, ...]) -> str:
+    """Purpose:  The value of the first line labelled with one name.
+    Inputs:   name - a field name; lines - document lines; others - the other fields' names.
+    Output:   the value, or "" when no line is labelled with the name.
+    Errors:   none.
+    Security: the name is escaped before use in a pattern.
+    Scope:    infra
+    """
+    # Name at line start, then an optional ":" or "-", then spaces, then the value.
+    pattern = re.compile(rf"^{re.escape(name)}(\s*[:\-])?\s+(.+)$", re.IGNORECASE)
+    # Matching lines that are not labelled for another field.
+    found = (
+        match for line in lines if (match := pattern.match(line)) and not belongs_elsewhere(match, others)
+    )
+    # First value.
+    return next((match.group(2).strip() for match in found), "")
+
+
+def belongs_elsewhere(match: re.Match, others: tuple[str, ...]) -> bool:
+    """Purpose:  Tell whether a matched line is really labelled for another field.
+    Inputs:   match - the line matched by a field name; others - the other fields' names.
+    Output:   True when the line starts with a longer name of another field ("Seller Address"
+              for "Seller"), or when the name is followed by another field's name with no ":" in
+              between ("Commodity origin: ..." is the origin, not the commodity).
+    Errors:   none.
+    Security: names are escaped before use in a pattern.
+    Scope:    infra (commodity is never read from an origin line)
+    """
+    # Whole line and the text after the name, in lower case.
+    line, rest = match.string.lower(), match.group(2).lower()
+    # A longer label of another field at the line start.
+    longer = any(len(other) > match.start(2) and line.startswith(other) for other in others)
+    # Either a longer label, or another field's name right after this name with no separator.
+    return longer or (match.group(1) is None and starts_with_name(rest, others))
+
+
+def starts_with_name(text: str, names: tuple[str, ...]) -> bool:
+    """Purpose:  Tell whether a text starts with one of the names as a whole word.
+    Inputs:   text - lower-case text; names - lower-case names.
+    Output:   True when it does.
+    Errors:   none.
+    Security: names are escaped before use in a pattern.
+    Scope:    infra
+    """
+    # Whole word only, so "originally" is not "origin".
+    return any(re.match(rf"{re.escape(name)}\b", text) for name in names)

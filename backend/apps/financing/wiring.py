@@ -5,10 +5,12 @@ kind and adds the screen section (ADR-001).
 Scope: SOW step 4, BRD S4-A01..S4-A08
 """
 
+from functools import partial
+
 from apps.core.engines.commands import Command, fixed_area, register
 from apps.core.roles import Area
 from apps.extraction import routing
-from apps.financing import allocation, approval, quote_edit, quotes, records, rfq
+from apps.financing import allocation, approval, closed, closed_view, quote_edit, quotes, records, rfq
 from apps.financing.sections import financing_section
 from apps.mailbox.models import DocumentKind
 from apps.trades import steps
@@ -40,8 +42,8 @@ def register_step() -> None:
     area = fixed_area(Area.FINANCING)
     # Commands.
     for name, handler, required, brd in COMMANDS:
-        # One registration each.
-        register(Command(name, area, handler, required, brd))
+        # One registration each; no command may change a closed request.
+        register(Command(name, area, partial(closed.run_open, handler), required, brd))
     # Step rules: set attributes, never replace the object.
     rules = steps.RULES[4]
     # Readiness for approveAllocation and approveStep 4 alike.
@@ -54,5 +56,7 @@ def register_step() -> None:
     steps.RULES[3].on_approved.append(records.create_on_vessel_approval)
     # Bank replies.
     routing.register(DocumentKind.BANK_QUOTE, quotes.on_bank_quote)
-    # Screen section.
+    # Screen sections: the shown request, then the earlier closed ones.
     register_section(financing_section)
+    # Closed requests of a replaced vessel.
+    register_section(closed_view.closed_section)
