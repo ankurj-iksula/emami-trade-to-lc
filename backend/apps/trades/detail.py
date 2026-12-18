@@ -54,16 +54,16 @@ def register_section(builder: Callable[[Trade, object], dict]) -> None:
     SECTIONS.append(builder)
 
 
-def as_number(value) -> float:
+def as_number(value) -> float | None:
     """Purpose:  Turn a stored number (or empty) into a plain number for the screens.
     Inputs:   value - a Decimal, number or None.
-    Output:   the number, 0 when empty.
+    Output:   the number, or None when nothing was read (the screen says "Not found yet").
     Errors:   none.
     Security: none.
     Scope:    ADR-001
     """
-    # Empty values show as zero.
-    return float(value) if value is not None else 0.0
+    # An empty value stays empty: a zero would look like a real figure.
+    return float(value) if value is not None else None
 
 
 def shipment_text(trade: Trade) -> str:

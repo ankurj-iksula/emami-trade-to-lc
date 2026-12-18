@@ -146,6 +146,22 @@ def sample_file(samples: Path, relative: str) -> tuple[str, bytes]:
     return path.name, path.read_bytes()
 
 
+def arrival(row: dict) -> datetime:
+    """Purpose:  The time a demo email arrived.
+    Inputs:   row - a seed row with "arrives" (ISO time with its zone), or "minutes_after_start".
+    Output:   the arrival time, with its time zone.
+    Errors:   KeyError when the row has neither; ValueError when "arrives" is not an ISO time.
+    Security: local only (DEBUG); the seed file lives outside the repository.
+    Scope:    tooling; D26
+    """
+    # A row with its own time belongs to a trade with current dates.
+    if "arrives" in row:
+        # ISO time, for example 2026-12-14T10:05:00+05:30.
+        return datetime.fromisoformat(row["arrives"])
+    # Otherwise the sample trade's clock.
+    return START + timedelta(minutes=row["minutes_after_start"])
+
+
 def demo_email(row: dict, index: int, samples: Path) -> bytes:
     """Purpose:  Build one demo email from a seed row, with its sample files attached.
     Inputs:   row - the email row; index - its position (for a stable Message-ID); samples - folder.
@@ -165,7 +181,7 @@ def demo_email(row: dict, index: int, samples: Path) -> bytes:
     # Stable id, so a second run stores nothing twice.
     message["Message-ID"] = f"<demo-{index}@trade-lc.local>"
     # Arrival time.
-    message["Date"] = format_datetime(START + timedelta(minutes=row["minutes_after_start"]))
+    message["Date"] = format_datetime(arrival(row))
     # Body.
     message.set_content(row["body"])
     # Sample files.
