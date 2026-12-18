@@ -2,8 +2,8 @@
 
 The BRD raised 130 open questions for Emami. The owner decided that the build does not wait for the answers.
 For every question, the build follows a default: the safest option that fits the 9 June scope and the Final decisions
-D12 to D22 in the project register. Emami can change any default later; a changed default is then a change to the BRD
-row and to the build.
+D12 to D22 in the project register. The owner accepted every default on 18 December 2026 (D28), so each one is now how
+the application must work. Emami can still change one later; that is then a change to the BRD row and to the build.
 
 How each default was chosen, in this order:
 
