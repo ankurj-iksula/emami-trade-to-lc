@@ -1,22 +1,19 @@
 # Morning report: Trade to LC build
 
-Branch: `feat/app-foundation`. It is committed on this computer and is not merged to main. It is not pushed to GitHub yet: the push waits for your approval.
+Last updated: 18 December 2026.
+
+Branch: `feat/app-foundation`, not merged to main. The first build is on GitHub. The work of 18 December (sections 2 to 7) is committed on this computer only: the next push waits for your approval.
 
 ## 1. What you can open now
 
-The whole application runs on this computer with the sample trade loaded:
-
 - Backend: http://localhost:8000/api (Django)
-- Screens: http://localhost:5174 (React, live mode, talking to the backend)
-- Sign in as `trade.user`. The other demo users are `trade.approver`, `treasury.user`, `finance.user`,
-  `impex.user`, `audit.user` and `admin`. All of them use the demo password in `backend/.env`
-  (`DEMO_PASSWORD`). That file is on this computer only and is not in git.
+- Screens: http://localhost:5174 (React, talking to the backend)
 
-The sample trade is built from the four sample emails: the trade confirmation with its PDF, the vessel
-nomination with its Q88, the sales contract with its PDF, and one bank quote. The sample files are read
-from the client folder outside the repository. No client file is copied into git.
+The database on this computer still holds two test trades and test users, because the screens are being checked with them. They are not part of the application. A new installation starts empty.
 
-## 2. How to run it again
+## 2. How to start it from empty
+
+The application has no demo data (D27). Suppliers, banks, bank documents, commodities, ports, vessels, users and settings come from you: on the Admin screens, or from the Excel file in one go.
 
 Run these from the repository folder, one at a time.
 
@@ -32,23 +29,27 @@ cd backend
 .\.venv\Scripts\python.exe manage.py setup_schedules
 ```
 
+Make the first full administrator. The command asks for the password:
+
 ```powershell
-.\.venv\Scripts\python.exe manage.py seed_demo
+.\.venv\Scripts\python.exe manage.py createsuperuser
 ```
+
+Check the filled Excel file. This saves nothing and lists each problem by sheet and row:
+
+```powershell
+.\.venv\Scripts\python.exe manage.py load_masters "PATH\TO\Emami_Questions_and_Masters.xlsx" --files "FOLDER\WITH\THE\WORD\FORMS" --check
+```
+
+Run the same command without `--check` to load it. With one wrong cell, nothing is saved. A second load changes the records and does not double them.
+
+Start the backend:
 
 ```powershell
 .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
 ```
 
-In a second terminal, from the repository folder:
-
-```powershell
-$env:VITE_API_MODE='live'; & 'frontend/node_modules/.bin/vite.cmd' frontend --port 5174 --strictPort
-```
-
-`seed_demo` only runs with `DJANGO_DEBUG=true`. It needs `DEMO_PASSWORD`, `DEMO_SEED_FILE` and
-`SAMPLES_DIR` in `backend/.env`. To start again from an empty database, stop the backend, delete
-`backend/dev.sqlite3` and run the commands again.
+The steps for a server are in `docs/DEPLOY.md`.
 
 ## 3. What works, step by step
 
@@ -73,8 +74,11 @@ by a user, and the next step opens only after that.
   with the LC number.
 - **Step 6, reports.** The MIS screen, the 10 reports, scheduled reports and the Excel export of every
   list run on the server.
-- **Admin.** Users and roles, the masters (suppliers, banks, commodities, ports, templates, settings)
-  and the audit log.
+- **Admin.** Users and roles, the masters (suppliers, banks and their documents, commodities, ports,
+  vessels), the settings (LC applicant, RFQ copy address, reference rates, class societies, OGL statuses,
+  confidence limits, vessel checks, RFQ email) and the audit log.
+- **Sign-in.** Microsoft Entra ID when its keys are filled; only users an administrator added get in.
+  Failed password tries are limited. The Django admin pages are off on a server.
 
 ## 4. What runs on local stand-ins
 
@@ -88,28 +92,28 @@ service with no code change.
 | Reading PDF and image text | pypdf and python-docx | Azure AI Document Intelligence |
 | File storage | `backend/media` | Azure Blob Storage |
 | PDF of the LC pack | The Word file only | Gotenberg |
-| Sign-in | Local user name and password | Entra ID |
+| Sign-in | Local user name and password | Entra ID (built; needs Emami's app registration) |
 | Background jobs | Run at once (`Q_SYNC=true`) | django-q2 worker (`manage.py qcluster`) |
 
-The rule-based reader is weaker than Azure OpenAI. On the sample TC it reads the commodity as the origin
-line. A user can correct it in review, as the BRD asks.
+The rule-based reader is weaker than Azure OpenAI. A user can correct each field in review, as the BRD asks.
 
 ## 5. Checks
 
-All of these were run on the final code before the push.
-
-| Check | Result |
+| Check | Result on 18 December |
 |---|---|
-| Backend tests (pytest) | 142 passed |
+| Backend tests (pytest) | 200 passed |
 | Lint (ruff) | Clean |
-| Coding standard checker | 174 files, 0 findings; its own self-test 14/14 |
-| Django system check | No issues |
+| Coding standard checker | 189 files, 0 findings |
 | Missing database migrations | None |
-| Screens: TypeScript check | 0 errors |
-| Screens: production build | Passes |
+| Start on an empty database | Works; the first administrator can open the masters and settings |
+| Master Excel file | Every sheet is read; it is not filled yet, so no real data has been loaded |
 | Test documents | 306 BRD rows, 248 in this build, 511 test cases (475 automated, 36 manual). Every in-build row has a case. |
+| Screens: TypeScript check and build | To be run again when the screens for D27 are finished |
+| Docker deployment pack | Written, never run: Docker is not on this computer |
 
-Two reviews ran on the finished code, and their fixes are in the branch.
+One test about closed financing requests failed once in a full run and passed in every run after it. Some lists had no fixed order when two records had the same time; that is fixed. I could not prove it was the cause.
+
+Two reviews ran on the first build, and their fixes are in the branch. The work of 18 December has tests but no second review.
 
 - **Code review:** 12 findings, all fixed with tests. The main ones:
   - A rejected TC or contract could still be approved.
@@ -133,26 +137,19 @@ assumption. Emami can change any default later.
 
 ## 7. What is left
 
-- **Sign-in with Entra ID is not built yet.** Sign-in is by user name and password, the Django admin
-  pages are on, and there is no limit on failed sign-ins. This must be done before Emami's users go
-  live.
-- **The real Azure and Microsoft 365 services are not connected.** The code is ready for them. Each
-  one needs its keys in `backend/.env` and a test against Emami's own tenant.
+- **The screens for D27.** The design session is removing the sample data from the screens and adding the new
+  settings. The larger screenshots for your review come after that.
+- **Your answers and masters.** The Excel file `Emami_Questions_and_Masters.xlsx` holds the open questions, the
+  server settings and the master sheets. The workshop needs real suppliers, banks, users and emails loaded.
+- **The web address** for the workshop server.
+- **The Entra ID app registration** in Emami's tenant. Sign-in is built but has not been tried against a real
+  tenant.
+- **The real Azure and Microsoft 365 services are not connected.** The code is ready for them. Each one needs
+  its keys and a test against Emami's own tenant.
+- **A first run of the deployment pack** on a server with Docker.
 - **Reading quality.** The local reader misses some fields, as noted in section 4. Every field can be
   corrected on screen.
 - **Stricter TC and contract matching.** A text line that adds a number, or writes a date in another
   format, now shows as a difference for the user to decide. This was done on purpose, to be safe.
-- **Screen items parked by the design session:**
-  - supplier lists for fields 46A and 47A
-  - bank text for fields 48, 71B and 78
-  - who sent a pack, and when
-  - the LC submitted and sent dates on the MIS rows
-  - a "closed" state for financing
-  - the list of changes in a pending revision
-  - an Excel export of the MIS measures card
-- **Demo data in git.** The screen demo data first used some values copied from the sample documents,
-  real Emami staff names and real email addresses. They were replaced with made-up values and role
-  names in every commit before the push, so no earlier commit holds them.
 - **Sample values in the BRD.** The BRD, the process map and the test cases quote values from the sample
-  trade as acceptance examples, as you reviewed them. The code, the tests and the screen demo data use
-  made-up values only.
+  trade as acceptance examples, as you reviewed them. The code and the tests use made-up values only.
