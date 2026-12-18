@@ -9,8 +9,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework.request import Request
 from rest_framework.response import Response
 
+from apps.core.auditlog import newest_rows
 from apps.core.errors import AccessDenied
-from apps.core.models import AuditEntry
 from apps.core.names import display_name
 from apps.core.roles import (
     CHANGE_RULES,
@@ -23,8 +23,6 @@ from apps.core.roles import (
     roles_of,
 )
 
-# Most audit rows the audit list returns.
-AUDIT_LIMIT = 500
 # Screen access areas (frontend Area) and the rule areas each one follows in roles.py; the mailbox
 # belongs to step 1 (roles.py), and "trade" covers steps 1 and 2.
 FRONT_AREAS = {
@@ -217,58 +215,20 @@ def require_audit_view(user) -> None:
         raise AccessDenied(code="AUDIT_VIEW_DENIED", message="You do not have access to view this.")
 
 
-def changed_value(row: AuditEntry) -> dict:
-    """Purpose:  The field a row is about, with its value before and after.
-    Inputs:   row - the stored audit row.
-    Output:   {field, from, to}, or {} when the row is not about one field.
-    Errors:   none.
-    Security: for the audit log only; never sent with a trade's open history.
-    Scope:    BRD S2-A05, S5-A08
-    """
-    # Not a changed field.
-    if not row.field:
-        # Nothing to add.
-        return {}
-    # An empty value is null.
-    return {"field": row.field, "from": row.old_value or None, "to": row.new_value or None}
-
-
-def audit_row(row: AuditEntry) -> dict:
-    """Purpose:  One audit row in the AuditEntry shape {t, who, what, ref, field?, from?, to?}.
-    Inputs:   row - the stored audit row with its actor.
-    Output:   the screen dict.
-    Errors:   none.
-    Security: OWASP A09 - read only; changed values are shown in this log only.
-    Scope:    BRD S6-F17
-    """
-    # The system acts with no user.
-    who = display_name(row.actor, "System")
-    # Trade id when the row belongs to a trade, else the record.
-    ref = row.trade_ref or f"{row.record_type} {row.record_id}"
-    # Screen shape.
-    return {
-        "t": row.created_at.isoformat(timespec="minutes"),
-        "who": who,
-        "what": row.note or row.action,
-        "ref": ref,
-    } | changed_value(row)
-
-
 @api_view(["GET"])
 def audit_list(request: Request) -> Response:
     """Purpose:  The audit log, newest first, for the audit page.
     Inputs:   request - GET.
     Output:   list of AuditEntry dicts (at most 500).
     Errors:   AccessDenied for users who are neither Audit nor administrators.
-    Security: OWASP A01 - Audit role and administrators only; A09 read only.
+    Security: OWASP A01 - Audit role and administrators only; A09 read only; quote values only for
+              financing viewers (Q-S6-A06-1).
     Scope:    BRD S6-F17; API_CONTRACT GET /audit
     """
     # Audit role or admin.
     require_audit_view(request.user)
-    # Newest rows with their actors.
-    rows = AuditEntry.objects.select_related("actor").order_by("-created_at", "-pk")[:AUDIT_LIMIT]
-    # Screen shape.
-    return Response([audit_row(row) for row in rows])
+    # Newest rows in the screen shape.
+    return Response(newest_rows(request.user))
 
 
 def access_of(areas: tuple[Area, ...], role: Role) -> str:
