@@ -199,6 +199,22 @@ def goods(ctx: Context) -> str:
     return ", ".join(part for part in parts if part)
 
 
+def tenor_text(days: int | None) -> str:
+    """Purpose:  The tenor for field 42C.
+    Inputs:   days - usance days, 0 at sight, None when not known.
+    Output:   the text.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S5-F08; decision D31 (days count from the bill of lading)
+    """
+    # Not known.
+    if days is None:
+        # Empty field.
+        return ""
+    # Usance or sight.
+    return f"{days} days from BL date" if days else "At sight"
+
+
 def bank_text(app) -> str:
     """Purpose:  The issuing bank with its SWIFT code (42A).
     Inputs:   app - the LC application.
@@ -217,9 +233,9 @@ def bank_text(app) -> str:
 GETTERS = {
     "expiry": lambda c: iso(c.app.expiry_date),
     "applicant": lambda c: setting("lc_applicant"),
-    "amount": lambda c: f"{c.app.currency} {money(c.app.amount)}",
-    "amountWords": lambda c: amount_in_words(c.app.amount, c.app.currency),
-    "tenor": lambda c: f"{c.app.tenor_days} days" if c.app.tenor_days else "",
+    "amount": lambda c: f"{c.app.currency} {money(c.app.amount)}" if c.app.amount else "",
+    "amountWords": lambda c: amount_in_words(c.app.amount, c.app.currency) if c.app.amount else "",
+    "tenor": lambda c: tenor_text(c.app.tenor_days),
     "drawee": lambda c: bank_text(c.app),
     "latestShipment": lambda c: iso(last_shipment_day(c.contract)) or c.contract.get("latestShipment", ""),
     "goods": goods,

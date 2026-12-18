@@ -234,10 +234,10 @@ def remove_empty(trade: Trade) -> None:
     Output:   none.
     Errors:   none.
     Security: OWASP A09 - the removal is in the audit log.
-    Scope:    default Q3 (no empty trade stays in the lists)
+    Scope:    default Q3 (no empty trade stays in the lists); decision D33
     """
-    # A TC or a vessel still needs the trade.
-    if hasattr(trade, "confirmation") or trade.nominations.exists():
+    # A TC, a vessel or an LC line still needs the trade.
+    if hasattr(trade, "confirmation") or trade.nominations.exists() or trade.lc_lines.exists():
         # Kept.
         return
     # History line before it goes.

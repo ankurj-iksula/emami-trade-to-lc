@@ -248,7 +248,7 @@ def two_trades(banks):
         # A contract with a difference, not confirmed.
         contract_for(trade, "pending").reconciliation.create(label="Price", outcome="variance")
         # Line, quote and LC.
-        lc_for(trade, banks[0], allocation=line_for(trade, banks[0], funding_code="FC"))
+        lc_for(trade, banks[0], line=line_for(trade, banks[0], funding_code="FC"))
         # An action.
         record_action(None, "TEST", trade, "Did a test")
     # Confirmed one first.
@@ -282,14 +282,14 @@ def test_bank_and_status_filters_hold_for_the_row_itself(treasury, banks):
     """A trade with two banks gives only the LC, or quote, of the bank and status asked for."""
     # One trade, two lines.
     trade = trade_with()
-    # A sent LC and a draft.
-    for bank, status in zip(banks, ("sent", "draft"), strict=True):
+    # An LC at the bank and a draft.
+    for bank, status in zip(banks, ("given", "draft"), strict=True):
         # Line with a quote, and its LC.
-        lc_for(trade, bank, status, allocation=line_for(trade, bank, funding_code=f"FC {bank.name}"))
+        lc_for(trade, bank, status, line=line_for(trade, bank, funding_code=f"FC {bank.name}"))
     # A parked draft never shows.
     lc_for(trade, banks[1], "cancelled")
     # Filters and the bank they leave.
-    cases = (({"bank": str(banks[1].pk)}, "Test Bank Q"), ({"status": "Sent to bank"}, "Test Bank P"))
+    cases = (({"bank": str(banks[1].pk)}, "Test Bank Q"), ({"status": "Given to bank"}, "Test Bank P"))
     # LC register, then quotes.
     for report in ("R5", "R4"):
         # Each filter.
@@ -306,9 +306,9 @@ def secret_terms(banks):
     # Trade with terms.
     trade = trade_with()
     # Line and quote.
-    line = line_for(trade, banks[0], funding_code=SECRET, confirmation_cost_pct=COST)
+    line = line_for(trade, banks[0], funding_code=SECRET, rate=f"{COST}%")
     # LC with the same terms.
-    lc_for(trade, banks[0], allocation=line, funding_code=SECRET, confirmation_pct=COST)
+    lc_for(trade, banks[0], line=line, funding_code=SECRET, confirmation_pct=COST)
     # Treasury changed the terms; the values are in the audit trail.
     change = Change("Set the funding code", "Quote: funding code", "OLD", SECRET)
     # Audit row.
@@ -374,16 +374,14 @@ def test_edited_fields_report_covers_every_document(treasury, banks):
     # Trade with a TC.
     trade = trade_with({"price": "USD 1"})
     # Quote reading.
-    line_for(
-        trade, banks[0], extraction=reading("bank_quote", {"funding_code": "FC"}), edits={"fundingCode": {}}
-    )
+    line_for(trade, banks[0], extraction=reading("bank_quote", {"funding_code": "FC"}), edits={"conf": "old"})
     # Vessel reading.
     trade.nominations.update(extraction=reading("vessel_nomination", {"eta": "x"}))
     # File.
     table = table_of(treasury, "/api/reports/R10/excel", {})
     # Documents and edits.
     assert dict(zip(column_of(table, "Document"), column_of(table, "Fields edited"), strict=True)) == {
-        "Bank quote": 1,
+        "Funding quote": 1,
         "Trade confirmation": 0,
         "Vessel nomination": 0,
     }

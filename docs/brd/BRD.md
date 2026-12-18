@@ -45,9 +45,9 @@ Emami has not set numeric targets. The build records the measures in section 7 s
    extracted and shown for review, with no retyping.
 2. Differences between the TC and the contract are shown field by field, and a person decides on each.
 3. The vessel is checked against a stated checklist, and every follow-up email is linked to its vessel.
-4. Treasury allocates banks, sends RFQs and compares quotes in one place, and the approved figures
-   flow into the LC without retyping.
-5. One click produces the full bank-specific LC document set for each bank tranche.
+4. Finance's LC plan is read from its Excel with no retyping, each LC line gets its funding quote and the
+   go-ahead of finance in one place, and the figures flow into the LC.
+5. One click produces the full bank-specific LC document set for each LC line.
 6. Management sees one consolidated view across all steps, with Excel export.
 
 ## 3. Non-goals (stated in the scope, the proposal or the register)
@@ -66,7 +66,7 @@ Emami has not set numeric targets. The build records the measures in section 7 s
 | User | What they do in the system |
 |---|---|
 | Trade team | Reviews TC, contract and vessel extractions; decides on variances; approves vessels; prepares LC drafts |
-| Treasury | Allocates quantity across banks; sends RFQs; reviews and approves quotes |
+| Treasury | Emails the LC plan; checks the quotes; gives the go-ahead for each LC line |
 | Finance team | Receives the contract for LC work (scope Step 2, line 8); with Treasury, owns financing (Step 4) and maintains the masters (default for Q14) |
 | Approval authority | Approves or returns the LC pack (scope Step 5, line 17); one level, a user with change rights on the LC area who did not prepare the pack (default for Q10) |
 | Management and analyst | Use MIS, comparisons and Excel export |
@@ -82,9 +82,9 @@ Emami has not set numeric targets. The build records the measures in section 7 s
   items flagged, so that I approve only a vessel that meets Emami's rules.
 - As a Trade team member, I want every ETA, port and discharge email linked to its vessel
   automatically, so that I see the voyage on one timeline.
-- As a Treasury user, I want to split the quantity across banks, send RFQs and compare the replies side
-  by side, so that I approve funding without building an Excel sheet.
-- As a Trade team member, I want one LC draft per bank tranche with the full document set filled, so
+- As a Treasury user, I want to keep planning in my own Excel and have every new version read by the system,
+  so that nobody types the plan again and I only check the quotes and give the go-ahead.
+- As a Trade team member, I want one LC draft for each LC line with the full document set filled, so
   that I only check and edit exceptions.
 - As an approval authority, I want to approve or return an LC pack with a reason, so that the decision
   is recorded.
@@ -111,9 +111,9 @@ Rows by kind and step:
 | Total | 29 | 26 | 34 | 40 | 71 | 41 | 65 | 306 |
 
 - Rows: 306. In the build: 248. Not in the build: 37. Not a build item: 21.
-- Acceptance criteria: 570, on the 248 rows in the build.
+- Acceptance criteria: 597, on the 248 rows in the build.
 - Open questions: 130, of which 63 are blocking and 67 are not. Each has a default the build follows (section 8).
-- Rows with a conflict between sources: 67 (section 9).
+- Rows with a conflict between sources: 78 (section 9).
 <!-- SUMMARY:END -->
 
 ## 7. Measures
@@ -165,30 +165,30 @@ Blocking questions and the default the build follows:
 
 **Step 4: Financing quotation**
 
-- **Q9.** Must the bank split equal the contract quantity exactly, or may it use the tolerance? Default: The bank split total must be within the contract quantity plus or minus the contract tolerance.
-- **Q-S4-A01-1.** Create the Financing Request when the vessel is approved, or only when contract and vessel are both approved? Default: The Financing Request is created only when both the contract (Step 2) and the vessel (Step 3) are approved.
-- **Q-S4-A02-1.** One contract on more than one vessel: does each bank split total the full contract quantity? Default: For a contract shipped on more than one vessel, Treasury enters the quantity for each vessel's Financing Request, and the requests together must stay within the contract quantity plus tolerance.
-- **Q-S4-A03-1.** Which banks receive an RFQ: issuing, confirming or reimbursing, and can one line need more than one quote? Default: One RFQ goes to each bank on the allocation, and that bank is the one that will issue the LC for the tranche, as Step 5 uses it (S5-F07).
-- **Q-S4-A04-1.** How is a bank's reply matched to its Financing Request? Default: A bank reply is matched by the email thread of the RFQ, else by the RFQ reference in the subject, else Treasury links it or types the quote by hand.
-- **Q-S4-A06-1.** Is Treasury approval given by one person, or checked by a second person? Default: One approval level: a user with change rights on the financing area enters the allocation, and a different user with the same rights approves it, as for the LC pack (Q10).
-- **Q-S4-F03-1.** What is the funding code, which document carries it, and what does it look like? Default: The funding code is recorded as the bank writes it and is never created by the system, and a bank line without one cannot be approved.
-- **Q-S4-F04-1.** Is the confirmation cost stored as percent or basis points, per year or for the full tenor? Default: The confirmation cost is stored as a percent per year, as the real bank quotes give it, and is also shown in basis points.
-- **Q-S4-F08-1.** The quote validity date has passed before approval: approve anyway, or request a new quote? Default: An allocation that uses an expired quote cannot be approved.
-- **Q-S4-M01-1.** Which RFQ template and contacts does each bank use, and who keeps them current? Default: Each bank's RFQ email template and contact addresses are kept in the Bank Master, and no RFQ can be sent to a bank until both are there.
-- **Q-S4-W03-1.** Who sends the RFQs and who may approve the quotes: Treasury, Finance, or both? Default: A user with change rights on the financing area (Treasury and Finance, as in the current role matrix, Q14) prepares and sends the RFQs and approves the quotes.
+- **Q9.** Must the bank split equal the contract quantity exactly, or may it use the tolerance? Default: The LC lines of a contract together must be within the contract quantity plus or minus the contract tolerance.
+- **Q-S4-A01-1.** Create the Financing Request when the vessel is approved, or only when contract and vessel are both approved? Default: No Financing Request is created. The financing of a trade is its LC lines, and finance works on them at any time, also while Steps 1 to 3 are open (decisions D31 and D33).
+- **Q-S4-A02-1.** One contract on more than one vessel: does each bank split total the full contract quantity? Default: Each LC line can name its own vessel. The LC lines of a contract together must be within the contract quantity plus or minus its tolerance, on whatever vessels they are (decision D31).
+- **Q-S4-A03-1.** Which banks receive an RFQ: issuing, confirming or reimbursing, and can one line need more than one quote? Default: Finance asks the banks from the system: it chooses the LC lines, the bank and the parts, sees the email and sends it (decision D35).
+- **Q-S4-A04-1.** How is a bank's reply matched to its Financing Request? Default: The quote email of finance is matched by the LC line number in it, else by the contract number, else by the email thread of the request, else by LC bank, supplier, vessel, amount and quantity when exactly one line fits.
+- **Q-S4-A06-1.** Is Treasury approval given by one person, or checked by a second person? Default: One level: a user of Treasury or Finance gives the go-ahead for each LC line (decision D34).
+- **Q-S4-F03-1.** What is the funding code, which document carries it, and what does it look like? Default: The funding code is recorded as finance or the bank writes it and is never created by the system.
+- **Q-S4-F04-1.** Is the confirmation cost stored as percent or basis points, per year or for the full tenor? Default: The rate of each part is stored as it was written, for example 'SOFR + 0.90%'.
+- **Q-S4-F08-1.** The quote validity date has passed before approval: approve anyway, or request a new quote? Default: Finance cannot give the go-ahead on a quote that has ended or that ends before the LC date.
+- **Q-S4-M01-1.** Which RFQ template and contacts does each bank use, and who keeps them current? Default: Each bank's contact address and its own RFQ text, if it has one, are kept in the Bank Master, beside one shared text.
+- **Q-S4-W03-1.** Who sends the RFQs and who may approve the quotes: Treasury, Finance, or both? Default: Only Treasury or Finance can send a request to a bank, after seeing the email (decision D35).
 
 **Step 5: LC preparation**
 
 - **Q10.** Who approves the LC pack, and is it one level or more? Default: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it.
 - **Q12.** How does the LC number reach the system after the bank issues the LC? Default: The user types the LC number and the issue date after the bank issues the LC.
-- **Q13.** Which statuses does LC Status have? Default: LC Status has five values: Draft, Submitted for approval, Approved, Sent to bank and Issued.
+- **Q13.** Which statuses does LC Status have? Default: LC Status has five values: Draft, Submitted for approval, Approved, Given to bank and Issued.
 - **Q14.** Who does what between the Trade team and the Finance team in Step 5? Default: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything.
-- **Q-S5-A02-1.** 'Create LC' is selected again for a contract that already has drafts: block, replace or add? Default: It is blocked while live drafts exist for the contract; to make new drafts, the user first cancels the existing ones, which are kept as cancelled, not deleted.
-- **Q-S5-A03-1.** Treasury changes an approved allocation after LC drafts exist: what happens to the drafts? Default: The drafts already made are put on hold and flagged; they are not changed or deleted.
-- **Q-S5-A04-1.** The issuing bank has no document templates: stop LC creation or mark missing documents? Default: LC creation stops for that bank's tranche, with a message naming the missing templates.
+- **Q-S5-A02-1.** 'Create LC' is selected again for a contract that already has drafts: block, replace or add? Default: There is no 'Create LC' action. Every LC line that is linked to a trade and has a bank has one LC draft, which the system makes and keeps up to date, so a second one cannot exist.
+- **Q-S5-A03-1.** Treasury changes an approved allocation after LC drafts exist: what happens to the drafts? Default: The draft follows its LC line. A change of bank, quantity, rate or payment removes the go-ahead, the documents made and the values typed in the draft; the expiry date stays.
+- **Q-S5-A04-1.** The issuing bank has no document templates: stop LC creation or mark missing documents? Default: The documents of that line cannot be made, with a message naming the missing templates.
 - **Q-S5-A04-2.** Which vessel data goes into which LC documents? Default: Vessel name and IMO number are filled in every document whose bank template has a place for them.
 - **Q-S5-A05-2.** Where do the texts for 46A, 47A, 48, 71B and 78 come from? Default: Documents required (46A) and additional conditions (47A) come from the Supplier Master clauses, and presentation period (48), charges (71B) and instructions (78) come from the issuing bank's template.
-- **Q-S5-A08-1.** Which LC draft fields may the user edit, and which stay as taken from their source? Default: The quantity, price, LC amount, currency, issuing bank, funding code and confirmation cost cannot be edited on the draft; to change them, the earlier step is reopened.
+- **Q-S5-A08-1.** Which LC draft fields may the user edit, and which stay as taken from their source? Default: The quantity, price, LC amount, currency, issuing bank, funding code and confirmation cost cannot be edited on the draft; they are changed on the LC line or its quote.
 - **Q-S5-F08-1.** Which banks' SWIFT codes are covered, and where does the nominated bank's code come from? Default: The SWIFT Code field covers every bank named in the LC (issuing, advising and confirming, reimbursing), with codes from the Bank Master.
 - **Q-S5-F11-1.** Which contract date fills the latest shipment date (44C), and how is the extension clause handled? Default: The latest shipment date is the last day of the contract shipment period.
 - **Q-S5-F12-1.** Does the system work out the expiry date from the contract rule, or does the user enter it? Default: The user enters the expiry date, with the contract's expiry rule shown next to the field; the system does not work the date out from the rule.
@@ -197,20 +197,20 @@ Blocking questions and the default the build follows:
 - **Q-S5-F18-1.** What values can OGL Status take, and where does the value come from? Default: The user sets the OGL status on each draft, and the system never fills it on its own.
 - **Q-S5-F19-1.** How is the insurance value on the insurance declaration worked out? Default: The user enters the insurance value on each draft, and the system does not calculate it.
 - **Q-S5-F22-1.** The contract's supplier has no standard clauses in the Supplier Master: what happens? Default: LC creation is blocked for that supplier until the admin adds its standard clauses in the Supplier Master.
-- **Q-S5-X04-1.** Is the approved LC pack emailed to the bank automatically, or when a user sends it? Default: The pack is emailed only when a user with change rights on the LC area presses send after seeing the email draft, never automatically on approval.
+- **Q-S5-X04-1.** Is the approved LC pack emailed to the bank automatically, or when a user sends it? Default: The documents are printed, signed and given to the bank by hand, and a user records the date, which locks the line (decision D36).
 
 **Step 6: MIS and reporting**
 
 - **Q15.** Which 'on-time vs delayed' measure do supplier statistics use? Default: On time means the vessel ETD (or the first load date) is on or before the last day of the contract shipment period.
-- **Q-S6-A01-1.** Does the 'Status' filter mean LC Status or the status of each step's record? Default: Status means the LC Status (Draft, Submitted for approval, Approved, Sent to bank, Issued).
-- **Q-S6-A02-1.** Consolidated view: one row per trade, or one row per bank tranche (LC)? Default: One row per bank tranche, as in the scope's sample sheet ('Allocation per Bank').
-- **Q-S6-A03-1.** Which LCs are counted in LC counts and values? Default: Only LCs with status Approved, Sent to bank or Issued are counted.
+- **Q-S6-A01-1.** Does the 'Status' filter mean LC Status or the status of each step's record? Default: Status means the LC Status (Draft, Submitted for approval, Approved, Given to bank, Issued).
+- **Q-S6-A02-1.** Consolidated view: one row per trade, or one row per bank tranche (LC)? Default: One row for each LC line, as in the scope's sample sheet ('Allocation per Bank').
+- **Q-S6-A03-1.** Which LCs are counted in LC counts and values? Default: Only LCs with status Approved, Given to bank or Issued are counted.
 - **Q-S6-A03-2.** Is the average confirmation cost a simple average or weighted by LC amount? Default: A simple average across the counted LCs. The screen labels it as a simple average.
-- **Q-S6-A07-1.** How is a scheduled report delivered, to whom, and how often? Default: Scheduled reports are saved in the system for download only; they are not emailed (D17 covers only RFQ and LC pack emails).
+- **Q-S6-A07-1.** How is a scheduled report delivered, to whom, and how often? Default: Scheduled reports are saved in the system for download only; they are not emailed (reports are not among the emails the system sends, see Q-P-X20-1).
 - **Q-S6-A07-2.** Which reports (up to 10 to 12) does Emami want, with which columns and filters? Default: The build delivers the reports the scope names: the consolidated view, supplier-wise statistics, the bank-wise LC distribution, and the side-by-side supplier and bank comparisons.
 - **Q-S6-F08-1.** Is discharged quantity the sum of discharge events, and how is it split when trades share a vessel? Default: The discharged quantity is the sum of the discharge events linked to that trade.
 - **Q-S6-F17-1.** Which date stamps does MIS show, and which date does the 'Date range' filter use? Default: MIS shows a date stamp for each confirmation, approval and LC event, and the 'Date range' filter uses the date the TC email was received.
-- **Q-S6-M01-1.** Should MIS include records not yet confirmed by a user? Default: Only records confirmed by a user are included in MIS.
+- **Q-S6-M01-1.** Should MIS include records not yet confirmed by a user? Default: Only records confirmed by a user are included in MIS. MIS shows an LC line once finance released it, once it is at the bank, or when it is CAD.
 
 **Project terms**
 
@@ -247,12 +247,18 @@ Blocking questions and the default the build follows:
 | S3-A07 | P-M07 says the prototype design is the final design; D20 (Final) says the 9 June prototype screens are not approved and fresh production screens are designed. | D20 wins for the build. |
 | S3-M02 | S3-M02 and P-M18 assume the vessel name appears consistently; the sample follow-up emails write it in different forms (PM section 6 Step 3). The assumption is at risk; no source settles matching. | Default for Q-S3-F01-2: A follow-up email links on its own only on an exact vessel name match, ignoring case, spaces and a leading 'MT' or 'MV'; every other form goes to the unlinked list for a user. |
 | S4-O01 | The objective S4-O01 says this step "generates funding codes"; field S4-F03 says the funding code is bank-issued. | For the build, S4-F03 wins: the system captures the funding code from the bank and never creates one. |
-| S4-W03 | Proposal exclusion P-X20 lists outbound email as out of scope. Decision D17 (Final) puts outbound RFQ email in the build, sent through Microsoft Graph from the shared mailbox. | D17 wins for the build. |
+| S4-W01 | The scope says the approved contract and vessel are passed on before financing starts. Decision D33 (Final, meeting of 18 December 2026) changed this. | D33 wins for the build. |
+| S4-W02 | The scope says Treasury splits each contract across banks inside the system. Decision D31 (Final, meeting of 18 December 2026) changed this. | D31 wins for the build. |
+| S4-W03 | Proposal exclusion P-X20 lists outbound email as out of scope. Decision D17 (Final) puts outbound RFQ email in the build, sent through Microsoft Graph from the shared mailbox. The scope says an RFQ email goes to each nominated bank. Decision D34 (Final, meeting of 18 December 2026) changed this. Finance sends the request from the system after seeing it (D35). | D17 wins for the build. D34 wins for the build. |
+| S4-D01 | The scope says the Treasury Allocation Sheet is replaced by entry in the system. Decision D31 (Final, meeting of 18 December 2026) changed this. | D31 wins for the build. |
 | S4-D02 | Proposal exclusion P-X23 lists image-based (scanned) extraction as out of scope, and assumption P-M29 names IMAP access. Decision D17 (Final) puts scanned-document extraction in the build, and D16 and D19 (Final) read the mailbox through Microsoft Graph with no IMAP. | The decisions win for the build. |
 | S4-F03 | The objective S4-O01 says this step "generates funding codes"; field S4-F03 says the funding code is bank-issued. | For the build, S4-F03 wins: the system captures the funding code from the bank and never creates one. |
-| S4-A03 | Proposal exclusion P-X20 lists outbound email as out of scope. Decision D17 (Final) puts outbound RFQ email in the build, sent through Microsoft Graph from the shared mailbox. | D17 wins for the build. |
+| S4-A01 | The scope says the approval of the vessel creates a Financing Request. Decision D31 (Final, meeting of 18 December 2026) changed this. | D31 wins for the build. |
+| S4-A02 | The scope says a Treasury user enters the allocation in the UI. Decision D31 (Final, meeting of 18 December 2026) changed this. | D31 wins for the build. |
+| S4-A03 | Proposal exclusion P-X20 lists outbound email as out of scope. Decision D17 (Final) puts outbound RFQ email in the build, sent through Microsoft Graph from the shared mailbox. The scope says the system sends RFQ emails to the nominated banks. Decision D34 (Final, meeting of 18 December 2026) changed this. Finance sends the request from the system after seeing it (D35). | D17 wins for the build. D34 wins for the build. |
 | S4-A04 | Proposal exclusion P-X23 lists image-based (scanned) extraction as out of scope, and assumption P-M29 names IMAP access. Decision D17 (Final) puts scanned-document extraction in the build, and D16 and D19 (Final) read the mailbox through Microsoft Graph with no IMAP. | The decisions win for the build. |
 | S4-M01 | Proposal exclusion P-X12 says there is no master data maintenance UI and the client keeps the masters in its source system. Decisions D19 (Django admin for master data), D20 (fresh admin screens) and D13 (admin enters supplier clauses in the Supplier Master) are Final and put master maintenance screens in the build. | The decisions win. |
+| S4-M04 | The scope says there is one financing request for each contract and vessel. Decision D31 (Final, meeting of 18 December 2026) changed this. | D31 wins for the build. |
 | S5-O01 | The scope excludes automated bank dispatch (S5-X04) and the proposal says LC submission to the bank is manual and outbound email is excluded (P-M28, P-X20), but decision D17 (Final) puts the LC pack email to the bank in scope, sent through Microsoft Graph from the shared mailbox. | D17 wins for the build. |
 | S5-W04 | The proposal excludes image-based (scanned) extraction (P-X23), but decision D17 (Final) puts extraction from scanned documents in scope through Azure AI Document Intelligence. | D17 wins for the build; this matters because the sample contract is a scanned PDF. |
 | S5-W06 | The 9 June proposal Step 5 page says the user selects the issuing bank and the template follows, but the scope says the system splits LC creation per Treasury bank allocation (S5-A03, S5-F07). | The scope wins for the build (D21: the build follows the 9 June full scope). |
@@ -261,12 +267,15 @@ Blocking questions and the default the build follows:
 | S5-F07 | The 9 June proposal Step 5 page says the user selects the issuing bank and the template follows, but the scope says the system splits LC creation per Treasury bank allocation (S5-A03, S5-F07). | The scope wins for the build (D21: the build follows the 9 June full scope). |
 | S5-F09 | The sample contract says the LC amount is to include the 2% tolerance (PM section 6 Step 2), while rule R11 and the sample SWIFT draft put quantity x price in 32B and the tolerance in 39A. | The build follows R11 and the sample draft until Emami answers Q-S5-F09-1. Default for Q-S5-F09-1: Yes. The LC amount in 32B is the tranche quantity x the contract price, and the tolerance is shown only in 39A, as in rule R11 and the sample SWIFT draft. |
 | S5-F22 | The proposal says the Supplier Master is pre-configured by the client and excludes a master data maintenance UI (P-M15, P-X12), but decision D13 (Final) says the admin enters supplier clauses by hand in the Supplier Master, and D19 and D20 (Final) put Django admin and fresh admin screens in the build. | The decisions win for the build. |
-| S5-A03 | The 9 June proposal Step 5 page says the user selects the issuing bank and the template follows, but the scope says the system splits LC creation per Treasury bank allocation (S5-A03, S5-F07). | The scope wins for the build (D21: the build follows the 9 June full scope). |
+| S5-A01 | The scope says LC creation needs an approved Treasury allocation. Decision D33 (Final, meeting of 18 December 2026) changed this. | D33 wins for the build. |
+| S5-A02 | The scope says the user selects 'Create LC' for a contract. Decision D31 (Final, meeting of 18 December 2026) changed this. | D31 wins for the build. |
+| S5-A03 | The 9 June proposal Step 5 page says the user selects the issuing bank and the template follows, but the scope says the system splits LC creation per Treasury bank allocation (S5-A03, S5-F07). The scope says LC creation is split by the Treasury allocation. Decision D31 (Final, meeting of 18 December 2026) changed this. | The scope wins for the build (D21: the build follows the 9 June full scope). D31 wins for the build. |
 | S5-A09 | The scope excludes automated bank dispatch (S5-X04) and the proposal says LC submission to the bank is manual and outbound email is excluded (P-M28, P-X20), but decision D17 (Final) puts the LC pack email to the bank in scope, sent through Microsoft Graph from the shared mailbox. | D17 wins for the build. |
 | S5-X03 | The scope excludes SWIFT generation (S5-X03, P-X04), while the real bank pack includes a SWIFT-format LC draft (Annexure I) that the build fills as a document (PM section 6 Step 5). | Read together, the build fills Annexure I as a Word or PDF document and does not create or send a SWIFT message; Emami to confirm (Q-S5-X03-1). Default for Q-S5-X03-1: Yes. The SWIFT-format LC draft (Annexure I) is filled as a Word and PDF document in the pack. |
-| S5-X04 | The scope excludes automated bank dispatch (S5-X04) and the proposal says LC submission to the bank is manual and outbound email is excluded (P-M28, P-X20), but decision D17 (Final) puts the LC pack email to the bank in scope, sent through Microsoft Graph from the shared mailbox. The download for manual submission named in the scope stays as well. | D17 wins for the build. |
+| S5-X04 | The scope excludes automated bank dispatch (S5-X04) and the proposal says LC submission to the bank is manual and outbound email is excluded (P-M28, P-X20), but decision D17 (Final) puts the LC pack email to the bank in scope, sent through Microsoft Graph from the shared mailbox. The download for manual submission named in the scope stays as well. The scope says the pack is submitted by download or by hand, and D17 added an email to the bank. Decision D36 (Final, meeting of 18 December 2026) changed this. | D17 wins for the build. D36 wins for the build. |
 | S5-M01 | The scope and proposal call these POC assumptions (S5-M01, P-M01), but decisions D21 and D22 (Final) make this a live production build on the 9 June full scope. | The decisions win for the build; the numbers stay as stated until Emami answers Q-S5-M01-1. Default for Q-S5-M01-1: The counts are design volumes, not limits: the masters accept more without a code change. |
 | S5-M05 | The proposal says the Supplier Master is pre-configured by the client and excludes a master data maintenance UI (P-M15, P-X12), but decision D13 (Final) says the admin enters supplier clauses by hand in the Supplier Master, and D19 and D20 (Final) put Django admin and fresh admin screens in the build. | The decisions win for the build. |
+| S5-M06 | The scope says Treasury finalizes the allocation before LC creation. Decision D34 (Final, meeting of 18 December 2026) changed this. | D34 wins for the build. |
 | S6-M02 | Proposal exclusion P-X12 says there is no master data maintenance UI and the client keeps the masters in its source system. Decisions D13 (admin enters supplier clauses in the Supplier Master), D19 (Django admin for master data) and D20 (fresh admin screens) are Final and put master maintenance in the build. | The decisions win. |
 | P-M01 | Row P-M01 names the 9 June 2026 scope file as the scope for development. Row P-M33 (and the footnote on proposal pages 3 to 8) names the older 27 March 2026 scope file as the only tasks eligible for development. The proposal text should be corrected by the owner. | D20 and D21 fix the build basis as the 9 June 6-step scope, so the 9 June file wins for the build. The proposal is also titled a POC proposal, while D22 builds production code for the live application; D22 wins for the build. |
 | P-M06 | The proposal says to refer to the appendix screenshots for the web interface. D20 says the 9 June prototype screens are not approved and fresh production designs are made. | D20 wins for the build. |
@@ -274,6 +283,8 @@ Blocking questions and the default the build follows:
 | P-M08 | The proposal says only brand guidelines will change. D20 makes fresh production designs for all user and admin screens. Which brand guidelines (Emami logo, fonts, colours) the fresh designs use is not stated in the sources. | D20 wins for the build. |
 | P-M14 | The proposal says the client pre-configures the Bank Master and (P-X12) that no master data maintenance UI is built. D19 puts Django admin for master data in the build and D20 adds fresh admin screens. | D19 and D20 win for the build: the admin screens maintain the Bank Master; Emami still provides the data (D12). |
 | P-M15 | The proposal says the client pre-configures the Supplier Master and (P-X12) that no master data maintenance UI is built. D13 says the admin enters supplier details in the Supplier Master; D19 puts Django admin for master data in the build and D20 adds fresh admin screens. | The decisions win for the build. |
+| P-M16 | The scope says Treasury approves a bank-wise allocation in the UI. Decision D34 (Final, meeting of 18 December 2026) changed this. | D34 wins for the build. |
+| P-M20 | The scope says there is one financing request for each contract and vessel. Decision D31 (Final, meeting of 18 December 2026) changed this. | D31 wins for the build. |
 | P-M25 | The proposal names "Open AI" (and page 11 shows "IMAP + Rules + Haiku"; page 19 prices Azure Logic Apps and Azure Functions). D19 fixes Azure OpenAI only, no Anthropic model, no Logic Apps and no Azure Functions. | D19 wins for the build; the token cost falls on Emami's Azure subscription. |
 | P-M27 | The proposal line carries an unfinished edit: it still shows the old text "Workflow stops at LC generation" with an instruction to change it to "Workflow ends at MIS reporting", so the sent text states the boundary in two ways. The owner should correct the proposal text. | D21 (all 6 steps, including MIS) supports "ends at MIS reporting" and wins for the build. |
 | P-M28 | The proposal says LC submission to the bank is done by hand, and scope row S5-X04 excludes automated bank dispatch. D17 puts the LC pack email to the bank in scope for the 9 June build. Changes after bank feedback stay manual. D17 applies to the 9 June option only; the 26 Oct limited option keeps sending mail out of scope (D04). | D17 wins for the build. |

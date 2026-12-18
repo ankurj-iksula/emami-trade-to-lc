@@ -1,6 +1,6 @@
 # Trade to LC: process map
 
-**Owner:** Emami Trade team, with Treasury | **Last updated:** 17 Dec 2026 | **Review:** at every scope change
+**Owner:** Emami Trade team, with Treasury | **Last updated:** 18 Dec 2026 (Steps 4 and 5 changed after the meeting with Emami and the owner's answers, decisions D30 to D36 and D40 to D43) | **Review:** at every scope change
 **Status:** working document for the build. It is drawn from Emami's own documents (listed in section 11).
 It has not yet been played back to Emami. Every rule in it names its source. Where no source says how
 something works, the point is listed as an open question in section 9 and is not guessed.
@@ -26,7 +26,7 @@ invent a flow of its own.
 | Step 1 Trade Confirmation receipt | Yes |
 | Step 2 Sales Contract finalization (with comparison to the Trade Confirmation) | Yes |
 | Step 3 Vessel nomination, compliance checklist and discharge tracking | Yes |
-| Step 4 Financing quotation (Treasury bank allocation, RFQ to banks, quote comparison) | Yes |
+| Step 4 Financing quotation (finance's LC plan read from Excel, funding quote in three parts, go-ahead per LC line) | Yes |
 | Step 5 LC application preparation (one LC pack per bank tranche) | Yes |
 | Step 6 MIS reporting and Excel export | Yes |
 | Step 0 Deal making and deal capture (phone, chat, deal Excel, SAP contract) | No. SAP is not integrated. |
@@ -44,7 +44,7 @@ the first one, LC opening, is in this build.
 | Seller (supplier, beneficiary) | The exporter (sample: ADM International SARL, Switzerland) | Issues the Sales Contract. Nominates the vessel. Names the bank that must advise and confirm the LC. Ships the oil and presents the shipping documents. |
 | Ship owner or operator | Owns or runs the tanker | Provides the Q88 questionnaire (through the seller). Sends ETA, NOR and discharge updates through agents. |
 | Emami Trade team (Operations) | Buys the oil and runs the trade file | Receives every email in the trade mailbox. Checks the documents. Prepares the LC pack. |
-| Emami Treasury | Funds the purchase | Splits the quantity across banks. Asks banks for quotes. Approves funding codes and costs. |
+| Emami Treasury | Funds the purchase | Plans which bank opens which LC, in its own Excel. Gets the quotes from the banks. Gives the go-ahead for each LC. |
 | Emami Finance team | Receives the contract for LC preparation (scope Step 2, line 8) | Takes part in LC preparation and approval. The exact split with the Trade team is an open question (section 9). |
 | Approval authority | Signs off the LC pack before it goes to the bank (scope Step 5, line 17) | Approves or returns the LC draft. Who this is, is an open question (section 9). |
 | Issuing bank | Indian bank that opens the LC (sample: a public sector bank, Kolkata branch) | Receives the LC application pack. Issues the LC. |
@@ -60,9 +60,9 @@ R = does the work. A = owns the outcome. C = asked before. I = told after.
 |---|---|---|---|---|
 | 1 Trade Confirmation | Trade team | Trade team | Broker (on a mismatch) | Internal stakeholders (scope Step 1, line 7) |
 | 2 Sales Contract | Trade team | Trade team | Seller, through the broker (on a mismatch) | Finance team (scope Step 2, line 8) |
-| 3 Vessel nomination and compliance | Trade team | Trade team | Seller (on a failed check or a substitute vessel) | Treasury (the approval starts Step 4) |
+| 3 Vessel nomination and compliance | Trade team | Trade team | Seller (on a failed check or a substitute vessel) | Treasury (Step 4 does not wait for it) |
 | 4 Financing quotation | Treasury | Treasury | Banks (quotes) | Trade team (scope Step 4, line 7) |
-| 5 LC application | Trade team (with Finance) | Approval authority | Treasury (funding codes and costs) | Issuing bank (receives the pack) |
+| 5 LC application | Trade team (with Finance) | Approval authority | Treasury (funding codes and costs) | Issuing bank (gets the signed papers by hand) |
 | 6 MIS reporting | Analyst | Management | Trade, Treasury | Management |
 
 ## 5. Process flow
@@ -86,13 +86,15 @@ flowchart TD
     VNchk -- yes --> VNok[Vessel accepted]
     VNchk -- no --> VNsub[Ask for a substitute vessel]
     VNsub --> VN
-    VNok --> FIN[4. Treasury splits quantity across banks]
-    FIN --> RFQ[RFQ email to each bank]
-    RFQ --> Q[Banks reply with quotes]
-    Q --> FINok[Treasury approves allocation, funding codes, costs]
-    FINok --> LC[5. One LC pack per bank tranche<br/>application, SWIFT draft, declarations, letters]
+    PLAN[4. Finance emails its LC plan as Excel<br/>one line per LC, can come at ANY time] --> LINE[System reads each version<br/>and links the lines to trades]
+    LINE --> RFQ[System asks finance for the quote]
+    RFQ --> Q[Finance emails the quote<br/>confirmation, interim, RA funding]
+    Q --> FINok[Finance gives the go-ahead for the line]
+    SCok --> LC
+    VNok --> LC
+    FINok --> LC[5. One LC pack per LC line<br/>application, SWIFT draft, declarations, letters]
     LC --> LCok{Approval authority}
-    LCok -- approve --> BANK[Pack goes to issuing bank]
+    LCok -- approve --> BANK[Printed, signed and given to the bank by hand<br/>the recorded date locks the line]
     LCok -- return --> LC
     BANK --> AFTER[After the LC application. Out of scope:<br/>LC issue, amendments, shipping documents,<br/>discrepancies, payment, Bill of Entry]
     VNok --> TL[Follow-up emails: ETA, ETD, NOR,<br/>discharge quantity, port changes]
@@ -191,31 +193,49 @@ nomination can arrive before the contract, and the LC is urgent from the moment 
     years rejected, 20 to 30 years flagged for extra charges and special approval, demurrage risk ratio
     1.25. Whether these are in the build is an open question.
 
-### Step 4: Financing quotation (Treasury bank allocation)
+### Step 4: Financing quotation (LC plan, funding quote, go-ahead)
 
-- **Who:** Treasury, with the banks.
-- **Trigger:** the contract and vessel nomination are approved and forwarded to Treasury (scope Step 4, line 1).
-- **Documents:** Treasury allocation sheet (Excel); bank quotation emails; funding code confirmation;
-  confirmation cost statement (scope Step 4, documents). The sample quote email is titled "Confirmation &
-  Interim funding Quote", and the sample LC uses a London reimbursing bank with 180 days usance.
-- **What Emami does today:** Treasury splits the quantity across banks (scope example 3,000 / 4,000 /
-  3,000 MT; in the sample trade the issuing bank's tranche was 1,000 MT of 5,000 MT), drafts an RFQ email
-  to each bank, consolidates replies in Excel, approves, and emails the result to the Trade team (lines 2 to 8).
-- **What the build does:** creates a financing request when the vessel is approved; takes the bank-wise
-  allocation (total must equal the contract quantity); sends RFQ emails from templates; reads the bank
-  replies; shows the quotes side by side; Treasury edits and approves; the result flows into LC
-  preparation; every action is in the audit trail (scope Step 4, automation lines 1 to 8).
+Changed by the meeting with Emami on 18 December 2026 (decisions D31 to D35) and by the owner's answers of the
+same day (D40 to D43). The scope of 9 June had Treasury enter a bank split in the system.
+
+- **Who:** finance (the Treasury and Finance roles), with the banks.
+- **Trigger:** none. Finance works on its plan at any time; Step 4 does not wait for Steps 1 to 3 (D33).
+- **Documents:** finance's LC plan (Excel); the quote email of finance; the bank's confirmation cost
+  statement. The sample quote email is titled "Confirmation & Interim funding Quote", and the sample LC uses
+  a London reimbursing bank with 180 days usance.
+- **What Emami does today:** finance keeps the plan in its own Excel: LC date, LC bank, supplier, vessel,
+  quantity, value and payment type. It keeps the limits of the banks itself, and they are not part of this
+  system (D40). Finance gets the quotes from the banks and emails the Trade team the final one.
+- **What the build does:**
+  1. Reads every new version of the plan by itself, as one list that is not tied to one trade. It applies
+     what changed and asks a person when a person set the value before, when a value was not read clearly, or
+     when a line is missing in the new version.
+  2. Offers free lines on the trades of their supplier. The lines of a trade must total the contract quantity
+     within its tolerance.
+  3. Writes the quote request to a bank for one or more lines. Finance sees the email and sends it; nothing
+     goes to a bank by itself (D35). The replies are shown side by side.
+  4. Reads the final quote email of finance: confirmation, interim funding and RA funding, each possibly from
+     a different bank. One email can be for several LCs (D43). The email of a user with the go-ahead right is
+     the go-ahead itself, when every value is clear and fits the line (D41).
+  5. Lets finance check a quote and give the go-ahead on the screen, or take it back.
+  6. Moves an approved quote to another trade until the application is given to the bank. The user sees what is
+     different there and confirms it (D42).
+- **A line can change until the application is given to the bank (D32):** supplier, trade, bank, quantity, rate,
+  currency, date and payment. A change removes what no longer fits: the go-ahead, the typed declarations or the LC
+  documents. When it breaks a completed Step 4, the step opens again. Every change is in the history.
 - **Exceptions seen or likely:**
-  - A bank does not reply, or replies after the quote validity date.
-  - A bank declines or quotes only part of its allocation, so the split must change.
-  - Quote terms in a format the parser has not seen.
-  - "Total equals contract quantity" when the contract has a 2% tolerance: whether the tolerance is
-    allowed in the split is an open question.
+  - The columns of the Excel change: the version waits until finance says which column is which.
+  - A quote ends before the LC date: the go-ahead is refused until there is a new last day.
+  - A quote email does not name its line and fits none or several: it waits in the mailbox for a user.
+  - A value in the email does not fit the line: it is shown, and finance checks it before the go-ahead.
+- **To show Emami in the workshop (D35):** finance said in the meeting that it asks the banks itself. An
+  administrator can switch the request to the banks off; then the system asks finance by email for the quote.
 
 ### Step 5: LC application preparation
 
 - **Who:** the Trade team (with Finance) prepares; the approval authority signs off.
-- **Trigger:** contract, vessel and Treasury allocation are all approved.
+- **Trigger:** none for the draft. The final documents need the approved contract, the approved vessel, the right
+  total of the LC lines and the go-ahead of finance for the line.
 - **Documents (sample pack for one bank, from the real files):** the bank's own LC application form;
   the SWIFT LC draft (Annexure I); the FEMA declaration; the OGL declaration; the declaration for marine
   insurance; the marine insurance open cover policy copy; a self-certified copy of the sales contract;
@@ -231,11 +251,12 @@ nomination can arrive before the contract, and the LC is urgent from the moment 
   reimbursing bank 53D (from financing); instructions 78; advise through 57D; sender to receiver 72.
 - **What Emami does today:** 17 manual steps (scope Step 5, lines 1 to 17), from reading the contract to
   forwarding the draft for approval.
-- **What the build does:** on "Create LC", makes one draft per Treasury bank allocation, pulls contract,
+- **What the build does:** keeps one draft for each LC line, pulls contract,
   vessel, funding code, confirmation cost, supplier clauses and the bank's templates, fills the full
   document set, lets the user review and edit exceptional fields, and sends it into the approval
-  workflow (scope Step 5, automation lines 1 to 9). Decision D17 adds sending the approved pack to the
-  bank by email from the shared mailbox.
+  workflow (scope Step 5, automation lines 1 to 9). A person checks the Word documents,
+  prints them, gets them signed and gives them to the bank; the recorded date locks the line (D36). An email
+  with the pack is an optional copy (D17).
 - **Exceptions seen or likely:**
   - **The sample LC draft differs from the contract on two points:** partial shipment "NOT ALLOWED"
     where the contract says part shipment should be allowed, and expiry 30 Sep 2025 where the contract
@@ -318,12 +339,12 @@ section 9 instead.
 | R4 | TC and contract are compared on quantity, price, shipment period, payment terms, quality and origin; differences are flagged for manual review with their nature and size. | v10 "Reconciliation parameters"; proposal Step 2 "matched with trade confirmation" |
 | R5 | Vessel name is the unique key that links follow-up emails to the vessel record. | Scope Step 3 field 1 and automation line 6 |
 | R6 | Compliance checklist flags mismatched and expired items; the user approves the vessel. | Scope Step 3 automation lines 4 and 5 |
-| R7 | One financing request per contract and vessel combination, created when the vessel is approved. | Scope Step 4 assumption 4 and automation line 1 |
-| R8 | Bank-wise allocated quantity must total the contract quantity. | Scope Step 4 field "Allocated Quantity" and automation line 2 |
-| R9 | Treasury approves the final allocation before any LC is created. | Scope Step 4 automation line 6; Step 5 assumption; proposal assumption |
-| R10 | One LC draft per Treasury bank allocation. | Scope Step 5 automation line 3 |
+| R7 | Each line of finance's LC plan is one LC. Finance works on it at any time, also before Steps 1 to 3 are done. | Decisions D31, D33 (they replace scope Step 4 assumption 4 and automation line 1) |
+| R8 | The LC lines of a contract together are within the contract quantity plus or minus its tolerance. | Scope Step 4 field "Allocated Quantity" and automation line 2 |
+| R9 | Finance gives the go-ahead for each LC line before its final LC documents are made. | Decision D34; scope Step 4 automation line 6; Step 5 assumption; proposal assumption |
+| R10 | One LC draft for each LC line. | Decision D31; scope Step 5 automation line 3 |
 | R11 | LC amount per tranche is calculated (quantity x price); currency USD; tolerance carried from the contract. | Scope Step 5 fields; sample SWIFT draft 32B and 39A |
-| R12 | Funding code and confirmation cost come from the approved financing quote; supplier clauses come from the Supplier Master; SWIFT code from the Bank Master. | Scope Step 5 field sources |
+| R12 | Funding code and confirmation cost come from the quote that has the go-ahead of finance; supplier clauses come from the Supplier Master; SWIFT code from the Bank Master. | Scope Step 5 field sources |
 | R13 | FEMA declaration, OGL status and insurance value are required on every LC. | Scope Step 5 fields, marked Required |
 | R14 | The user edits only exceptional fields and submits the LC for approval. | Scope Step 5 automation lines 7 to 9 |
 | R15 | Confirmation cost currency is the same as the LC currency; no multi-currency LC. | Proposal assumption and exclusion |

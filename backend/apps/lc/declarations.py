@@ -345,4 +345,4 @@ def change(app, key, value) -> Change:
     # Field name and both sentences.
     field, when_set, when_cleared = WORDS[key]
     # Sentence says which bank's draft.
-    return Change(f"{when_set if new else when_cleared} for {app.bank}", field, old, new)
+    return Change(f"{when_set if new else when_cleared} for {app.name}", field, old, new)

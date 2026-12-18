@@ -1,15 +1,14 @@
 """Module: reports / extracted fields that users edited.
 Counts the fields the system read from documents and how many of them users changed, for the edited
 share on the MIS screen and for report R10. Every document of a trade counts: the trade
-confirmation, the sales contract, the vessel nominations and the bank quotes.
+confirmation, the sales contract, the vessel nominations and the funding quotes.
 Scope: BRD S6-W05; default Q-S6-W05-1
 """
 
 from collections import Counter
 
 from apps.extraction.models import ExtractedField
-from apps.financing.models import BankQuote
-from apps.financing.terms import FROM_READING, FROM_SCREEN
+from apps.financing.models import FundingQuote
 from apps.trades.models import SalesContract, TradeConfirmation
 from apps.vessels.models import VesselNomination
 
@@ -18,12 +17,8 @@ SOURCES = (
     (TradeConfirmation, "Trade confirmation", "trade_id"),
     (SalesContract, "Sales contract", "trade_id"),
     (VesselNomination, "Vessel nomination", "trade_id"),
-    (BankQuote, "Bank quote", "allocation__request__trade_id"),
+    (FundingQuote, "Funding quote", "line__trade_id"),
 )
-# Quote columns read from a bank's reply.
-READ_COLUMNS = frozenset(column for column, _read in FROM_READING.values())
-# Their screen keys; a remark is typed, never read.
-QUOTE_KEYS = frozenset(key for key, (column, _read) in FROM_SCREEN.items() if column in READ_COLUMNS)
 
 
 def readings_of(trade_ids) -> dict[int, tuple[str, int]]:
@@ -45,7 +40,7 @@ def readings_of(trade_ids) -> dict[int, tuple[str, int]]:
 
 
 def quote_edits(readings) -> Counter:
-    """Purpose:  How many values Treasury changed on each bank quote (kept on the quote, not the reading).
+    """Purpose:  How many values finance changed on each funding quote (kept on the quote, not the reading).
     Inputs:   readings - extraction ids.
     Output:   {extraction id: number of read values changed}.
     Errors:   none.
@@ -53,9 +48,15 @@ def quote_edits(readings) -> Counter:
     Scope:    BRD S4-A06, S6-W05
     """
     # Quotes made from these readings.
-    quotes = BankQuote.objects.filter(extraction_id__in=readings).values_list("extraction_id", "edits")
-    # Read values only; a typed remark was never read.
-    return Counter({reading: len(QUOTE_KEYS & set(edits)) for reading, edits in quotes})
+    quotes = FundingQuote.objects.filter(extraction_id__in=readings).values_list("extraction_id", "edits")
+    # One email can hold the quotes of several LC lines.
+    found = Counter()
+    # Each quote.
+    for reading, edits in quotes:
+        # Values that were read first and changed later.
+        found[reading] += len(edits)
+    # Per email.
+    return found
 
 
 def field_counts(trade_ids) -> list[tuple[str, int, int, int]]:

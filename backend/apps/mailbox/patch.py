@@ -11,10 +11,9 @@ from apps.core.audit import record_action
 from apps.core.errors import NotFound, ValidationFailed
 from apps.core.roles import require_change
 from apps.mailbox.links import kept_kind
-from apps.mailbox.mails import KIND_TYPE, inbound_mails, upload_mails
+from apps.mailbox.mails import KIND_TYPE, area_of, inbound_mails, upload_mails
 from apps.mailbox.models import Attachment, DocumentKind, InboundEmail
 from apps.mailbox.relink import confirm_link, link_to, newest_reading, refuse_other_upload, reread_as
-from apps.trades.steps import STEP_AREA
 
 # Most digits a record id may have.
 ID_MAX_DIGITS = 18
@@ -111,19 +110,19 @@ def check_flags(body: dict) -> None:
 
 
 def require_kind_right(user, kind: str) -> None:
-    """Purpose:  Stop a user who may not change the step an email's kind belongs to.
-    Inputs:   user - the request user; kind - document kind.
+    """Purpose:  Stop a user who may not change the area an email's kind belongs to.
+    Inputs:   user - who asks; kind - a document kind, or "".
     Output:   none.
     Errors:   AccessDenied.
-    Security: OWASP A01 - rights from roles.py; kinds with no step need only a step change right.
-    Scope:    PATCH /api/mails/{id}
+    Security: OWASP A01 - the change right of the kind's step or area.
+    Scope:    D12, D13; decision D31
     """
-    # Step of the kind.
-    step = KIND_TYPE.get(kind, (None, None))[1]
-    # Kinds with a step need that step's change right.
-    if step is not None:
-        # Check.
-        require_change(user, STEP_AREA[step])
+    # Owner of the kind.
+    area = area_of(kind)
+    # A kind that nobody owns needs no extra right.
+    if area is not None:
+        # Same rule as the step's commands.
+        require_change(user, area)
 
 
 def patch_mail(mail_id: str, body, user) -> dict:

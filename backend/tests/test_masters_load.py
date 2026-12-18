@@ -31,7 +31,7 @@ TITLES = {
 ROWS = {
     "M1 Suppliers": ["Test Supplier SA", "TS", "1 Test Street", "Switzerland", "TB", None,
                      "Invoice\nOrigin paper", "Charges outside", "Yes"],
-    "M2 Banks": ["Test Bank", "TB", "Main", "TESTINBB", "desk@bank.example", 5000000, "21 days",
+    "M2 Banks": ["Test Bank", "TB", "Main", "TESTINBB", "desk@bank.example", 440, "21 days",
                  None, None, "Yes"],
     "M3 Bank documents": ["TB", "Application form", 1, "Application form", "form.docx"],
     "M5 Ports": ["Test Port", "Discharge", 12.5, "Yes"],
@@ -83,7 +83,7 @@ def test_workbook_loads_every_sheet_and_again_without_doubles(tmp_path):
     # One of each.
     bank, supplier = Bank.objects.get(), Supplier.objects.get()
     # Bank values, ready for an RFQ.
-    assert (bank.limit_usd, bank.rfq_template, bank.presentation_48) == (5000000, "rfq", "21 days")
+    assert (bank.rfq_template, bank.presentation_48) == ("rfq", "21 days")
     # Supplier lists, address and bank.
     assert (supplier.documents_46a, supplier.address) == ("Invoice\nOrigin paper", "1 Test Street")
     # Preferred bank.
@@ -196,6 +196,9 @@ def test_company_settings_read_and_save(client):
         "applicant": "Test Buyer Ltd",
         "rfqCc": "desk@emamiagrotech.com",
         "mailDomain": "emamiagrotech.com",
+        "financeEmail": "",
+        "askBanks": True,
+        "packCheck": True,
     }
     # Another domain is refused.
     outside = client.put(

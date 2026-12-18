@@ -22,7 +22,9 @@ class DocumentKind(models.TextChoices):
     # Step 3 follow-up.
     VESSEL_UPDATE = "vessel_update", "Discharge / ETA / ETD update"
     # Step 4 reply.
-    BANK_QUOTE = "bank_quote", "Bank Quote"
+    BANK_QUOTE = "bank_quote", "Funding quote"
+    # LC plan of finance as an Excel file (decision D31).
+    LC_PLAN = "lc_plan", "LC plan"
     # Anything else in the mailbox.
     OTHER = "other", "Other"
 
@@ -145,7 +147,11 @@ class OutboundEmail(TrackedModel):
         """What the outbound email is for."""
 
         # Step 4 request for quotation.
-        RFQ = "rfq", "RFQ to bank"
+        RFQ = "rfq", "Quote request to bank"
+        # Funding quote request to finance.
+        QUOTE_ASK = "quote_ask", "Quote request to finance"
+        # Reminder to finance that a quote needs the go-ahead.
+        GO_AHEAD = "go_ahead", "Go-ahead request to finance"
         # Step 5 LC pack.
         LC_PACK = "lc_pack", "LC pack to bank"
         # Step 6 scheduled report.

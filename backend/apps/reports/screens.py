@@ -10,7 +10,7 @@ from datetime import datetime
 from apps.core import auditlog
 from apps.core.errors import ValidationFailed
 from apps.lc.models import LCApplication
-from apps.lc.packs import flags_of, shown_state
+from apps.lc.packs import is_cancelled, shown_state
 from apps.lc.views import MAX_ROWS
 from apps.masters.models import Supplier
 from apps.masters.shapes import bank_short
@@ -244,15 +244,13 @@ def lc_matches(lc: LCApplication, filters: dict) -> bool:
 def lc_row(lc: LCApplication) -> list:
     """Purpose:  One LC as the register screen shows it.
     Inputs:   lc - the LC with its bank.
-    Output:   the R5 cells with one of the five statuses, plus "On hold", "Cancelled" or "".
+    Output:   the R5 cells with one of the five statuses, plus "Cancelled" or "".
     Errors:   none.
     Security: none.
     Scope:    BRD S6-D04, S6-A06; default Q13
     """
-    # A draft on hold or cancelled is a draft with a note.
-    flags = flags_of(lc)
-    # The note in words.
-    note = "On hold" if flags["onHold"] else "Cancelled" if flags["cancelled"] else ""
+    # A cancelled draft is a draft with a note.
+    note = "Cancelled" if is_cancelled(lc) else ""
     # The same cells as the report, with the status of the screen.
     cells = dict(zip(R5_COLUMNS, r5_row(lc), strict=True)) | {"Status": shown_state(lc).label}
     # In column order.

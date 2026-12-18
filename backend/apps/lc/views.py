@@ -10,8 +10,9 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from apps.core.roles import Area, can_view, require_view
+from apps.core.values import ident, iso_day
 from apps.lc.models import LCApplication
-from apps.lc.packs import flags_of, shown_state
+from apps.lc.packs import is_cancelled, shown_state
 from apps.lc.sections import number
 
 # Most rows answered at once.
@@ -29,25 +30,23 @@ def lc_row(app: LCApplication, show_financing: bool) -> dict:
     # Trade of the LC.
     trade = app.trade
     # Screen shape; unknown values stay null.
-    return (
-        financing_part(app, show_financing)
-        | flags_of(app)
-        | {
-            "id": str(app.pk),
-            "no": app.lc_number or None,
-            "issued": app.issued_on.isoformat() if app.issued_on else None,
-            "bank": str(app.bank_id),
-            "supplier": str(trade.supplier_id or trade.seller_name),
-            "commodity": trade.commodity,
-            "qty": float(app.quantity_mt),
-            "amount": float(app.amount),
-            "tenorDays": app.tenor_days,
-            "status": shown_state(app).label,
-            "trade": str(trade.pk),
-            "tc": trade.tc_reference,
-            "vessel": app.vessel_name or None,
-        }
-    )
+    return financing_part(app, show_financing) | {
+        "cancelled": is_cancelled(app),
+        "line": ident(app.line_id),
+        "id": str(app.pk),
+        "no": app.lc_number or None,
+        "issued": iso_day(app.issued_on),
+        "bank": str(app.bank_id),
+        "supplier": str(trade.supplier_id or trade.seller_name),
+        "commodity": trade.commodity,
+        "qty": number(app.quantity_mt),
+        "amount": number(app.amount),
+        "tenorDays": app.tenor_days,
+        "status": shown_state(app).label,
+        "trade": str(trade.pk),
+        "tc": trade.tc_reference,
+        "vessel": app.vessel_name or None,
+    }
 
 
 def financing_part(app: LCApplication, show_financing: bool) -> dict:

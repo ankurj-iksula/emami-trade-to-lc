@@ -1,5 +1,5 @@
 """Module: tests / MIS, reports, schedules and Excel exports.
-The consolidated MIS view (one row per bank tranche, costs only for financing viewers), the report
+The consolidated MIS view (one row per LC line, costs only for financing viewers), the report
 list, Excel files with formula-safe cells, schedules saved for download, and the rights on each.
 Every value is made up.
 Scope: BRD S6-A01 to S6-A07; defaults Q-S6-A02-1, Q-S6-A03-1, Q-S6-A06-1, Q-S6-A07-1
@@ -12,14 +12,12 @@ from django.utils import timezone
 from openpyxl import load_workbook
 
 from apps.core.roles import Role
-from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
-from apps.lc.models import LCApplication
 from apps.masters.models import Bank
 from apps.reports.models import GeneratedReport
 from apps.reports.schedules import run_due_reports
 from apps.trades.models import ReviewStatus, TradeConfirmation
-from apps.vessels.models import VesselNomination
 from tests.helpers import client_for
+from tests.mis_helpers import lc_for, line_for
 
 # Made-up funding code.
 FUNDING = "TEST-FC-1"
@@ -40,7 +38,7 @@ def media(settings, tmp_path):
 
 @pytest.fixture
 def world(new_trade):
-    """Purpose:  A confirmed trade with an approved vessel, an approved allocation and an approved LC.
+    """Purpose:  A confirmed trade with an approved vessel, a released LC line and an approved LC.
     Inputs:   new_trade - fixture.
     Output:   the trade.
     Errors:   none.
@@ -49,32 +47,21 @@ def world(new_trade):
     """
     # TC confirmed by a user.
     TradeConfirmation.objects.filter(trade=new_trade).update(status=ReviewStatus.CONFIRMED)
-    # Approved vessel.
-    nomination = VesselNomination.objects.create(trade=new_trade, vessel_name="MV Test", status="approved")
-    # Approved allocation.
-    request = FinancingRequest.objects.create(
-        trade=new_trade, nomination=nomination, status="approved", approved_at=timezone.now()
-    )
     # Two banks; only one is used.
     bank, _other = (
         Bank.objects.create(name="Test Bank A", swift_code="TESTAAAA"),
         Bank.objects.create(name="Test Bank B", swift_code="TESTBBBB"),
     )
-    # Bank line with its quote.
-    line = BankAllocation.objects.create(request=request, bank=bank, allocated_mt=1000)
-    # Quote.
-    BankQuote.objects.create(allocation=line, funding_code=FUNDING, confirmation_cost_pct=0.5, tenor_days=180)
+    # Released line with its quote and an approved vessel.
+    line = line_for(new_trade, bank, funding_code=FUNDING, rate="0.5%")
     # Approved LC.
-    LCApplication.objects.create(
-        trade=new_trade, allocation=line, bank=bank, quantity_mt=1000, amount=500000, status="approved",
-        funding_code=FUNDING, confirmation_pct=0.5, decided_at=timezone.now(),
-    )  # fmt: skip
+    lc_for(new_trade, bank, line=line, funding_code=FUNDING, confirmation_pct=0.5, decided_at=timezone.now())
     # Trade.
     return new_trade
 
 
 def test_mis_rows_stats_and_hidden_costs(world, api):
-    """One row per tranche; LC counted; costs hidden from a user without the financing view right."""
+    """One row per LC line; LC counted; costs hidden from a user without the financing view right."""
     # Trade user.
     body = api[0].get("/api/mis").json()
     # One tranche row.

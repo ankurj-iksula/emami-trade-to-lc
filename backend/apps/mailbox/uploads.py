@@ -15,16 +15,17 @@ from rest_framework.response import Response
 from apps.core.api import get_or_404, read_upload
 from apps.core.audit import record_action
 from apps.core.errors import ValidationFailed
-from apps.core.roles import require_change
-from apps.extraction.routing import HANDLERS, link_email
+from apps.core.roles import Area, require_change
+from apps.extraction.routing import HANDLERS, link_email, trade_changed
 from apps.extraction.service import ingest_upload
 from apps.mailbox.kept import KEPT_KINDS, READ_AS, keep_upload
-from apps.mailbox.mails import KIND_TYPE, upload_mail
+from apps.mailbox.mails import area_of, upload_mail
+from apps.mailbox.models import DocumentKind
 from apps.trades.models import Trade
 from apps.trades.steps import STEP_AREA
 
 # Kinds stored also when the file cannot be read, such as Excel; the user types the values (Q-S3-A02-2).
-STORED_KINDS = ("q88", "vessel_nomination", "cost_statement")
+STORED_KINDS = ("q88", "vessel_nomination", "cost_statement", "lc_plan")
 # HTTP status of a stored upload.
 CREATED = 201
 
@@ -106,22 +107,26 @@ def chosen_trade(value) -> Trade | None:
     return get_or_404(Trade.objects.all(), int(value))
 
 
-def upload_step(kind: str) -> int:
-    """Purpose:  The step whose change right an upload of this kind needs.
-    Inputs:   kind - the kind the screen sent.
-    Output:   the step number.
-    Errors:   ValidationFailed for an unknown kind or a kind with no step.
-    Security: OWASP A01 - every upload is tied to one step's change right.
-    Scope:    D12, D13
+def upload_area(kind: str) -> Area:
+    """Purpose:  The area whose change right an upload of this kind needs.
+    Inputs:   kind - the kind a user chose.
+    Output:   the area.
+    Errors:   ValidationFailed for an unknown kind.
+    Security: OWASP A01 - an LC plan changes LC dates, so only finance uploads one.
+    Scope:    SOW step 2; decision D31
     """
-    # Kept kinds first, then read kinds (a Q88 is read as a nomination).
-    step = KEPT_KINDS.get(kind) or KIND_TYPE.get(READ_AS.get(kind, kind), (None, None))[1]
-    # Unknown or step-less kind.
-    if step is None:
+    # The plan of finance.
+    if kind == DocumentKind.LC_PLAN:
+        # Their right.
+        return Area.GO_AHEAD
+    # Right of the step the kind belongs to.
+    area = STEP_AREA.get(KEPT_KINDS.get(kind)) or area_of(READ_AS.get(kind, kind))
+    # Unknown.
+    if area is None:
         # Plain message.
         raise ValidationFailed(code="UPLOAD_KIND", message="Choose what kind of document this is.")
-    # Step.
-    return step
+    # Known.
+    return area
 
 
 def read_and_route(file: dict, kind: str, trade: Trade | None, user) -> dict:
@@ -143,6 +148,8 @@ def read_and_route(file: dict, kind: str, trade: Trade | None, user) -> dict:
         linked = route_to(reading, trade)
         # The file belongs to that trade.
         link_email(reading, linked)
+        # Later steps follow.
+        trade_changed(linked, user)
         # Audit on the trade when there is one, else on the file.
         record_action(
             user, "DOCUMENT_UPLOADED", linked or reading.attachment, f"Uploaded {file['name'][:200]}"
@@ -165,7 +172,7 @@ def upload(request: Request) -> Response:
     # Kind as sent.
     kind = str(request.data.get("kind", ""))
     # Change right of the kind's step.
-    require_change(request.user, STEP_AREA[upload_step(kind)])
+    require_change(request.user, upload_area(kind))
     # Trade and file, both checked.
     trade, file = chosen_trade(request.data.get("trade")), read_upload(request, kind in STORED_KINDS)
     # Kept as it is, or read and routed.

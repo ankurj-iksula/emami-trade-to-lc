@@ -5,6 +5,7 @@ Scope: SOW steps 1-5 (mail intake view, unlinked list), D12/D13 (manual upload)
 """
 
 from apps.extraction.models import Extraction
+from apps.financing.models import FundingQuote
 from apps.mailbox.models import Attachment, DocumentKind
 from apps.trades.models import SalesContract, TradeConfirmation
 from apps.vessels.models import VesselEvent, VesselNomination
@@ -15,6 +16,7 @@ LINKED_RECORDS = (
     (SalesContract, "trade_id"),
     (VesselNomination, "trade_id"),
     (VesselEvent, "nomination__trade_id"),
+    (FundingQuote, "line__trade_id"),
 )
 
 # Document kind a kept file counts as: who may open it and where it shows follow from it.

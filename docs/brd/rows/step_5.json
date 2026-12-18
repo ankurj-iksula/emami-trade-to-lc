@@ -8,11 +8,11 @@
     "kind": "Objective",
     "in_build": "Yes",
     "priority": "P0",
-    "requirement": "The system shall prepare the LC application pack for bank submission: one bank-specific pack per Treasury bank tranche, built from the confirmed contract and the approved financing data, with all mandatory declarations. The user reviews each pack and submits it for approval.",
+    "requirement": "The system shall prepare the LC application pack for bank submission: one bank-specific pack for each LC line, built from the confirmed contract and the financing data, with all mandatory declarations. A person checks, prints and gets the documents signed, and gives them to the bank.",
     "business_rules": [
       {
-        "rule": "One LC draft is made per Treasury bank allocation.",
-        "source": "PM R10"
+        "rule": "One LC draft for each LC line; it exists as soon as the line has a trade and a bank.",
+        "source": "D31"
       },
       {
         "rule": "Each pack follows the issuing bank's own format and document set, which varies by issuing bank.",
@@ -50,7 +50,7 @@
       }
     ],
     "acceptance_criteria": [
-      "Given a confirmed contract and an approved Treasury allocation across three banks (for example 3,000 / 4,000 / 3,000 MT), when the user selects 'Create LC', then the system creates three LC drafts, one per bank, each with that bank's own document set.",
+      "Given a confirmed contract with three LC lines at three banks (for example 3,000 / 4,000 / 3,000 MT), when the user opens Step 5, then there are three LC drafts, one for each line, each with that bank's own document set.",
       "Given an LC draft with the FEMA declaration, OGL status or insurance value missing, when the user submits it for approval, then the system does not submit it and shows which required item is missing.",
       "Given any create, edit or submit action on an LC draft, when it is saved, then the audit trail shows the action, the user and the time."
     ],
@@ -60,13 +60,13 @@
       "SWIFT generation (S5-X03)"
     ],
     "assumptions": [
-      "Treasury allocation is finalized and approved before LC creation (S5-M06)",
+      "Finance gives the go-ahead before the final LC documents (S5-M06, D34)",
       "Contract data is available (S5-M07)",
       "User performs final validation (S5-M08)",
-      "Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it.",
+      "Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it. An administrator can switch this check off; it is on at the start.",
       "Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything.",
       "Default for Q11: Not built. The system does not check the LC draft against the contract's LC terms; the preparer and the approver check them.",
-      "Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Drafts already made keep the template they were made with. A draft not yet sent to the bank may be remade by the user with the new template."
+      "Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Documents already made keep the template they were made with. Until the application is given to the bank, the user may make the documents again with the new template."
     ],
     "open_questions": [
       {
@@ -149,7 +149,7 @@
     ],
     "acceptance_criteria": [
       "Given a contract confirmed in Step 2, when the user opens LC preparation for that contract, then the contract data is shown from the system and no file has to be opened by hand.",
-      "Given a contract that has been extracted but not yet confirmed by the user, when the user looks for it in LC preparation, then the system does not offer 'Create LC' for it."
+      "Given a contract that has been extracted but not yet confirmed by the user, when a user asks for the final LC documents, then the system refuses and names Step 2."
     ],
     "exclusions": [
       "Contract negotiation automation (S2-X01)"
@@ -184,38 +184,38 @@
     "kind": "Manual step replaced",
     "in_build": "Yes",
     "priority": "P0",
-    "requirement": "Instead of an email from Treasury, the system shall carry the approved bank-wise allocation, funding codes and confirmation costs saved in Step 4 straight into LC preparation for that contract.",
+    "requirement": "Instead of an email from Treasury, the system shall carry the bank, quantity, funding code and confirmation cost of each LC line straight into its LC draft.",
     "business_rules": [
       {
-        "rule": "Approved allocation, funding codes and confirmation costs are saved against the contract and flow into LC Application Preparation.",
-        "source": "S4-A07"
+        "rule": "Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made.",
+        "source": "D34"
       },
       {
-        "rule": "Treasury approves the final allocation before any LC is created.",
-        "source": "PM R9"
+        "rule": "One LC draft for each LC line; it exists as soon as the line has a trade and a bank.",
+        "source": "D31"
       },
       {
-        "rule": "Funding code and confirmation cost come from the approved financing quote.",
+        "rule": "Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance.",
         "source": "PM R12"
       }
     ],
     "exceptions": [
       {
-        "case": "A bank declines or quotes only part of its allocation, so the split must change.",
+        "case": "A bank declines or quotes only part of a line, so the line must change.",
         "handling": "Open question Q-S5-A03-1"
       }
     ],
     "acceptance_criteria": [
-      "Given Treasury has approved the allocation for a contract, when the user opens that contract in LC preparation, then each bank's allocated quantity, funding code and confirmation cost is shown as approved by Treasury.",
-      "Given the Treasury allocation for a contract is not yet approved, when the user opens LC preparation, then no allocation data is offered for LC creation for that contract."
+      "Given finance gave the go-ahead for an LC line, when a user with the financing right opens its LC draft, then its quantity, funding code and confirmation cost are shown.",
+      "Given an LC line without the go-ahead, when a user opens its LC draft, then the draft says that the go-ahead is missing, and its final documents cannot be made."
     ],
     "exclusions": [
       "Funding-code and confirmation-cost validation against bank statements (P-X13)"
     ],
     "assumptions": [
-      "Treasury allocation is finalized and approved before LC creation (S5-M06)",
+      "Finance gives the go-ahead before the final LC documents (S5-M06, D34)",
       "Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything.",
-      "Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled."
+      "Default for Q-S5-A03-1: The draft follows its LC line. A change of bank, quantity, rate or payment removes the go-ahead, the documents made and the values typed in the draft; the expiry date stays. When a line moves to another trade, the old draft is kept as cancelled and a new one is made. Nothing can be changed after the application is given to the bank (decision D32)."
     ],
     "open_questions": [
       {
@@ -371,7 +371,7 @@
     ],
     "exclusions": [],
     "assumptions": [
-      "Default for Q-S5-A08-1: The quantity, price, LC amount, currency, issuing bank, funding code and confirmation cost cannot be edited on the draft; to change them, the earlier step is reopened. Every other field may be edited on the draft, and every edit keeps the old and the new value in the audit trail."
+      "Default for Q-S5-A08-1: The quantity, price, LC amount, currency, issuing bank, funding code and confirmation cost cannot be edited on the draft; they are changed on the LC line or its quote. Every other field may be edited on the draft, and every edit keeps the old and the new value in the audit trail."
     ],
     "open_questions": [
       {
@@ -397,35 +397,35 @@
     "kind": "Manual step replaced",
     "in_build": "Yes",
     "priority": "P0",
-    "requirement": "Instead of the user identifying the issuing bank for each tranche, the system shall take the issuing bank of each tranche from the approved Treasury allocation and create one draft for each bank.",
+    "requirement": "Instead of the user identifying the issuing bank for each tranche, the system shall take it from the LC line.",
     "business_rules": [
       {
-        "rule": "Issuing Bank Name (per tranche) is taken from the Treasury allocation.",
-        "source": "S5-F07"
+        "rule": "Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself.",
+        "source": "D31"
       },
       {
-        "rule": "One LC draft per Treasury bank allocation.",
-        "source": "PM R10"
+        "rule": "One LC draft for each LC line; it exists as soon as the line has a trade and a bank.",
+        "source": "D31"
       },
       {
-        "rule": "Treasury approves the final allocation before any LC is created.",
-        "source": "PM R9"
+        "rule": "Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made.",
+        "source": "D34"
       }
     ],
     "exceptions": [
       {
-        "case": "The approved allocation changes after the drafts are made.",
+        "case": "The LC line changes after its draft is made.",
         "handling": "Open question Q-S5-A03-1"
       }
     ],
     "acceptance_criteria": [
-      "Given an approved allocation that gives the issuing bank a tranche of 1,000 MT, when the LC drafts are created, then the draft for that tranche names that bank as issuing bank.",
-      "Given an approved allocation across two banks, when the drafts are created, then each draft names a different issuing bank and no draft names a bank that is not in the approved allocation."
+      "Given an LC line of 1,000 MT at a bank, when its LC draft is opened, then the draft names that bank as issuing bank.",
+      "Given a trade with LC lines at two banks, when Step 5 is opened, then each draft names the bank of its own line and no other bank."
     ],
     "exclusions": [],
     "assumptions": [
-      "Treasury allocation is finalized and approved before LC creation (S5-M06)",
-      "Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled."
+      "Finance gives the go-ahead before the final LC documents (S5-M06, D34)",
+      "Default for Q-S5-A03-1: The draft follows its LC line. A change of bank, quantity, rate or payment removes the go-ahead, the documents made and the values typed in the draft; the expiry date stays. When a line moves to another trade, the old draft is kept as cancelled and a new one is made. Nothing can be changed after the application is given to the bank (decision D32)."
     ],
     "open_questions": [
       {
@@ -478,13 +478,13 @@
     ],
     "acceptance_criteria": [
       "Given bank A has its templates in the Bank Master, when a draft is created for a tranche with bank A, then every document of that draft uses bank A's templates.",
-      "Given the issuing bank of a tranche has no templates in the Bank Master, when 'Create LC' is selected, then the system does not use another bank's templates for that tranche."
+      "Given the issuing bank of a line has no templates in the Bank Master, when its documents are asked for, then the system does not use another bank's templates and names what is missing."
     ],
     "exclusions": [],
     "assumptions": [
       "Number of templates per bank - upto 12 (S5-M04)",
-      "Default for Q-S5-A04-1: LC creation stops for that bank's tranche, with a message naming the missing templates. Drafts for the other banks are still made.",
-      "Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Drafts already made keep the template they were made with. A draft not yet sent to the bank may be remade by the user with the new template."
+      "Default for Q-S5-A04-1: The documents of that line cannot be made, with a message naming the missing templates. The other lines of the trade are not affected.",
+      "Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Documents already made keep the template they were made with. Until the application is given to the bank, the user may make the documents again with the new template."
     ],
     "open_questions": [
       {
@@ -658,8 +658,8 @@
         "source": "S5-F02"
       },
       {
-        "rule": "Quantity is the bank tranche quantity from the Treasury allocation.",
-        "source": "S5-F03"
+        "rule": "Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself.",
+        "source": "D31"
       },
       {
         "rule": "LC Amount per tranche is calculated.",
@@ -685,13 +685,13 @@
       }
     ],
     "acceptance_criteria": [
-      "Given the sample contract (USD 1,174 per MT, discharge port Kandla) and an approved tranche of 1,000 MT, when the draft is generated, then it shows quantity 1,000 MT, LC amount USD 1,174,000 and discharge port Kandla.",
-      "Given two tranches with different banks, when the drafts are generated, then each draft shows the funding code and confirmation cost approved for its own bank."
+      "Given the sample contract (USD 1,174 per MT, discharge port Kandla) and an LC line of 1,000 MT with the go-ahead, when the documents are made, then they show quantity 1,000 MT, LC amount USD 1,174,000 and discharge port Kandla.",
+      "Given two LC lines with different quotes, when their documents are made, then each one shows the funding code and confirmation cost of its own line."
     ],
     "exclusions": [],
     "assumptions": [
       "Default for Q-S5-F11-1: The latest shipment date is the last day of the contract shipment period. The extension clause is carried as clause text; the system does not move the date.",
-      "Default for Q-S5-F20-1: The draft is flagged, and it cannot be submitted for approval until Treasury records that the bank has confirmed the quote again, or approves a new quote."
+      "Default for Q-S5-F20-1: The final documents need the go-ahead of finance, and the application cannot be recorded as given to the bank after the last valid day of the quote. Finance records a new quote or a new last day first."
     ],
     "open_questions": [
       {
@@ -734,7 +734,7 @@
         "source": "D13"
       },
       {
-        "rule": "Supplier clauses come from the Supplier Master.",
+        "rule": "Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance.",
         "source": "PM R12"
       }
     ],
@@ -1008,8 +1008,8 @@
     ],
     "exclusions": [],
     "assumptions": [
-      "Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it.",
-      "Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Sent to bank and Issued.",
+      "Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it. An administrator can switch this check off; it is on at the start.",
+      "Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Given to bank and Issued.",
       "Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything."
     ],
     "open_questions": [
@@ -1078,7 +1078,7 @@
     ],
     "assumptions": [
       "Format for publishing Bank documents - Word/PDF (S5-M05)",
-      "Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Drafts already made keep the template they were made with. A draft not yet sent to the bank may be remade by the user with the new template."
+      "Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Documents already made keep the template they were made with. Until the application is given to the bank, the user may make the documents again with the new template."
     ],
     "open_questions": [
       {
@@ -1256,7 +1256,7 @@
       "Digital signature (S5-X01)"
     ],
     "assumptions": [
-      "Default for Q-S5-A04-1: LC creation stops for that bank's tranche, with a message naming the missing templates. Drafts for the other banks are still made."
+      "Default for Q-S5-A04-1: The documents of that line cannot be made, with a message naming the missing templates. The other lines of the trade are not affected."
     ],
     "open_questions": [
       {
@@ -1379,7 +1379,8 @@
     ],
     "acceptance_criteria": [
       "Given a policy copy is held in the system and the bank's set needs it, when the pack is generated, then the policy copy is part of the pack.",
-      "Given no policy copy is held in the system, when the pack is generated, then the pack shows the insurance copy as missing."
+      "Given no policy copy is held in the system, when the pack is generated, then the pack shows the insurance copy as missing.",
+      "Given declarations were typed, when the quantity, bank, rate, currency or payment of the line changes, then they are empty again and only the expiry date stays."
     ],
     "exclusions": [],
     "assumptions": [
@@ -1444,7 +1445,7 @@
       "Number of banks - 4 (S5-M03)",
       "Number of templates per bank - upto 12 (S5-M04)",
       "Default for Q-S5-D09-1: Yes. The system produces unsigned documents for wet signature. Digital signature stays excluded (S5-X01).",
-      "Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Drafts already made keep the template they were made with. A draft not yet sent to the bank may be remade by the user with the new template."
+      "Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Documents already made keep the template they were made with. Until the application is given to the bank, the user may make the documents again with the new template."
     ],
     "open_questions": [
       {
@@ -1629,39 +1630,39 @@
     "kind": "Field",
     "in_build": "Yes",
     "priority": "P0",
-    "requirement": "The system shall set the quantity of each LC draft to the quantity that Treasury allocated to that draft's bank.",
+    "requirement": "The system shall set the quantity of each LC draft to the quantity of its LC line.",
     "business_rules": [
       {
-        "rule": "Source: From Treasury Allocation.",
-        "source": "S5-F03"
+        "rule": "Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself.",
+        "source": "D31"
       },
       {
-        "rule": "Bank-wise allocated quantity must total the contract quantity.",
+        "rule": "The LC lines of a contract together are within the contract quantity plus or minus its tolerance.",
         "source": "PM R8"
       },
       {
-        "rule": "One LC draft per Treasury bank allocation.",
-        "source": "PM R10"
+        "rule": "One LC draft for each LC line; it exists as soon as the line has a trade and a bank.",
+        "source": "D31"
       }
     ],
     "exceptions": [
       {
-        "case": "The allocation uses the contract's 2% tolerance.",
+        "case": "The lines use the contract's 2% tolerance.",
         "handling": "Open question Q9"
       },
       {
-        "case": "Treasury changes the allocation after drafts exist.",
+        "case": "The line changes after its draft exists.",
         "handling": "Open question Q-S5-A03-1"
       }
     ],
     "acceptance_criteria": [
-      "Given an approved allocation of 3,000 / 4,000 / 3,000 MT across three banks, when the drafts are created, then the drafts show 3,000 MT, 4,000 MT and 3,000 MT for their banks.",
-      "Given an approved allocation, when the drafts are created, then the draft quantities add up to the approved allocation total."
+      "Given LC lines of 3,000 / 4,000 / 3,000 MT, when Step 5 is opened, then the drafts show 3,000 MT, 4,000 MT and 3,000 MT for their banks.",
+      "Given the quantity of a line changes before it is given to the bank, when the draft is opened, then it shows the new quantity and its documents must be made again."
     ],
     "exclusions": [],
     "assumptions": [
-      "Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.",
-      "Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled."
+      "Default for Q9: The LC lines of a contract together must be within the contract quantity plus or minus the contract tolerance.",
+      "Default for Q-S5-A03-1: The draft follows its LC line. A change of bank, quantity, rate or payment removes the go-ahead, the documents made and the values typed in the draft; the expiry date stays. When a line moves to another trade, the old draft is kept as cancelled and a new one is made. Nothing can be changed after the application is given to the bank (decision D32)."
     ],
     "open_questions": [
       {
@@ -1819,11 +1820,11 @@
     "kind": "Field",
     "in_build": "Yes",
     "priority": "P0",
-    "requirement": "The system shall take the issuing bank of each tranche from the approved Treasury allocation.",
+    "requirement": "The system shall take the issuing bank of each LC from its LC line.",
     "business_rules": [
       {
-        "rule": "Source: From Treasury Allocation.",
-        "source": "S5-F07"
+        "rule": "Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself.",
+        "source": "D31"
       },
       {
         "rule": "The drawee (42A) in the SWIFT LC draft is the issuing bank.",
@@ -1837,12 +1838,12 @@
       }
     ],
     "acceptance_criteria": [
-      "Given an approved allocation with three banks, when drafts are created, then each draft names one of those banks as issuing bank and as drawee (42A).",
-      "Given the allocation is not yet approved, when the user opens LC preparation, then no issuing bank is taken from it."
+      "Given three LC lines at three banks, when Step 5 is opened, then each draft names the bank of its line as issuing bank and as drawee (42A).",
+      "Given an LC line without a bank, when Step 5 is opened, then there is no draft for it and the line says that the bank is missing."
     ],
     "exclusions": [],
     "assumptions": [
-      "Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled."
+      "Default for Q-S5-A03-1: The draft follows its LC line. A change of bank, quantity, rate or payment removes the go-ahead, the documents made and the values typed in the draft; the expiry date stays. When a line moves to another trade, the old draft is kept as cancelled and a new one is made. Nothing can be changed after the application is given to the bank (decision D32)."
     ],
     "open_questions": [
       {
@@ -1877,7 +1878,7 @@
         "source": "S5-F08"
       },
       {
-        "rule": "SWIFT code comes from the Bank Master.",
+        "rule": "Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance.",
         "source": "PM R12"
       }
     ],
@@ -2473,19 +2474,23 @@
     "kind": "Field",
     "in_build": "Yes",
     "priority": "P0",
-    "requirement": "The system shall take the funding code of each tranche from the financing quotation that Treasury approved for that tranche's bank in Step 4.",
+    "requirement": "The system shall take the funding code of each LC from the quote of its LC line.",
     "business_rules": [
       {
         "rule": "Source: From Financing Quotation (Step 4).",
         "source": "S5-F20"
       },
       {
-        "rule": "Funding code comes from the approved financing quote.",
+        "rule": "Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance.",
         "source": "PM R12"
       },
       {
-        "rule": "Approved allocation, funding codes and confirmation costs are saved against the contract and flow into LC preparation.",
-        "source": "S4-A07"
+        "rule": "Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made.",
+        "source": "D34"
+      },
+      {
+        "rule": "One LC draft for each LC line; it exists as soon as the line has a trade and a bank.",
+        "source": "D31"
       }
     ],
     "exceptions": [
@@ -2495,14 +2500,15 @@
       }
     ],
     "acceptance_criteria": [
-      "Given Treasury approved funding code FC-XXXX for bank A, when the draft for bank A is created, then the draft shows FC-XXXX.",
-      "Given two banks with different approved funding codes, when their drafts are created, then each draft shows only its own bank's funding code."
+      "Given a line whose quote has the funding code FC-XXXX and the go-ahead, when its LC draft is opened, then the draft shows FC-XXXX.",
+      "Given two lines with different funding codes, when their drafts are opened, then each draft shows only the code of its own line.",
+      "Given a line in another currency than its contract, when its documents are asked for, then the system refuses and names both currencies."
     ],
     "exclusions": [
       "Funding-code and confirmation-cost validation against bank statements (P-X13)"
     ],
     "assumptions": [
-      "Default for Q-S5-F20-1: The draft is flagged, and it cannot be submitted for approval until Treasury records that the bank has confirmed the quote again, or approves a new quote."
+      "Default for Q-S5-F20-1: The final documents need the go-ahead of finance, and the application cannot be recorded as given to the bank after the last valid day of the quote. Finance records a new quote or a new last day first."
     ],
     "open_questions": [
       {
@@ -2529,14 +2535,14 @@
     "kind": "Field",
     "in_build": "Yes",
     "priority": "P0",
-    "requirement": "The system shall take the confirmation cost of each tranche from the financing quotation that Treasury approved for that tranche's bank in Step 4.",
+    "requirement": "The system shall take the confirmation cost of each LC from the confirmation part of the quote of its LC line.",
     "business_rules": [
       {
         "rule": "Source: From Financing Quotation (Step 4).",
         "source": "S5-F21"
       },
       {
-        "rule": "Confirmation cost comes from the approved financing quote.",
+        "rule": "Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance.",
         "source": "PM R12"
       },
       {
@@ -2551,7 +2557,7 @@
       }
     ],
     "acceptance_criteria": [
-      "Given Treasury approved a confirmation cost of 0.45% for bank A, when the draft for bank A is created, then the draft shows 0.45%.",
+      "Given a line whose quote has a confirmation rate of 0.45% and the go-ahead, when its LC draft is opened, then the draft shows 0.45%.",
       "Given two banks with different approved confirmation costs, when their drafts are created, then each draft shows only its own bank's confirmation cost."
     ],
     "exclusions": [
@@ -2559,7 +2565,7 @@
     ],
     "assumptions": [
       "Currency for confirmation cost is consistent with LC currency (P-M21)",
-      "Default for Q17: Not built as fields. A handling charge or a minimum charge may be noted in the quote's remarks text.",
+      "Default for Q17: Not built as fields. The rate text of a quote part can hold such a charge as the bank wrote it.",
       "Default for Q-S5-F21-1: The confirmation cost is kept on the LC record. It is printed in a bank document only where that bank's template has a place for it."
     ],
     "open_questions": [
@@ -2604,7 +2610,7 @@
         "source": "D13"
       },
       {
-        "rule": "Supplier clauses come from the Supplier Master.",
+        "rule": "Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance.",
         "source": "PM R12"
       }
     ],
@@ -2653,27 +2659,27 @@
     "kind": "Requirement",
     "in_build": "Yes",
     "priority": "P0",
-    "requirement": "The system shall offer LC creation for a contract only when the contract record is confirmed and the Treasury financing allocation for it is approved.",
+    "requirement": "The system shall show the LC draft of a line at any time, and shall make the final LC documents only when Steps 2 and 3 are approved, the total of the lines is right, and finance gave the go-ahead.",
     "business_rules": [
       {
-        "rule": "Contract record and approved Treasury financing allocation are available in the system before LC creation.",
-        "source": "S5-A01"
+        "rule": "Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made.",
+        "source": "D34"
       },
       {
-        "rule": "Treasury approves the final allocation before any LC is created.",
-        "source": "PM R9"
+        "rule": "Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3.",
+        "source": "D33"
       },
       {
         "rule": "The user confirms every extracted record before it is used downstream.",
         "source": "PM R3"
       },
       {
-        "rule": "LC preparation starts when the contract, the vessel and the Treasury allocation are all approved.",
+        "rule": "LC preparation can start at any time; the final documents wait for the contract, the vessel and the go-ahead (D33).",
         "source": "PM section 6 Step 5"
       },
       {
-        "rule": "One financing request per contract and vessel combination, created when the vessel is approved.",
-        "source": "PM R7"
+        "rule": "Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself.",
+        "source": "D31"
       }
     ],
     "exceptions": [
@@ -2682,21 +2688,21 @@
         "handling": "Open question Q5"
       },
       {
-        "case": "The approved allocation changes after LC drafts exist.",
+        "case": "The LC line changes after its draft exists.",
         "handling": "Open question Q-S5-A03-1"
       }
     ],
     "acceptance_criteria": [
-      "Given a confirmed contract whose Treasury allocation is approved, when the user opens LC preparation, then 'Create LC' is offered for that contract.",
-      "Given a confirmed contract whose Treasury allocation is not yet approved, when the user opens LC preparation, then 'Create LC' is not offered for that contract.",
-      "Given a contract that is not yet confirmed, when the user opens LC preparation, then 'Create LC' is not offered for that contract."
+      "Given a trade with Steps 2 and 3 approved, the right total and the go-ahead for a line, when the user asks for the documents of that line, then they are made.",
+      "Given the same trade without the go-ahead, when the user asks for the documents, then the system refuses and says that the go-ahead of finance is missing.",
+      "Given a trade whose contract or vessel is not approved yet, when the user opens Step 5, then the draft is shown, and the documents are refused with the name of the open step."
     ],
     "exclusions": [],
     "assumptions": [
-      "Treasury allocation is finalized and approved before LC creation (S5-M06)",
+      "Finance gives the go-ahead before the final LC documents (S5-M06, D34)",
       "Contract data is available (S5-M07)",
       "Default for Q5: A revised contract is held as a possible revision and never replaces the current one on its own; when a user accepts it, Step 2 and every later step for that trade are reopened.",
-      "Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled."
+      "Default for Q-S5-A03-1: The draft follows its LC line. A change of bank, quantity, rate or payment removes the go-ahead, the documents made and the values typed in the draft; the expiry date stays. When a line moves to another trade, the old draft is kept as cancelled and a new one is made. Nothing can be changed after the application is given to the bank (decision D32)."
     ],
     "open_questions": [
       {
@@ -2719,7 +2725,7 @@
       "S5-F20",
       "S5-F21"
     ],
-    "conflicts": "",
+    "conflicts": "The scope says LC creation needs an approved Treasury allocation. Decision D33 (Final, meeting of 18 December 2026) changed this. D33 wins for the build.",
     "client_doc_notes": "In the sample trade the nomination came before the signed contract, and the broker chased the LC the next morning, so all three approvals can be needed in a hurry (PM section 5)."
   },
   {
@@ -2731,30 +2737,30 @@
     "kind": "Requirement",
     "in_build": "Yes",
     "priority": "P0",
-    "requirement": "The system shall list the contracts that are ready for LC preparation and let the user start LC creation for a contract with one 'Create LC' action.",
+    "requirement": "The system shall show on each trade which LC lines are ready for their documents, and let the user make the documents of a line with one action. A separate 'Create LC' action is not needed.",
     "business_rules": [
       {
-        "rule": "User selects 'Create LC' for the contract.",
-        "source": "S5-A02"
+        "rule": "One LC draft for each LC line; it exists as soon as the line has a trade and a bank.",
+        "source": "D31"
       },
       {
-        "rule": "The user views the list of pending trade LCs and clicks 'Create LC'; contract, Treasury allocation and funding codes load automatically.",
+        "rule": "The user opens the LC list, and contract, bank, quantity and funding code are already filled.",
         "source": "9 June proposal"
       }
     ],
     "exceptions": [
       {
-        "case": "'Create LC' is selected again for a contract that already has drafts.",
+        "case": "The documents are asked for again for a line that already has a draft.",
         "handling": "Open question Q-S5-A02-1"
       }
     ],
     "acceptance_criteria": [
-      "Given two contracts ready for LC preparation and one that is not, when the user opens the list, then only the two ready contracts show 'Create LC'.",
-      "Given the user selects 'Create LC' for a ready contract, when the action completes, then the LC drafts for that contract are created and the action is in the audit trail."
+      "Given a trade with one line that is ready and one that is not, when the user opens Step 5, then the first one offers its documents, and the second one says what is missing.",
+      "Given the user makes the documents of a line, when the action completes, then the documents are stored on its draft and the action is in the audit trail."
     ],
     "exclusions": [],
     "assumptions": [
-      "Default for Q-S5-A02-1: It is blocked while live drafts exist for the contract; to make new drafts, the user first cancels the existing ones, which are kept as cancelled, not deleted.",
+      "Default for Q-S5-A02-1: There is no 'Create LC' action. Every LC line that is linked to a trade and has a bank has one LC draft, which the system makes and keeps up to date, so a second one cannot exist.",
       "Default for Q16: Not built. No LC opening deadline is shown.",
       "Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything."
     ],
@@ -2781,7 +2787,7 @@
     "covered_by": [
       "S5-F01"
     ],
-    "conflicts": "",
+    "conflicts": "The scope says the user selects 'Create LC' for a contract. Decision D31 (Final, meeting of 18 December 2026) changed this. D31 wins for the build.",
     "client_doc_notes": "The vessel tracker has 'LC Opening Deadline' and 'Actual LC opening Date' columns, and in the sample the vessel was loading before the LC opened (PM section 7.2)."
   },
   {
@@ -2793,45 +2799,37 @@
     "kind": "Requirement",
     "in_build": "Yes",
     "priority": "P0",
-    "requirement": "The system shall create one LC draft for each bank in the approved Treasury allocation, each carrying that bank's allocated quantity, funding code and confirmation cost.",
+    "requirement": "The system shall keep one LC draft for each LC line, carrying the line's bank, quantity, funding code and confirmation cost.",
     "business_rules": [
       {
-        "rule": "The system auto-splits LC creation into one draft per Treasury bank allocation (for example 3 LC drafts for 3,000 / 4,000 / 3,000 MT).",
-        "source": "S5-A03"
+        "rule": "One LC draft for each LC line; it exists as soon as the line has a trade and a bank.",
+        "source": "D31"
       },
       {
-        "rule": "One LC draft per Treasury bank allocation.",
-        "source": "PM R10"
-      },
-      {
-        "rule": "Quantity per bank tranche comes from the Treasury allocation.",
-        "source": "S5-F03"
-      },
-      {
-        "rule": "Issuing bank per tranche comes from the Treasury allocation.",
-        "source": "S5-F07"
+        "rule": "Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself.",
+        "source": "D31"
       }
     ],
     "exceptions": [
       {
-        "case": "The allocation uses the contract tolerance, so the tranches do not add up exactly to the contract quantity.",
+        "case": "The lines use the contract tolerance, so they do not add up exactly to the contract quantity.",
         "handling": "Open question Q9"
       },
       {
-        "case": "Treasury changes the allocation after drafts exist.",
+        "case": "The LC line changes after its draft exists.",
         "handling": "Open question Q-S5-A03-1"
       }
     ],
     "acceptance_criteria": [
-      "Given an approved allocation of 3,000 / 4,000 / 3,000 MT across three banks, when the user selects 'Create LC', then three drafts are created with those quantities and banks.",
-      "Given an approved allocation with a single bank, when the user selects 'Create LC', then one draft is created for that bank.",
-      "Given drafts have been created, when the user adds up the draft quantities, then the total equals the approved allocation total."
+      "Given LC lines of 3,000 / 4,000 / 3,000 MT, when Step 5 is opened, then there are three drafts with those quantities and banks.",
+      "Given a trade with a single LC line, when Step 5 is opened, then there is one draft.",
+      "Given a line is changed, when its draft is opened, then the draft follows the line, and the documents, the go-ahead and the values typed in the draft are removed."
     ],
     "exclusions": [],
     "assumptions": [
-      "Treasury allocation is finalized and approved before LC creation (S5-M06)",
-      "Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.",
-      "Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled."
+      "Finance gives the go-ahead before the final LC documents (S5-M06, D34)",
+      "Default for Q9: The LC lines of a contract together must be within the contract quantity plus or minus the contract tolerance.",
+      "Default for Q-S5-A03-1: The draft follows its LC line. A change of bank, quantity, rate or payment removes the go-ahead, the documents made and the values typed in the draft; the expiry date stays. When a line moves to another trade, the old draft is kept as cancelled and a new one is made. Nothing can be changed after the application is given to the bank (decision D32)."
     ],
     "open_questions": [
       {
@@ -2854,7 +2852,7 @@
       "S5-F20",
       "S5-F21"
     ],
-    "conflicts": "The 9 June proposal Step 5 page says the user selects the issuing bank and the template follows, but the scope says the system splits LC creation per Treasury bank allocation (S5-A03, S5-F07). The scope wins for the build (D21: the build follows the 9 June full scope).",
+    "conflicts": "The 9 June proposal Step 5 page says the user selects the issuing bank and the template follows, but the scope says the system splits LC creation per Treasury bank allocation (S5-A03, S5-F07). The scope wins for the build (D21: the build follows the 9 June full scope). The scope says LC creation is split by the Treasury allocation. Decision D31 (Final, meeting of 18 December 2026) changed this. D31 wins for the build.",
     "client_doc_notes": "Scope example split: 3,000 / 4,000 / 3,000 MT. In the sample trade the issuing bank's tranche was 1,000 MT of 5,000 MT (PM section 6 Step 4)."
   },
   {
@@ -2873,7 +2871,7 @@
         "source": "S5-A04"
       },
       {
-        "rule": "Funding code and confirmation cost come from the approved financing quote; supplier clauses from the Supplier Master; SWIFT code from the Bank Master.",
+        "rule": "Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance.",
         "source": "PM R12"
       },
       {
@@ -2900,16 +2898,16 @@
       }
     ],
     "acceptance_criteria": [
-      "Given a confirmed contract, an approved vessel and an approved allocation, when the drafts are created, then each draft holds the contract data, the vessel data, its own bank's funding code and confirmation cost, the supplier's clauses and its own bank's templates.",
-      "Given the issuing bank of a tranche has no templates in the Bank Master, when the drafts are created, then the system does not use another bank's templates for that tranche."
+      "Given a confirmed contract, an approved vessel and an LC line with the go-ahead, when its documents are made, then they hold the contract data, the vessel data, the line's funding code and confirmation cost, the supplier's clauses and its own bank's templates.",
+      "Given the issuing bank of a line has no templates in the Bank Master, when its documents are asked for, then the system does not use another bank's templates for it."
     ],
     "exclusions": [],
     "assumptions": [
       "Contract data is available (S5-M07)",
       "Supplier-specific standard clauses are maintained as a configurable master (S5-M05)",
-      "Default for Q-S5-A04-1: LC creation stops for that bank's tranche, with a message naming the missing templates. Drafts for the other banks are still made.",
+      "Default for Q-S5-A04-1: The documents of that line cannot be made, with a message naming the missing templates. The other lines of the trade are not affected.",
       "Default for Q-S5-A04-2: Vessel name and IMO number are filled in every document whose bank template has a place for them. No other vessel value is used.",
-      "Default for Q-S5-A04-3: The drafts are put on hold and flagged. When the substitute vessel and its financing are approved, the user remakes the drafts, and the old ones are kept as cancelled.",
+      "Default for Q-S5-A04-3: The documents made are removed and made again with the new vessel. The quote and the go-ahead stay.",
       "Default for Q-S5-F22-1: LC creation is blocked for that supplier until the admin adds its standard clauses in the Supplier Master. The message names what is missing."
     ],
     "open_questions": [
@@ -3003,7 +3001,7 @@
     ],
     "assumptions": [
       "Format for publishing Bank documents - Word/PDF (S5-M05)",
-      "Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Drafts already made keep the template they were made with. A draft not yet sent to the bank may be remade by the user with the new template.",
+      "Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Documents already made keep the template they were made with. Until the application is given to the bank, the user may make the documents again with the new template.",
       "Default for Q-S5-A05-2: Documents required (46A) and additional conditions (47A) come from the Supplier Master clauses, and presentation period (48), charges (71B) and instructions (78) come from the issuing bank's template. The contract's clause text is shown next to each for the user to compare. A field with no text is flagged, and the draft cannot be submitted until the user fills it."
     ],
     "open_questions": [
@@ -3250,7 +3248,7 @@
     ],
     "exceptions": [
       {
-        "case": "The user edits a value that came from the contract, the Treasury allocation or the financing quote.",
+        "case": "The user edits a value that came from the contract, the LC line or its quote.",
         "handling": "Open question Q-S5-A08-1"
       }
     ],
@@ -3261,7 +3259,7 @@
     ],
     "exclusions": [],
     "assumptions": [
-      "Default for Q-S5-A08-1: The quantity, price, LC amount, currency, issuing bank, funding code and confirmation cost cannot be edited on the draft; to change them, the earlier step is reopened. Every other field may be edited on the draft, and every edit keeps the old and the new value in the audit trail.",
+      "Default for Q-S5-A08-1: The quantity, price, LC amount, currency, issuing bank, funding code and confirmation cost cannot be edited on the draft; they are changed on the LC line or its quote. Every other field may be edited on the draft, and every edit keeps the old and the new value in the audit trail.",
       "Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything."
     ],
     "open_questions": [
@@ -3333,7 +3331,7 @@
         "source": "PM R13"
       },
       {
-        "rule": "After approval, the LC pack is sent to the bank by email from the shared mailbox through Microsoft Graph.",
+        "rule": "After approval, the pack is printed, signed and given to the bank by hand; an email is an optional copy (D36).",
         "source": "D17"
       },
       {
@@ -3355,7 +3353,9 @@
       "Given a reviewed draft with all required items, when the user submits it, then the approval authority can open it and approve it or return it.",
       "Given two users who each prepared the pack of one bank, when each opens the other's pack, then they can approve it, and neither can approve the pack they prepared or changed.",
       "Given the approval authority returns a draft, when the preparer opens it, then they can change it and submit it again, and both the return and the new submission are in the audit trail.",
-      "Given a draft without the OGL status, when the user submits it, then the system does not submit it and shows the missing item."
+      "Given a draft without the OGL status, when the user submits it, then the system does not submit it and shows the missing item.",
+      "Given the LC date has not come or the quote has ended, when the application is given to the bank by hand or by email, then the system refuses.",
+      "Given an application was given to the bank, when an LC with an earlier issue date is recorded, then the system refuses."
     ],
     "exclusions": [
       "Digital signature (S5-X01)",
@@ -3363,8 +3363,8 @@
     ],
     "assumptions": [
       "User performs final validation (S5-M08)",
-      "Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it.",
-      "Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Sent to bank and Issued.",
+      "Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it. An administrator can switch this check off; it is on at the start.",
+      "Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Given to bank and Issued.",
       "Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything.",
       "Default for Q12: The user types the LC number and the issue date after the bank issues the LC. The system does not read them from bank emails."
     ],
@@ -3470,7 +3470,7 @@
     ],
     "exceptions": [],
     "acceptance_criteria": [
-      "Given an approved LC pack, then the system offers no submission to the bank through a bank API; the pack goes by email or by download (D17, S5-X04)."
+      "Given an approved LC pack, then the system offers no submission to the bank through a bank API; the pack is downloaded and given to the bank by hand (D36)."
     ],
     "exclusions": [
       "Bank API submission (S5-X02, P-X19, D21)"
@@ -3541,7 +3541,7 @@
     "kind": "Exclusion",
     "in_build": "Yes",
     "priority": "P0",
-    "requirement": "The system shall send the approved LC pack to the issuing bank by email from the shared trade mailbox through Microsoft Graph (D17), and shall also let the user download the files for manual submission.",
+    "requirement": "The system shall let the user download the approved LC documents, which a person prints, gets signed and gives to the bank, and shall record the date. A copy can also be emailed to the bank from the shared trade mailbox.",
     "business_rules": [
       {
         "rule": "Outbound email, including the LC pack email to the bank, is sent through Microsoft Graph Mail.Send from the shared mailbox.",
@@ -3571,15 +3571,15 @@
       }
     ],
     "acceptance_criteria": [
-      "Given an approved LC pack, when it is sent, then the email goes from the shared trade mailbox to the issuing bank's contact address in the Bank Master with the pack attached, and the sending is in the audit trail.",
-      "Given an LC pack that is not approved, then the system does not send it to the bank.",
+      "Given an approved LC pack, when the user records the day it was given to the bank, then the LC line is locked, and the LC register and MIS show 'Given to bank' with that day.",
+      "Given the LC date of finance is tomorrow, when a user records today as the day it was given to the bank, then the system refuses, because the LC must not go to the bank before that date.",
       "Given an approved LC pack, when the user chooses to download it, then all files of the pack can be downloaded for manual submission."
     ],
     "exclusions": [
       "Bank API submission (S5-X02)"
     ],
     "assumptions": [
-      "Default for Q-S5-X04-1: The pack is emailed only when a user with change rights on the LC area presses send after seeing the email draft, never automatically on approval.",
+      "Default for Q-S5-X04-1: The documents are printed, signed and given to the bank by hand, and a user records the date, which locks the line (decision D36). An email with the pack is an optional copy. Only Treasury or Finance can send it, after seeing the email.",
       "Default for Q12: The user types the LC number and the issue date after the bank issues the LC. The system does not read them from bank emails."
     ],
     "open_questions": [
@@ -3599,7 +3599,7 @@
     "covered_by": [
       "S5-A09"
     ],
-    "conflicts": "The scope excludes automated bank dispatch (S5-X04) and the proposal says LC submission to the bank is manual and outbound email is excluded (P-M28, P-X20), but decision D17 (Final) puts the LC pack email to the bank in scope, sent through Microsoft Graph from the shared mailbox. D17 wins for the build. The download for manual submission named in the scope stays as well.",
+    "conflicts": "The scope excludes automated bank dispatch (S5-X04) and the proposal says LC submission to the bank is manual and outbound email is excluded (P-M28, P-X20), but decision D17 (Final) puts the LC pack email to the bank in scope, sent through Microsoft Graph from the shared mailbox. D17 wins for the build. The download for manual submission named in the scope stays as well. The scope says the pack is submitted by download or by hand, and D17 added an email to the bank. Decision D36 (Final, meeting of 18 December 2026) changed this. D36 wins for the build.",
     "client_doc_notes": ""
   },
   {
@@ -3852,36 +3852,28 @@
     "kind": "Assumption",
     "in_build": "Yes",
     "priority": "P0",
-    "requirement": "The build relies on Treasury finalizing and approving the allocation before LC creation, and enforces it: 'Create LC' is not offered until the allocation is approved. What happens if the allocation changes after drafts exist is an open question.",
+    "requirement": "The build relies on finance giving the go-ahead before the final LC documents, and enforces it: without the go-ahead no final document is made.",
     "business_rules": [
       {
-        "rule": "Treasury allocation is finalized and approved before LC creation.",
-        "source": "S5-M06"
-      },
-      {
-        "rule": "Treasury approves the final allocation before any LC is created.",
-        "source": "PM R9"
-      },
-      {
-        "rule": "Treasury team will manually approve bank-wise allocation in the UI before LC creation.",
-        "source": "P-M16"
+        "rule": "Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made.",
+        "source": "D34"
       }
     ],
     "exceptions": [
       {
-        "case": "The allocation changes after LC drafts exist.",
+        "case": "The LC line changes after its draft exists.",
         "handling": "Open question Q-S5-A03-1"
       }
     ],
     "acceptance_criteria": [
-      "Given a contract whose allocation is not approved, when the user opens LC preparation, then 'Create LC' is not offered.",
-      "Given a bank was taken off a reopened allocation, when the user makes the drafts again, then the draft of that bank is cancelled, also when no other draft is needed.",
-      "Given LC drafts exist, when the team checks the audit trail, then Treasury's approval of the allocation is recorded before the LC creation."
+      "Given an LC line without the go-ahead, when the user asks for its documents, then the system refuses.",
+      "Given a line is moved to another trade, when the change is saved, then its old draft is kept as cancelled and cannot be given to the bank.",
+      "Given LC documents exist, when the team checks the audit trail, then the go-ahead of finance is recorded before the documents."
     ],
     "exclusions": [],
     "assumptions": [
-      "Treasury allocation is finalized and approved before LC creation (S5-M06, P-M16)",
-      "Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled."
+      "Finance gives the go-ahead before the final LC documents (S5-M06, P-M16, D34)",
+      "Default for Q-S5-A03-1: The draft follows its LC line. A change of bank, quantity, rate or payment removes the go-ahead, the documents made and the values typed in the draft; the expiry date stays. When a line moves to another trade, the old draft is kept as cancelled and a new one is made. Nothing can be changed after the application is given to the bank (decision D32)."
     ],
     "open_questions": [
       {
@@ -3895,7 +3887,7 @@
       "S5-A01",
       "S5-A03"
     ],
-    "conflicts": "",
+    "conflicts": "The scope says Treasury finalizes the allocation before LC creation. Decision D34 (Final, meeting of 18 December 2026) changed this. D34 wins for the build.",
     "client_doc_notes": ""
   },
   {
@@ -3907,7 +3899,7 @@
     "kind": "Assumption",
     "in_build": "Yes",
     "priority": "P0",
-    "requirement": "The build relies on a confirmed contract record from Step 2 (by email or by hand upload). Without it, 'Create LC' is not offered.",
+    "requirement": "The build relies on a confirmed contract record from Step 2 (by email or by hand upload). Without it, no final LC document is made.",
     "business_rules": [
       {
         "rule": "Contract data is available.",
@@ -3933,7 +3925,7 @@
       }
     ],
     "acceptance_criteria": [
-      "Given an approved allocation but no confirmed contract, when the user opens LC preparation, then 'Create LC' is not offered.",
+      "Given an LC line with the go-ahead but no confirmed contract, when the user asks for its documents, then the system refuses and names Step 2.",
       "Given LC drafts exist, when the team checks the audit trail, then the contract confirmation is recorded before the LC creation."
     ],
     "exclusions": [],

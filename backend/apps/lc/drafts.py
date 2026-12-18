@@ -1,282 +1,340 @@
-"""Module: lc / making LC drafts, holding them and closing Step 5.
-createLc makes one draft per bank of the approved Treasury allocation, filled with the tranche's
-locked values. A reopened earlier step puts the drafts on hold (see remake.py). Step 5 is ready when
-every live LC is issued.
-Scope: BRD S5-A01, S5-A02, S5-A03, S5-W02, S5-W06, S5-M06; defaults Q-S5-A02-1, Q-S5-A03-1,
-       Q-S5-A04-1, Q-S5-A04-3
+"""Module: lc / the LC draft of each line.
+A draft exists as soon as a line has a trade and a bank. It follows its line until the application is given to
+the bank.
+Scope: decisions D32, D33; BRD S5-A02, S5-A03, S5-A04, S5-M06
 """
 
-from decimal import Decimal
-
 from apps.core.audit import record_action
-from apps.core.engines.commands import refuse
-from apps.financing.models import BankAllocation, FinancingRequest
-from apps.lc import checks
+from apps.financing.parts import percent_of
+from apps.lc.cancel import cancel
 from apps.lc.models import LCApplication
-from apps.lc.packs import Status, live_of
-from apps.lc.sources import contract_values, last_shipment_day
+from apps.lc.packs import Status, mark_changed
+from apps.lc.sources import CONTRACT_KEYS, contract_values, last_shipment_day, live_values
+from apps.plan.hooks import Effect
+from apps.plan.lines import is_cad, is_locked, lines_of, vessel_of
+from apps.plan.models import LCLine
+from apps.plan.money import value_of
 from apps.trades import steps
 
-# Rounding of LC amounts.
-CENT = Decimal("0.01")
-# Why drafts go on hold when an earlier step is reopened.
-HOLD_REASON = "An earlier step was reopened. Make the drafts again once the allocation is approved."
+# Values in the documents that come from the trade, the line or its quote.
+WATCHED = (
+    *CONTRACT_KEYS, "amount", "tenor", "latestShipment", "goods", "quantity", "price", "currency",
+    "fundingCode", "confirmationCost", "vesselName", "imoNumber",
+)  # fmt: skip
+# Tenor of an LC at sight.
+SIGHT_DAYS = 0
+# Number of the LC application step.
+LC_STEP = 5
 
 
-def approved_lines(trade):
-    """Purpose:  The bank lines with a quantity of every approved request: one request for each vessel.
-    Inputs:   trade - the trade.
-    Output:   queryset of BankAllocation rows, with bank and vessel joined, in the order of the vessels.
-    Errors:   none.
-    Security: OWASP A04 - no LC before Treasury approval.
-    Scope:    BRD S5-A01, S5-M06; default Q-S4-A02-1
-    """
-    # Approved requests only, and lines still active.
-    lines = BankAllocation.objects.filter(
-        request__trade=trade,
-        request__status=FinancingRequest.Status.APPROVED,
-        active=True,
-        allocated_mt__gt=0,
-    )
-    # First vessel first.
-    return lines.select_related("bank", "request__nomination").order_by("request_id", "pk")
-
-
-def line_name(line: BankAllocation) -> str:
-    """Purpose:  The name of a bank line in a message.
-    Inputs:   line - the bank line with its bank and vessel.
-    Output:   the bank; with the vessel when Treasury split the contract over vessels.
+def tenor_of(line: LCLine) -> int | None:
+    """Purpose:  The tenor of a line in days.
+    Inputs:   line - the line.
+    Output:   usance days, 0 at sight, None when not known.
     Errors:   none.
     Security: none.
-    Scope:    default Q-S4-A02-1
+    Scope:    BRD S5-F08; decision D31
     """
-    # Only a split contract needs the vessel.
-    if line.request.vessel_mt is None:
-        # The bank alone.
-        return str(line.bank)
-    # Both.
-    return f"{line.bank} ({line.request.nomination.vessel_name})"
+    # At sight has no days.
+    return SIGHT_DAYS if line.payment_kind == LCLine.Payment.SIGHT else line.payment_days
 
 
-def quote_values(allocation: BankAllocation) -> dict:
-    """Purpose:  Funding code, confirmation cost and tenor from the bank's quote.
-    Inputs:   allocation - the bank line.
-    Output:   the draft columns; empty when the bank has no usable quote.
+def quote_values(line: LCLine) -> dict:
+    """Purpose:  Funding code and confirmation cost of a quote that finance released.
+    Inputs:   line - the line.
+    Output:   the two values; empty before the go-ahead.
     Errors:   none.
     Security: none.
-    Scope:    BRD S5-F20, S5-F21, S5-W02
+    Scope:    decision D34; BRD S5-F06
     """
-    # The quote, unless declined.
-    quote = getattr(allocation, "quote", None)
-    # No usable quote.
-    if quote is None or quote.status == "declined":
-        # Nothing to copy.
-        return {}
-    # Locked values.
+    # Only with the go-ahead.
+    quote = getattr(line, "quote", None)
+    # Not released.
+    if quote is None or quote.go_ahead_at is None:
+        # Empty values.
+        return {"funding_code": "", "confirmation_pct": None}
+    # Rate of the confirmation part.
+    rate = quote.parts.get("conf", {}).get("rate", "")
+    # As numbers for the MIS.
+    return {"funding_code": quote.funding_code, "confirmation_pct": percent_of(rate)}
+
+
+def line_values(line: LCLine) -> dict:
+    """Purpose:  The values a draft takes from its line.
+    Inputs:   line - a line with a trade and a bank.
+    Output:   column values of the application.
+    Errors:   none.
+    Security: users cannot type these on the draft.
+    Scope:    BRD S5-A02, S5-A04, S5-F02, S5-F06 to S5-F11
+    """
+    # Vessel of the line, if known.
+    vessel = vessel_of(line)
+    # All values.
     return {
-        "funding_code": quote.funding_code,
-        "confirmation_pct": quote.confirmation_cost_pct,
-        "tenor_days": quote.tenor_days,
+        "trade": line.trade,
+        "bank": line.bank,
+        "quantity_mt": line.quantity_mt,
+        "amount": value_of(line),
+        "currency": line.currency,
+        "vessel_name": getattr(vessel, "vessel_name", ""),
+        "vessel_imo": getattr(vessel, "imo_number", ""),
+        "latest_shipment_date": last_shipment_day(contract_values(line.trade)),
+        "tenor_days": tenor_of(line),
+        **quote_values(line),
     }
 
 
-def draft_values(trade, allocation: BankAllocation) -> dict:
-    """Purpose:  The locked values of a new draft for one bank line.
-    Inputs:   trade - the trade; allocation - the bank line.
-    Output:   column values for LCApplication.
+def draft_of(line: LCLine) -> LCApplication | None:
+    """Purpose:  The LC application of a line.
+    Inputs:   line - the line.
+    Output:   the application, or None.
     Errors:   none.
     Security: none.
-    Scope:    BRD S5-A03, S5-F03, S5-F07, S5-F09, S5-F10; defaults Q-S5-F09-1, Q-S5-A04-2
+    Scope:    decision D33
     """
-    # Vessel of the request.
-    nomination = allocation.request.nomination
-    # Tranche quantity.
-    quantity = allocation.allocated_mt
-    # Values; 32B is quantity x price, tolerance only in 39A.
-    return {
-        "trade": trade,
-        "allocation": allocation,
-        "bank": allocation.bank,
-        "quantity_mt": quantity,
-        "amount": (quantity * trade.price_per_mt).quantize(CENT),
-        "currency": trade.currency,
-        "vessel_name": nomination.vessel_name,
-        "vessel_imo": nomination.imo_number,
-        "latest_shipment_date": last_shipment_day(contract_values(trade)),
-        **quote_values(allocation),
-    }
+    # The reverse link is missing for a line without one.
+    return getattr(line, "lc_application", None)
 
 
-def open_lines(trade) -> list:
-    """Purpose:  The approved bank lines with quantity that have no live draft yet.
-    Inputs:   trade - the trade.
-    Output:   the BankAllocation rows, with bank and nomination loaded.
-    Errors:   InvalidTransition when the allocation is not approved.
-    Security: none.
-    Scope:    BRD S5-A03; default Q-S5-A02-1
-    """
-    # Nothing approved yet.
-    if not trade.financing_requests.filter(status=FinancingRequest.Status.APPROVED).exists():
-        # Plain sentence.
-        refuse("Treasury has not approved the bank allocation yet.", code="ALLOCATION_NOT_APPROVED")
-    # Lines that already have a live draft.
-    taken = set(live_of(trade).values_list("allocation_id", flat=True))
-    # The rest.
-    return [line for line in approved_lines(trade) if line.pk not in taken]
-
-
-def make_drafts(trade) -> tuple[list[str], list[str]]:
-    """Purpose:  Make a draft for every approved bank line that has no live draft.
-    Inputs:   trade - the trade.
-    Output:   (banks with a new draft, banks skipped for missing templates).
-    Errors:   InvalidTransition when the allocation is not approved.
-    Security: none.
-    Scope:    BRD S5-A03; defaults Q-S5-A02-1, Q-S5-A04-1 (other banks still get drafts)
-    """
-    # Names of both groups.
-    made, skipped = [], []
-    # Each open line.
-    for line in open_lines(trade):
-        # A bank without templates is skipped.
-        if checks.template_block(line.bank):
-            # Named in the message.
-            skipped.append(line_name(line))
-            # Next line.
-            continue
-        # Locked values from the sources.
-        LCApplication.objects.create(**draft_values(trade, line))
-        # Named in the message.
-        made.append(line_name(line))
-    # Names for the message.
-    return made, skipped
-
-
-def made_sentence(made: list[str], skipped: list[str]) -> str:
-    """Purpose:  The audit sentence after drafts are made.
-    Inputs:   made - banks with new drafts; skipped - banks without templates.
-    Output:   the sentence.
+def drop_draft(line: LCLine, reason: str) -> bool:
+    """Purpose:  Cancel the draft of a line; it stays in the history.
+    Inputs:   line - the line; reason - why.
+    Output:   True when there was a draft.
     Errors:   none.
-    Security: none.
-    Scope:    default Q-S5-A04-1 (the message names the missing templates)
+    Security: never called for a locked line.
+    Scope:    decision D32
     """
-    # Drafts made.
-    sentence = f"Made LC drafts for {', '.join(made)}"
-    # Banks left out.
-    return sentence + (f". No draft for {', '.join(skipped)}: no document templates" if skipped else "")
+    # The draft.
+    app = draft_of(line)
+    # Nothing to cancel.
+    if app is None:
+        # No draft.
+        return False
+    # Kept without its line.
+    cancel(app, reason)
+    # Forget it on this object too.
+    line._state.fields_cache.pop("lc_application", None)
+    # Cancelled.
+    return True
 
 
-def create_drafts(trade) -> str:
-    """Purpose:  Make the drafts after the contract checks, or say why none could be made.
-    Inputs:   trade - the trade.
-    Output:   the audit sentence.
-    Errors:   InvalidTransition when blocked or when nothing is left to make.
-    Security: none.
-    Scope:    BRD S5-A02, S5-A03; defaults Q-S5-F10-1, Q-S5-F22-1, Q-S5-A04-1
-    """
-    # Contract-wide blocks.
-    blocks = checks.contract_blocks(trade)
-    # Nothing is made while one applies.
-    if blocks:
-        # All reasons.
-        refuse(" ".join(blocks), code="LC_BLOCKED")
-    # Drafts.
-    made, skipped = make_drafts(trade)
-    # Nothing made.
-    if not made:
-        # Why.
-        refuse(nothing_made(skipped), code="LC_NOT_MADE")
-    # Audit sentence.
-    return made_sentence(made, skipped)
-
-
-def nothing_made(skipped: list[str]) -> str:
-    """Purpose:  Why no draft was made.
-    Inputs:   skipped - banks without templates.
-    Output:   the sentence.
+def is_stale(app: LCApplication) -> bool:
+    """Purpose:  Say whether the documents of a pack no longer fit the trade or the line.
+    Inputs:   app - the pack.
+    Output:   True when a value in them changed since.
     Errors:   none.
-    Security: none.
-    Scope:    defaults Q-S5-A02-1, Q-S5-A04-1
+    Security: a person must look at the pack again.
+    Scope:    BRD S5-M06
     """
-    # Only template gaps.
-    if skipped:
-        # Name them.
-        return f"No LC draft could be made. These banks have no document templates: {', '.join(skipped)}."
-    # Every line already has a draft.
-    return "LC drafts already exist for every bank of the allocation."
+    # No documents yet.
+    if app.generated_at is None:
+        # Nothing can be old.
+        return False
+    # Values as they are now.
+    now = live_values(app)
+    # Any difference in a watched value.
+    return any(app.values.get(key, "") != now[key] for key in WATCHED)
 
 
-def create_lc(trade, _body: dict, _user) -> str:
-    """Purpose:  Command createLc: one LC draft per bank of the approved allocation.
-    Inputs:   trade; _body, _user - unused.
-    Output:   the audit sentence.
-    Errors:   InvalidTransition when Step 5 is closed, drafts are on hold or nothing can be made.
-    Security: OWASP A04 - never a second live draft for the same bank line.
-    Scope:    BRD S5-A02, S5-A03; default Q-S5-A02-1
-    """
-    # Step 5 only.
-    steps.must_be_open(trade, 5)
-    # Drafts on hold are remade, not doubled.
-    if live_of(trade).filter(status=Status.ON_HOLD).exists():
-        # Plain sentence.
-        refuse("Some LC drafts are on hold. Make them again instead.", code="LC_ON_HOLD")
-    # Make them.
-    return create_drafts(trade)
-
-
-def reopened(trade, user) -> None:
-    """Purpose:  Hook: an earlier step was reopened, so live drafts not yet issued go on hold.
-    Inputs:   trade; user - who reopened.
+def back_to_draft(app: LCApplication, reason: str) -> None:
+    """Purpose:  Take a pack back to draft without documents.
+    Inputs:   app - the pack; reason - shown to the user.
     Output:   none.
     Errors:   none.
-    Security: OWASP A09 - the hold is written to the trade's history.
-    Scope:    defaults Q-S5-A03-1, Q-S5-A04-3, Q-S4-A07-1; nothing happens when there are no drafts
+    Security: an approval never covers values that changed later.
+    Scope:    BRD S5-M06; decision D32
     """
-    # Issued LCs stay issued; everything else waits.
-    count = (
-        live_of(trade)
-        .exclude(status__in=(Status.ISSUED, Status.ON_HOLD))
-        .update(status=Status.ON_HOLD, hold_reason=HOLD_REASON)
-    )
-    # Only when something changed.
-    if count:
-        # History row.
-        record_action(user, "LC_DRAFTS_ON_HOLD", trade, f"{count} LC drafts put on hold")
+    # Only when there was something to take back.
+    if app.status != Status.DRAFT or app.generated_at is not None:
+        # History of the trade.
+        record_action(
+            None, "LC_PACK_OUT_OF_DATE", app.trade, f"LC documents of {app.name} are out of date: {reason}"
+        )
+    # Why, for the screen.
+    app.return_reason = reason if app.status != Status.DRAFT else app.return_reason
+    # Draft again.
+    app.status = Status.DRAFT
+    # No documents.
+    mark_changed(app)
+
+
+def needs_draft(line: LCLine) -> bool:
+    """Purpose:  Say whether a line gets an LC draft.
+    Inputs:   line - the line.
+    Output:   True when it has a trade and a bank and is not CAD.
+    Errors:   none.
+    Security: none.
+    Scope:    decision D32
+    """
+    # Trade and bank.
+    known = bool(line.trade_id and line.bank_id)
+    # CAD needs no LC.
+    return known and not is_cad(line)
+
+
+def copy_values(app: LCApplication, line: LCLine) -> None:
+    """Purpose:  Copy the values of a line and its quote into its LC.
+    Inputs:   app - the LC; line - its line.
+    Output:   none; the caller saves.
+    Errors:   none.
+    Security: none.
+    Scope:    decision D32
+    """
+    # Value by value, so that linked records are set as records.
+    for key, value in line_values(line).items():
+        # Copied.
+        setattr(app, key, value)
+
+
+def refresh(line: LCLine, _user) -> None:
+    """Purpose:  Hook: make or update the LC draft of a saved line.
+    Inputs:   line - the line; _user - unused.
+    Output:   none.
+    Errors:   none.
+    Security: a line that the bank has is never touched.
+    Scope:    decisions D32, D33; BRD S5-A02
+    """
+    # The bank has it.
+    if is_locked(line):
+        # Nothing changes.
+        return
+    # No LC, or not enough known yet.
+    if not needs_draft(line):
+        # An earlier draft goes.
+        drop_draft(line, "The line needs no LC draft now.")
+        # Done.
+        return
+    # Draft of the line, or a new one.
+    app = draft_of(line) or LCApplication(line=line)
+    # Values of the line and its quote.
+    copy_values(app, line)
+    # Made from other values.
+    if is_stale(app):
+        # The documents must be made again.
+        back_to_draft(app, "A value from the trade, the LC line or the quote changed.")
+    # Saved.
+    app.save()
+
+
+def clear_typed(app: LCApplication) -> None:
+    """Purpose:  Remove what a user typed for an LC with other terms.
+    Inputs:   app.
+    Output:   none; the expiry date stays.
+    Errors:   none.
+    Security: none.
+    Scope:    decision D32
+    """
+    # Texts in LC fields.
+    app.overrides = {}
+    # Declarations.
+    app.fema_confirmed, app.fema_values, app.ogl_status = False, {}, ""
+    # Insurance.
+    app.insurance_value, app.policy_ref = None, ""
+
+
+def has_work(app: LCApplication) -> bool:
+    """Purpose:  Say whether a user worked on an LC draft.
+    Inputs:   app.
+    Output:   True with documents, typed texts or declarations.
+    Errors:   none.
+    Security: none.
+    Scope:    decisions D32, D36
+    """
+    # Documents or a later state.
+    made = app.generated_at is not None or app.status != Status.DRAFT
+    # Typed values.
+    typed = (app.overrides, app.fema_confirmed, app.fema_values, app.ogl_status, app.insurance_value)
+    # Any of them.
+    return made or any(typed) or bool(app.policy_ref)
+
+
+def clear(app: LCApplication, effects: set) -> list[str]:
+    """Purpose:  Remove the documents of a draft, and after other terms the typed values too.
+    Inputs:   app; effects - of the change.
+    Output:   sentences about what was removed.
+    Errors:   none.
+    Security: none.
+    Scope:    decisions D32, D36
+    """
+    # Before the change.
+    had_work = has_work(app)
+    # Other terms.
+    if Effect.TERMS in effects:
+        # Typed for the old ones.
+        clear_typed(app)
+    # Documents.
+    back_to_draft(app, "The LC line changed.")
+    # Stored.
+    app.save()
+    # What happened.
+    return ["The LC documents must be made again."] if had_work else []
+
+
+def on_change(line: LCLine, effects: set, _user) -> list[str]:
+    """Purpose:  Hook: remove what a change of the line made out of date in its LC.
+    Inputs:   line - the changed line; effects - what changed; _user - unused.
+    Output:   sentences.
+    Errors:   none.
+    Security: never called for a locked line.
+    Scope:    decision D32
+    """
+    # Another trade or supplier.
+    if Effect.MOVED in effects:
+        # The draft is kept as a cancelled record.
+        return ["The LC draft was removed."] if drop_draft(line, "The line moved to another trade.") else []
+    # The draft.
+    app = draft_of(line)
+    # Nothing to clear.
+    if app is None or not effects & {Effect.TERMS, Effect.VESSEL, Effect.QUOTE}:
+        # No sentence.
+        return []
+    # Cleared.
+    return clear(app, effects)
+
+
+def is_open(line: LCLine) -> bool:
+    """Purpose:  Say whether a line still waits for its LC number.
+    Inputs:   line - the line.
+    Output:   True or False; CAD never waits.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S5-X04
+    """
+    # An LC without its number.
+    return not is_cad(line) and not getattr(draft_of(line), "lc_number", "")
 
 
 def ready(trade) -> list[str]:
     """Purpose:  Reasons Step 5 cannot be completed yet.
     Inputs:   trade - the trade.
-    Output:   reasons; empty when every live LC is issued.
+    Output:   sentences; empty when every line that needs an LC has one.
     Errors:   none.
     Security: none.
-    Scope:    BRD S5-A09; default Q13
+    Scope:    BRD S5-A09; decision D33
     """
-    # Live drafts and how many are issued.
-    states = list(live_of(trade).values_list("status", flat=True))
-    # No draft yet.
-    if not states:
-        # Plain reason.
-        return ["No LC draft has been made for this trade yet."]
-    # Issued count.
-    issued = states.count(Status.ISSUED)
-    # How many are left.
-    waiting = [f"Every LC must be issued first: {issued} of {len(states)} issued."]
-    # Then the banks that still have no draft.
-    return ([] if issued == len(states) else waiting) + no_draft(trade)
+    # Lines of the trade.
+    lines = lines_of(trade)
+    # None.
+    if not lines:
+        # Nothing was planned.
+        return ["No LC line is linked to this trade yet."]
+    # Lines whose LC is not open yet.
+    waiting = ", ".join(str(line) for line in lines if is_open(line))
+    # Named.
+    return [f"The LC is not issued yet for {waiting}."] if waiting else []
 
 
-def no_draft(trade) -> list[str]:
-    """Purpose:  Name the banks of the approved allocation that still have no LC draft.
-    Inputs:   trade - the trade.
-    Output:   one sentence, or an empty list.
+def finish(trade, user) -> str:
+    """Purpose:  Complete Step 5 by itself once every LC is issued.
+    Inputs:   trade - the trade; user - who did the last action.
+    Output:   a sentence for the audit note, or an empty text.
     Errors:   none.
-    Security: OWASP A04 - a bank skipped for its templates, or whose draft was cancelled, is not lost when
-              the other LCs are issued.
-    Scope:    BRD S5-A03, S5-A09; defaults Q-S5-A02-1, Q-S5-A04-1
+    Security: only through the step engine.
+    Scope:    BRD S5-A09
     """
-    # Lines that have a live draft.
-    taken = live_of(trade).filter(allocation__isnull=False).values("allocation_id")
-    # Banks of the others.
-    names = [line_name(line) for line in approved_lines(trade).exclude(pk__in=taken)]
-    # One sentence for all.
-    return [f"These banks have no LC draft yet: {', '.join(names)}."] if names else []
+    # Not open, or something is still to be issued.
+    if steps.current_step(trade) != LC_STEP or ready(trade):
+        # Nothing to finish.
+        return ""
+    # Approved by the step engine.
+    return ". " + steps.approve(trade, {"step": LC_STEP, "note": "All LCs issued"}, user)

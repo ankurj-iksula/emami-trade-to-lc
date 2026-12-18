@@ -47,6 +47,10 @@ class Area(StrEnum):
     VESSEL = "vessel"
     # Step 4 Financing quotation.
     FINANCING = "financing"
+    # LC plan and its LC lines.
+    LC_PLAN = "lc_plan"
+    # LC date, go-ahead of finance and emails to banks.
+    GO_AHEAD = "go_ahead"
     # Step 5 LC application and LC register.
     LC = "lc"
     # Step 6 MIS and reports.
@@ -61,6 +65,8 @@ CHANGE_RULES: dict[Area, frozenset[Role]] = {
     Area.SALES_CONTRACT: frozenset({Role.TRADE}),
     Area.VESSEL: frozenset({Role.TRADE}),
     Area.FINANCING: frozenset({Role.TREASURY, Role.FINANCE}),
+    Area.LC_PLAN: frozenset({Role.TRADE, Role.TREASURY, Role.FINANCE}),
+    Area.GO_AHEAD: frozenset({Role.TREASURY, Role.FINANCE}),
     Area.LC: frozenset({Role.TRADE, Role.IMPORT_EXPORT}),
     Area.MIS: frozenset(),
     Area.MASTERS: frozenset({Role.FINANCE}),
@@ -72,7 +78,9 @@ VIEW_RULES: dict[Area, frozenset[Role]] = {
     Area.SALES_CONTRACT: frozenset({Role.AUDIT}),
     Area.VESSEL: frozenset({Role.AUDIT}),
     Area.FINANCING: frozenset({Role.AUDIT}),
-    Area.LC: frozenset({Role.AUDIT}),
+    Area.LC_PLAN: frozenset({Role.IMPORT_EXPORT, Role.AUDIT}),
+    Area.GO_AHEAD: frozenset(),
+    Area.LC: frozenset({Role.TREASURY, Role.FINANCE, Role.AUDIT}),
     Area.MIS: frozenset({Role.TRADE, Role.TREASURY, Role.FINANCE, Role.AUDIT}),
     Area.MASTERS: frozenset({Role.AUDIT}),
 }

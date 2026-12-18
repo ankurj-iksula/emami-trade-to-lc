@@ -10,6 +10,7 @@ from apps.core.engines.commands import refuse
 from apps.extraction import review
 from apps.extraction.models import ExtractedField, Extraction
 from apps.extraction.routing import link_email
+from apps.trades.links import is_same_number
 from apps.trades.models import Trade
 from apps.vessels.columns import columns_of
 from apps.vessels.compliance import digits_of
@@ -118,8 +119,8 @@ def same_contract(nomination: VesselNomination, refs: list[str]) -> bool:
     Security: OWASP A04 - one ship can be nominated for two contracts; the second never changes the first.
     Scope:    default Q-S3-A04-1
     """
-    # Any case.
-    return not refs or nomination.reference.lower() in [ref.lower() for ref in refs]
+    # With or without the seller's prefix.
+    return not refs or any(is_same_number(nomination.reference, ref) for ref in refs)
 
 
 def only_pending(extraction: Extraction, values: dict[str, str], refs: list[str]) -> VesselNomination | None:

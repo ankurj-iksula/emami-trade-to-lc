@@ -1,8 +1,8 @@
 """Module: tests / Step 5 LC preparation through the API.
-A trade at Step 5 with an approved two-bank allocation gets one draft per bank; locked fields stay
-locked; the pack is generated from a Word template, submitted, approved by a second user, emailed
-and its LC recorded; the last LC closes the trade. Every value is made up for these tests.
-Scope: SOW step 5; BRD S5-A02, S5-A03, S5-A06, S5-A08, S5-A09, S5-X04; defaults Q10, Q-S5-A02-1
+A trade at Step 5 with two released LC lines has one draft per line; locked fields stay locked; the
+pack is generated from a Word template, submitted, approved by a second user, given to the bank and its
+LC recorded; the last LC closes the trade. Every value is made up for these tests.
+Scope: SOW step 5; BRD S5-A02, S5-A03, S5-A06, S5-A08, S5-A09, S5-X04; decisions D32, D36; default Q10
 """
 
 import io
@@ -11,17 +11,19 @@ from decimal import Decimal
 
 import pytest
 from django.core.files.base import ContentFile
+from django.utils import timezone
 from docx import Document
 
 from apps.core.roles import Role
-from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
-from apps.lc import drafts
+from apps.financing.models import FundingQuote
 from apps.lc.models import LCApplication
 from apps.mailbox.models import Attachment, OutboundEmail
 from apps.masters.models import AppSetting, Bank, BankTemplate, Supplier
+from apps.plan.models import LCLine
 from apps.trades.models import Stage, Trade
 from apps.vessels.models import VesselNomination
 from tests.helpers import client_for
+from tests.line_helpers import released_line
 
 # Placeholder line of the test template.
 TEMPLATE_TEXT = "LC for {{ contractNo }}: {{ amount }} ({{ amountWords }}) on {{ vesselName }}"
@@ -73,31 +75,45 @@ def make_trade() -> Trade:
 
 @pytest.fixture
 def world(db, tmp_path, settings, make_user):
-    """A trade at Step 5 with an approved allocation of 1,000 MT to each of two banks."""
+    """A trade at Step 5 with one released LC line of 1,000 MT at each of two banks."""
     # Files under the temp folder, no PDF converter.
     settings.MEDIA_ROOT, settings.GOTENBERG_URL = tmp_path, ""
     # Applicant setting.
     AppSetting.objects.update_or_create(key="lc_applicant", defaults={"value": "Test Buyer Ltd"})
     # The trade.
     trade = make_trade()
-    # Vessel and approved request.
-    nomination = VesselNomination.objects.create(trade=trade, vessel_name="MT TEST", imo_number="1234567")
-    # Approved by Treasury.
-    request = FinancingRequest.objects.create(trade=trade, nomination=nomination, status="approved")
+    # Its vessel.
+    VesselNomination.objects.create(
+        trade=trade, vessel_name="MT TEST", imo_number="1234567", status="approved"
+    )
     # Two banks.
     banks = [make_bank("Alpha"), make_bank("Beta")]
-    # 1,000 MT each.
-    lines = [BankAllocation.objects.create(request=request, bank=bank, allocated_mt=1000) for bank in banks]
-    # Quote of the first bank.
-    BankQuote.objects.create(allocation=lines[0], funding_code="FC1", tenor_days=180, status="accepted")
+    # Finance releases the lines.
+    finance = make_user(Role.FINANCE)
+    # 1,000 MT each, with a draft.
+    lines = [released_line(trade, bank, finance) for bank in banks]
+    # Step 4 is done; it was open while only one line was there.
+    Trade.objects.filter(pk=trade.pk).update(stage=Stage.LC)
+    # As stored.
+    trade.refresh_from_db()
+    # Two Trade users.
+    users = [make_user(Role.TRADE) for _ in range(2)]
     # Everything the tests need.
-    return {"trade": trade, "banks": banks, "users": [make_user(Role.TRADE) for _ in range(2)]}
+    return {"trade": trade, "banks": banks, "lines": lines, "users": users, "finance": finance}
+
+
+def named(trade, body: dict) -> dict:
+    """A command with the LC line of the bank it names."""
+    # Commands name the line; the tests name its bank.
+    line = LCLine.objects.filter(trade=trade, bank_id=body.get("bank", 0), removed=False).first()
+    # The line's id, if there is one.
+    return body | ({"line": str(line.pk)} if line else {})
 
 
 def act(user, trade, body: dict):
     """Send one command as a user."""
     # One POST.
-    return client_for(user).post(f"/api/trades/{trade.pk}/actions", body, format="json")
+    return client_for(user).post(f"/api/trades/{trade.pk}/actions", named(trade, body), format="json")
 
 
 def pack(response, bank) -> dict:
@@ -147,36 +163,30 @@ def complete(user, trade, bank) -> None:
 
 
 def issue(preparer, approver, trade, bank) -> None:
-    """Take a prepared pack through four-eyes approval, the email to the bank and its LC number."""
+    """Take a prepared pack through four-eyes approval, the day it went to the bank and its LC number."""
     # The preparer cannot approve (Q10).
     assert act(preparer, trade, {"type": "approvePack", "bank": str(bank.pk)}).status_code == 409
     # A second user can.
     done(approver, trade, {"type": "approvePack", "bank": str(bank.pk)})
-    # Email to the bank's address.
-    email = {
-        "to": bank.rfq_email,
-        "cc": "",
-        "subject": "LC application",
-        "body": "Please open.",
-        "attachments": [],
-    }
-    # Send.
-    done(preparer, trade, {"type": "emailPack", "bank": str(bank.pk), "email": email})
+    # Signed and given to the bank today.
+    today = timezone.localdate().isoformat()
+    # Recorded.
+    done(preparer, trade, {"type": "giveToBank", "bank": str(bank.pk), "date": today})
     # LC number.
     done(
         preparer,
         trade,
-        {"type": "recordLc", "bank": str(bank.pk), "lcNo": f"LCTEST{bank.pk}", "issuedOn": "2025-12-01"},
+        {"type": "recordLc", "bank": str(bank.pk), "lcNo": f"LCTEST{bank.pk}", "issuedOn": today},
     )
 
 
-def test_create_lc_makes_one_draft_per_bank(world):
-    """One draft per bank with the locked tranche values; a second createLc is refused."""
-    # Create.
-    response = act(world["users"][0], world["trade"], {"type": "createLc"})
+def test_each_line_has_one_draft(world):
+    """Each LC line has its draft by itself, with the locked values of the line and its quote."""
+    # The trade screen.
+    response = client_for(world["users"][0]).get(f"/api/trades/{world['trade'].pk}")
     # Two drafts.
-    assert response.status_code == 200 and len(response.json()["packs"]) == 2
-    # First bank's tranche.
+    assert len(response.json()["packs"]) == 2
+    # First bank's values.
     first = pack(response, world["banks"][0])
     # 1,000 MT x 1,174 and the tenor; the trade team does not see the funding code (Q-S6-A06-1).
     assert (first["amount"], first["fundingCode"], first["tenorDays"]) == (1174000.0, None, 180)
@@ -184,36 +194,36 @@ def test_create_lc_makes_one_draft_per_bank(world):
     assert LCApplication.objects.get(pk=first["id"]).funding_code == "FC1"
     # Words match figures.
     assert first["amountWords"] == "USD One Million One Hundred Seventy Four Thousand Only"
-    # Default Q-S5-A02-1.
-    assert act(world["users"][0], world["trade"], {"type": "createLc"}).status_code == 409
+    # Nothing keeps its documents back.
+    assert first["blocks"] == []
 
 
-def test_bank_without_templates_gets_no_draft(world):
-    """Default Q-S5-A04-1: the other bank still gets its draft."""
+def test_bank_without_templates_makes_no_documents(world):
+    """Default Q-S5-A04-1: the draft says what is missing, and its documents cannot be made."""
     # Second bank loses its templates.
     BankTemplate.objects.filter(bank=world["banks"][1]).delete()
-    # Create.
-    response = act(world["users"][0], world["trade"], {"type": "createLc"})
-    # Only the first bank.
-    assert [item["bank"] for item in response.json()["packs"]] == [str(world["banks"][0].pk)]
+    # Generate.
+    response = act(
+        world["users"][0], world["trade"], {"type": "generatePack", "bank": str(world["banks"][1].pk)}
+    )
+    # Refused with the reason.
+    assert response.status_code == 409 and "no document templates" in response.json()["detail"]
 
 
-def test_no_drafts_without_approved_allocation(world):
-    """No LC before Treasury approval; the hold hook does nothing without drafts."""
-    # Not approved.
-    FinancingRequest.objects.update(status="allocation")
-    # Refused.
-    assert act(world["users"][0], world["trade"], {"type": "createLc"}).status_code == 409
-    # Hook with no drafts.
-    drafts.reopened(world["trade"], world["users"][0])
-    # Nothing made.
-    assert not LCApplication.objects.exists()
+def test_no_documents_without_the_go_ahead(world):
+    """No final documents before finance releases the line (D34)."""
+    # Not released.
+    FundingQuote.objects.update(go_ahead_at=None)
+    # Generate.
+    response = act(
+        world["users"][0], world["trade"], {"type": "generatePack", "bank": str(world["banks"][0].pk)}
+    )
+    # Refused with the reason.
+    assert response.status_code == 409 and "go-ahead" in response.json()["detail"]
 
 
 def test_locked_field_is_refused_and_edit_restores(world):
     """Default Q-S5-A08-1: 32B is locked; a free field changes and an empty value restores it."""
-    # Drafts.
-    act(world["users"][0], world["trade"], {"type": "createLc"})
     # Bank id.
     bank = str(world["banks"][0].pk)
     # Locked amount.
@@ -243,8 +253,6 @@ def test_locked_field_is_refused_and_edit_restores(world):
 
 def test_generate_stores_the_filled_document(world):
     """The bank's template is filled and served under its lcd id."""
-    # Drafts and the pack.
-    act(world["users"][0], world["trade"], {"type": "createLc"})
     # Generate.
     response = act(
         world["users"][0], world["trade"], {"type": "generatePack", "bank": str(world["banks"][0].pk)}
@@ -261,8 +269,6 @@ def test_generate_stores_the_filled_document(world):
 
 def test_submit_names_what_is_missing(world):
     """S5-A09: an incomplete draft is not submitted."""
-    # Drafts.
-    act(world["users"][0], world["trade"], {"type": "createLc"})
     # Submit at once.
     response = act(
         world["users"][0], world["trade"], {"type": "submitPack", "bank": str(world["banks"][0].pk)}
@@ -272,19 +278,17 @@ def test_submit_names_what_is_missing(world):
 
 
 def test_full_flow_closes_the_trade(world):
-    """Q10 four eyes, email through the outbound engine, LC numbers, register, trade completed."""
+    """Q10 four eyes, given to the bank, LC numbers, register, trade completed."""
     # Preparer and approver.
     preparer, approver = world["users"]
-    # Drafts.
-    done(preparer, world["trade"], {"type": "createLc"})
     # Each bank.
     for bank in world["banks"]:
         # Prepared and submitted.
         complete(preparer, world["trade"], bank)
-        # Approved, sent and issued.
+        # Approved, given and issued.
         issue(preparer, approver, world["trade"], bank)
-    # Two pack emails queued with files.
-    assert OutboundEmail.objects.filter(purpose="lc_pack").count() == 2
+    # Nothing was emailed to a bank by itself (D34).
+    assert not OutboundEmail.objects.filter(purpose="lc_pack").exists()
     # The trade is completed.
     world["trade"].refresh_from_db()
     # Stage.
@@ -298,35 +302,22 @@ def test_full_flow_closes_the_trade(world):
 
 
 def test_wrong_role_is_refused(world, make_user):
-    """Treasury cannot change or view the LC area; Audit can view the register."""
+    """Treasury can view the LC area but not change it; Audit can view the register."""
     # Treasury user.
     treasury = make_user(Role.TREASURY)
     # Command refused.
-    assert act(treasury, world["trade"], {"type": "createLc"}).status_code == 403
-    # Register refused.
-    assert client_for(treasury).get("/api/lcs").status_code == 403
+    assert (
+        act(treasury, world["trade"], {"type": "generatePack", "bank": str(world["banks"][0].pk)}).status_code
+        == 403
+    )
+    # Register shown.
+    assert client_for(treasury).get("/api/lcs").status_code == 200
     # Audit views it.
     assert client_for(make_user(Role.AUDIT)).get("/api/lcs").status_code == 200
 
 
-def test_reopen_holds_drafts_and_remake_replaces_them(world):
-    """Default Q-S5-A03-1: held drafts are cancelled (kept) and made again."""
-    # Drafts.
-    act(world["users"][0], world["trade"], {"type": "createLc"})
-    # An earlier step was reopened.
-    drafts.reopened(world["trade"], world["users"][0])
-    # createLc is refused while drafts are on hold.
-    assert act(world["users"][0], world["trade"], {"type": "createLc"}).status_code == 409
-    # Remake.
-    response = act(world["users"][0], world["trade"], {"type": "remakeLc", "reason": "Allocation changed"})
-    # Two cancelled and two new drafts.
-    assert sorted(item["cancelled"] for item in response.json()["packs"]) == [False, False, True, True]
-
-
 def test_policy_copy_of_another_trade_is_refused(world):
     """A policy copy stored for a different trade cannot be attached to this trade's pack."""
-    # Drafts.
-    act(world["users"][0], world["trade"], {"type": "createLc"})
     # A file of another trade.
     other = Attachment.objects.create(
         filename="p.pdf", blob_path="x", sha256="0", trade=Trade.objects.create(stage=Stage.LC)
@@ -339,8 +330,6 @@ def test_policy_copy_of_another_trade_is_refused(world):
 
 def test_pack_export_is_one_drafts_fields(world):
     """POST /exports/pack gives one draft's MT 700 fields; an unknown bank is 404."""
-    # Drafts.
-    act(world["users"][0], world["trade"], {"type": "createLc"})
     # Export filters of the first bank.
     body = {"filters": {"trade": str(world["trade"].pk), "bank": str(world["banks"][0].pk)}}
     # Export.
@@ -361,8 +350,6 @@ def test_pack_editor_cannot_approve(world, make_user):
     approver = make_user(Role.TRADE)
     # Trade and first bank.
     trade, bank = world["trade"], world["banks"][0]
-    # Drafts.
-    done(preparer, trade, {"type": "createLc"})
     # The editor changes one field.
     key = next(
         f["key"]

@@ -88,7 +88,7 @@ class BankAdmin(admin.ModelAdmin):
     """
 
     # Columns in the list.
-    list_display = ["name", "branch", "swift_code", "rfq_email", "limit_usd", "is_active"]
+    list_display = ["name", "branch", "swift_code", "rfq_email", "is_active"]
     # Search box fields.
     search_fields = ["name", "branch", "swift_code"]
     # Templates edited on the same page.

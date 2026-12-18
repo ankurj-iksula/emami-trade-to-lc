@@ -1,7 +1,7 @@
-"""Module: financing / financing request, allocation and quote tables.
-Treasury splits the contract quantity across banks, the system sends RFQs, and each bank's reply
-becomes a quote. The approved allocation, funding code and confirmation cost flow into the LC step.
-Scope: SOW step 4
+"""Module: financing / tables of the funding quote.
+The quote of one LC has up to three parts: confirmation, interim funding and RA funding. Each can come from a
+different bank. An LC uses a quote only after the go-ahead of finance.
+Scope: decisions D34, D35; BRD S4-F03 to S4-F08, S4-A03 to S4-A07
 """
 
 from django.conf import settings
@@ -11,156 +11,140 @@ from apps.core.models import TrackedModel
 from apps.extraction.models import Extraction
 from apps.mailbox.models import Attachment, InboundEmail, OutboundEmail
 from apps.masters.models import Bank
+from apps.plan.models import LCLine
 from apps.trades.models import Trade
-from apps.vessels.models import VesselNomination
 
 
-class FinancingRequest(TrackedModel):
-    """Step 4: one financing request per contract and vessel combination."""
+class FundingQuote(TrackedModel):
+    """The final funding quote of one LC line."""
 
-    # Request states.
-    class Status(models.TextChoices):
-        """Where the financing request is."""
+    class Source(models.TextChoices):
+        """Where the values came from."""
 
-        # Created on vessel approval; Treasury enters the allocation.
-        ALLOCATION = "allocation", "Allocation pending"
-        # RFQs sent; waiting for bank replies.
-        RFQ_SENT = "rfq_sent", "RFQ sent"
-        # At least one quote received.
-        QUOTES_IN = "quotes_in", "Quotes received"
-        # Submitted; waits for a second user to approve (Q-S4-A06-1).
-        SUBMITTED = "submitted", "Submitted for approval"
-        # Treasury approved the final allocation.
-        APPROVED = "approved", "Approved"
-        # Closed because the seller substituted the vessel; kept for the record (Q-S4-M04-1).
-        SUBSTITUTED = "substituted", "Vessel substituted"
+        # Read from the email of finance.
+        EMAIL = "email", "Email of finance"
+        # Typed by finance.
+        HAND = "hand", "Typed"
+        # Chosen from the replies of banks.
+        BANKS = "banks", "Chosen from bank replies"
 
-    # Trade being financed.
-    trade = models.ForeignKey(Trade, on_delete=models.CASCADE, related_name="financing_requests")
-    # Approved vessel nomination it was created from.
-    nomination = models.ForeignKey(
-        VesselNomination, on_delete=models.PROTECT, related_name="financing_requests"
+    # Line the quote is for.
+    line = models.OneToOneField(LCLine, on_delete=models.CASCADE, related_name="quote")
+    # Part key (conf, interim, ra) to bank, rate, confidence and checked.
+    parts = models.JSONField(default=dict, blank=True)
+    # Last day the quote can be used.
+    valid_until = models.DateField(null=True, blank=True)
+    # How sure the last day was read, 0 to 100; 100 for a typed one.
+    valid_confidence = models.PositiveSmallIntegerField(default=100)
+    # What in the email does not fit the line, as sentences; a person clears them.
+    doubts = models.JSONField(default=list, blank=True)
+    # Funding code, when the bank gives one.
+    funding_code = models.CharField(max_length=80, blank=True)
+    # Where the values came from.
+    source = models.CharField(max_length=5, choices=Source.choices, default=Source.HAND)
+    # Email with the quote, and its reading.
+    source_email = models.ForeignKey(
+        InboundEmail, null=True, blank=True, on_delete=models.SET_NULL, related_name="funding_quotes"
     )
-    # Request state.
-    status = models.CharField(max_length=12, choices=Status.choices, default=Status.ALLOCATION, db_index=True)
-    # Contract quantity on this vessel in MT, when Treasury splits the contract over vessels; else empty.
-    vessel_mt = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
-    # User who submitted the allocation for approval.
-    submitted_by = models.ForeignKey(
+    # The reading of that email or file.
+    extraction = models.ForeignKey(
+        Extraction, null=True, blank=True, on_delete=models.PROTECT, related_name="funding_quotes"
+    )
+    # When it arrived or was typed, and who typed it.
+    received_at = models.DateTimeField()
+    # Who typed or corrected it.
+    entered_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
-    # When it was submitted.
-    submitted_at = models.DateTimeField(null=True, blank=True)
-    # Second user who approved it.
-    approved_by = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
-    )
-    # When it was approved.
-    approved_at = models.DateTimeField(null=True, blank=True)
-    # Why the approver sent it back, shown until it is submitted again.
-    return_reason = models.CharField(max_length=300, blank=True)
-    # When it was closed because the vessel was replaced; empty while it is live.
-    closed_at = models.DateTimeField(null=True, blank=True)
-
-    class Meta:
-        """Table options."""
-
-        # Table name carries the module name.
-        db_table = "financing_request"
-        # SOW assumption: one financing request per contract / vessel combination.
-        constraints = [
-            models.UniqueConstraint(fields=["trade", "nomination"], name="financing_one_per_vessel")
-        ]
-
-
-class BankAllocation(TrackedModel):
-    """The quantity Treasury allocates to one bank inside a financing request."""
-
-    # Request the allocation belongs to.
-    request = models.ForeignKey(FinancingRequest, on_delete=models.CASCADE, related_name="allocations")
-    # Bank chosen by Treasury.
-    bank = models.ForeignKey(Bank, on_delete=models.PROTECT)
-    # Quantity allocated, in metric tonnes.
-    allocated_mt = models.DecimalField(max_digits=12, decimal_places=3)
-    # RFQ email sent to this bank.
-    rfq_email = models.ForeignKey(OutboundEmail, null=True, blank=True, on_delete=models.SET_NULL)
-    # Quantity named in the newest RFQ, to mark a later change of the split (Q-S4-A06-2).
-    rfq_mt = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
-    # Conversation of the newest RFQ as the mail client gave it, to match the reply (Q-S4-A04-1).
-    rfq_conversation_id = models.CharField(max_length=255, blank=True, db_index=True)
-    # Newest reply of the bank, also when its values are not used (Q-S4-A04-3); empty for a hand upload.
-    reply_email = models.ForeignKey(
+    # Values a person changed after they were read, as key: value first read.
+    edits = models.JSONField(default=dict, blank=True)
+    # A later email of finance that was not used, because a person typed the values or gave the go-ahead.
+    newer_email = models.ForeignKey(
         InboundEmail, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
-    # When that reply arrived.
-    reply_at = models.DateTimeField(null=True, blank=True)
-    # The bank's confirmation cost statement, stored with its quote (Q-S4-D04-1).
+    # Person of finance whose final email is the go-ahead, while it still waits for something (D41).
+    final_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # Go-ahead of finance: who and when.
+    go_ahead_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    # When.
+    go_ahead_at = models.DateTimeField(null=True, blank=True)
+    # Given by the final quote email itself, not on the screen.
+    go_ahead_by_email = models.BooleanField(default=False)
+    # Supplier, bank, amount, payment and commodity it was given for, see terms.terms_of.
+    go_ahead_terms = models.JSONField(default=dict, blank=True)
+    # The bank's confirmation cost statement.
     cost_statement = models.ForeignKey(
         Attachment, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
-    # False once Treasury removed the bank; the line, its RFQ and its quote are kept for the record.
-    active = models.BooleanField(default=True)
 
     class Meta:
         """Table options."""
 
         # Table name carries the module name.
-        db_table = "financing_allocation"
-        # One allocation per bank per request.
-        constraints = [
-            models.UniqueConstraint(fields=["request", "bank"], name="financing_alloc_bank_unique")
-        ]
+        db_table = "financing_funding_quote"
 
 
-class BankQuote(TrackedModel):
-    """One bank's reply to the RFQ, parsed from its email and reviewed by Treasury."""
+class QuoteRequest(TrackedModel):
+    """One email that asked finance for the funding quote of some lines."""
 
-    # Quote states.
-    class Status(models.TextChoices):
-        """Where the quote is."""
-
-        # Parsed from the reply; Treasury has not checked it.
-        RECEIVED = "received", "Received"
-        # Treasury accepted it (possibly after edits).
-        ACCEPTED = "accepted", "Accepted"
-        # Treasury declined it.
-        DECLINED = "declined", "Declined"
-
-    # Allocation the quote answers.
-    allocation = models.OneToOneField(BankAllocation, on_delete=models.CASCADE, related_name="quote")
-    # Funding code given by the bank.
-    funding_code = models.CharField(max_length=80, blank=True)
-    # Confirmation cost, percent per annum.
-    confirmation_cost_pct = models.DecimalField(max_digits=7, decimal_places=4, null=True, blank=True)
-    # Tenor in days.
-    tenor_days = models.PositiveSmallIntegerField(null=True, blank=True)
-    # Margin or spread, in percent (BRD S4-F06).
-    margin_pct = models.DecimalField(max_digits=7, decimal_places=4, null=True, blank=True)
-    # Reference rate named by the bank, for example SOFR.
-    reference_rate = models.CharField(max_length=40, blank=True)
-    # Last day the quote is valid.
-    valid_until = models.DateField(null=True, blank=True)
-    # Treasury's notes, for example a minimum charge or the bank's own wording (Q17, Q-S4-F04-1).
-    remarks = models.CharField(max_length=500, blank=True)
-    # Quantity the quote is for: the RFQ's, or the bank line's when Treasury typed it (Q-S4-A06-2).
-    quoted_mt = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
-    # Currency the bank quoted in: an ISO code, or its own words when not known; empty when not stated.
-    currency = models.CharField(max_length=20, blank=True)
-    # Handling or minimum charge as the bank wrote it (Q17, Q-P-M21-1).
-    charge_text = models.CharField(max_length=500, blank=True)
-    # That charge in US dollars, recorded by Treasury as the bank confirmed it (Q-P-M21-1).
-    charge_usd = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
-    # Treasury's edits per screen key: {"from": old value, "by": user name, "at": ISO time}.
-    edits = models.JSONField(default=dict, blank=True)
-    # Reply email.
-    source_email = models.ForeignKey(InboundEmail, null=True, blank=True, on_delete=models.SET_NULL)
-    # Fields read from the reply.
-    extraction = models.ForeignKey(Extraction, null=True, blank=True, on_delete=models.PROTECT)
-    # Quote state.
-    status = models.CharField(max_length=8, choices=Status.choices, default=Status.RECEIVED)
+    # Trade of the lines.
+    trade = models.ForeignKey(Trade, on_delete=models.CASCADE, related_name="quote_requests")
+    # The email.
+    email = models.OneToOneField(OutboundEmail, on_delete=models.CASCADE, related_name="quote_request")
+    # Email thread, to match the answer.
+    conversation_id = models.CharField(max_length=255, blank=True, db_index=True)
+    # Ids of the lines it asked for.
+    line_ids = models.JSONField(default=list)
 
     class Meta:
         """Table options."""
 
         # Table name carries the module name.
-        db_table = "financing_quote"
+        db_table = "financing_quote_request"
+        # Newest first.
+        ordering = ["-pk"]
+
+
+class BankAsk(TrackedModel):
+    """One request to one bank for parts of a quote; used only while the setting is on (D35)."""
+
+    # Line the request is for.
+    line = models.ForeignKey(LCLine, on_delete=models.CASCADE, related_name="asks")
+    # Bank that was asked.
+    bank = models.ForeignKey(Bank, on_delete=models.PROTECT, related_name="+")
+    # Part keys that were asked for.
+    parts = models.JSONField(default=list)
+    # The email finance saw and sent.
+    email = models.ForeignKey(
+        OutboundEmail, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    # Email thread, to match the reply.
+    conversation_id = models.CharField(max_length=255, blank=True, db_index=True)
+    # Part key to the rate the bank gave.
+    reply = models.JSONField(default=dict, blank=True)
+    # Validity the bank gave.
+    reply_valid_until = models.DateField(null=True, blank=True)
+    # The reply and its reading.
+    reply_email = models.ForeignKey(
+        InboundEmail, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    # The reading of that email.
+    reply_extraction = models.ForeignKey(
+        Extraction, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    # When it arrived.
+    reply_at = models.DateTimeField(null=True, blank=True)
+    # True when the line changed after the request; the reply no longer fits.
+    closed = models.BooleanField(default=False)
+
+    class Meta:
+        """Table options."""
+
+        # Table name carries the module name.
+        db_table = "financing_bank_ask"
+        # Oldest first.
+        ordering = ["pk"]

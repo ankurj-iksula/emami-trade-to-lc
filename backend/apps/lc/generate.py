@@ -11,11 +11,11 @@ import re
 
 from django.utils import timezone
 
-from apps.core.engines.commands import refuse
 from apps.core.engines.documents import fill_docx, placeholders_of, to_pdf
 from apps.core.errors import AppError, UpstreamFailed, ValidationFailed
 from apps.core.providers import file_store
-from apps.lc import checks, fema, fields
+from apps.lc import fema, fields
+from apps.lc.blocks import must_be_free
 from apps.lc.files import current_documents, without_pdf
 from apps.lc.models import LCDocument
 from apps.lc.packs import Status, open_pack, require_state
@@ -78,7 +78,12 @@ def file_base(app, template) -> str:
     Scope:    BRD S5-W16
     """
     # Contract number, bank, order and document.
-    parts = (app.trade.contract_reference or str(app.trade_id), app.bank.name, f"{template.sequence:02d}")
+    parts = (
+        app.trade.contract_reference or str(app.trade_id),
+        str(app.line),
+        app.bank.name,
+        f"{template.sequence:02d}",
+    )
     # Then the document name.
     raw = "_".join((*parts, template.document_name))
     # Safe characters only.
@@ -214,9 +219,9 @@ def build(app, user) -> int:
 
 def generate_pack(trade, body: dict, user) -> str:
     """Purpose:  Command generatePack: build the bank's document set for one draft.
-    Inputs:   trade; body {"bank"}; user - who generates.
+    Inputs:   trade; body {"line"}; user - who generates.
     Output:   the audit sentence, with the PDFs that could not be made.
-    Errors:   InvalidTransition when the pack is not a draft or the bank has no templates.
+    Errors:   InvalidTransition when the pack is not a draft or something keeps the documents back.
     Security: OWASP A04 - generation is checked on the server.
     Scope:    BRD S5-A05, S5-A06; default Q-S5-A04-1
     """
@@ -224,14 +229,10 @@ def generate_pack(trade, body: dict, user) -> str:
     app = open_pack(trade, body)
     # Drafts only.
     require_state(app, {Status.DRAFT}, "Only a draft pack can be generated.")
-    # Contract and bank blocks.
-    blocks = checks.contract_blocks(trade) + [text for text in (checks.template_block(app.bank),) if text]
-    # Nothing is generated while one applies.
-    if blocks:
-        # All reasons.
-        refuse(" ".join(blocks), code="PACK_BLOCKED")
+    # Earlier steps, total, go-ahead, contract and templates.
+    must_be_free(app)
     # Generated files.
-    sentence = f"Generated {build(app, user)} files for the LC pack for {app.bank}"
+    sentence = f"Generated {build(app, user)} files for the LC pack for {app.name}"
     # Documents without their PDF.
     missing = ", ".join(without_pdf(app))
     # Audit sentence.

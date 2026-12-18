@@ -413,7 +413,7 @@
         "source": "D16"
       },
       {
-        "rule": "Outbound email from the system covers only RFQ emails to banks and the LC pack email to the bank.",
+        "rule": "Outbound email from the system goes to finance for quotes, and to a bank only when a user of finance sends it.",
         "source": "D17"
       }
     ],
@@ -620,7 +620,7 @@
     "step": 1,
     "step_name": "Trade Confirmation Receipt",
     "scope_column": "Documents used",
-    "scope_line": "Sample: Seller: ADM International SARL | Buyer: Emami Agrotech Ltd | Commodity: Crude Degummed Soybean Oil | Qty: 5000 MT | Price: USD 1174 PMT | Shipment: Aug 1\u201331 2025",
+    "scope_line": "Sample: Seller: ADM International SARL | Buyer: Emami Agrotech Ltd | Commodity: Crude Degummed Soybean Oil | Qty: 5000 MT | Price: USD 1174 PMT | Shipment: Aug 1–31 2025",
     "kind": "Document",
     "in_build": "Yes",
     "priority": "P0",
@@ -713,7 +713,7 @@
     ],
     "exclusions": [],
     "assumptions": [
-      "Default for Q-S1-F01-1: The 'Contract Reference' field holds the broker's TC number as written in the TC, and the system also gives every trade its own Trade ID. A missing or repeated TC number therefore never breaks a record. Both numbers are shown on every screen and report.",
+      "Default for Q-S1-F01-1: The 'Contract Reference' field holds the broker's TC number as written in the TC, and the system also gives every trade its own Trade ID. A missing or repeated TC number therefore never breaks a record. The seller's contract number is the common key of all documents, and the same number with or without the seller's prefix is one number (decision D30). All numbers are shown on every screen and report.",
       "Default for Q1: A repeated TC number never creates a second trade and never replaces the first TC on its own. If it arrives with identical content, the email is stored and linked to the existing trade as a duplicate. If any field is different, it is held as a possible revision next to the first TC, and a user chooses to accept it (its values replace the earlier ones and the step is reopened) or to ignore it.",
       "Default for Q3: A contract is linked by its contract number, else by the TC number found in the email subject or body, else a user links it by hand from an 'unlinked' list."
     ],
@@ -1557,7 +1557,7 @@
         "source": "S1-X02"
       },
       {
-        "rule": "Outbound email from the system covers only RFQ emails to banks and the LC pack email to the bank.",
+        "rule": "Outbound email from the system goes to finance for quotes, and to a bank only when a user of finance sends it.",
         "source": "D17"
       },
       {
@@ -2088,7 +2088,7 @@
         "source": "S2-A05"
       },
       {
-        "rule": "Outbound email from the system covers only RFQ emails to banks and the LC pack email to the bank.",
+        "rule": "Outbound email from the system goes to finance for quotes, and to a bank only when a user of finance sends it.",
         "source": "D17"
       }
     ],
@@ -2140,8 +2140,12 @@
         "source": "S5-F01"
       },
       {
-        "rule": "Contract record and approved Treasury financing allocation must be available before LC creation.",
-        "source": "S5-A01"
+        "rule": "Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made.",
+        "source": "D34"
+      },
+      {
+        "rule": "Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3.",
+        "source": "D33"
       }
     ],
     "exceptions": [
@@ -2151,7 +2155,7 @@
       }
     ],
     "acceptance_criteria": [
-      "Given a confirmed contract and an approved Treasury allocation, when the user selects 'Create LC', then the LC drafts are filled from the confirmed contract values.",
+      "Given a confirmed contract and an LC line with the go-ahead, when the user makes its LC documents, then they are filled from the confirmed contract values.",
       "Given a contract that is not confirmed, when the user looks for contracts to create an LC from, then it is not offered."
     ],
     "exclusions": [],
@@ -2239,7 +2243,7 @@
     "step": 2,
     "step_name": "Sales Contract Finalization",
     "scope_column": "Documents used",
-    "scope_line": "Sample: Qty: 5000 MT \u00b12% | Payment: Irrevocable LC | Port: Kandla | Shipment: Aug Window",
+    "scope_line": "Sample: Qty: 5000 MT ±2% | Payment: Irrevocable LC | Port: Kandla | Shipment: Aug Window",
     "kind": "Document",
     "in_build": "Yes",
     "priority": "P0",
@@ -2507,7 +2511,7 @@
     "step_name": "Sales Contract Finalization",
     "scope_column": "Key field",
     "scope_line": "Quantity",
-    "field_note": "Tolerance \u00b1%",
+    "field_note": "Tolerance ±%",
     "kind": "Field",
     "in_build": "Yes",
     "priority": "P0",
@@ -2526,7 +2530,7 @@
         "source": "S5-F13"
       },
       {
-        "rule": "Bank-wise allocated quantity must total the contract quantity.",
+        "rule": "The LC lines of a contract together are within the contract quantity plus or minus its tolerance.",
         "source": "PM R8"
       }
     ],
@@ -2547,7 +2551,7 @@
     "exclusions": [],
     "assumptions": [
       "Default for Q4: No difference blocks on its own, but Step 2 cannot be approved until a user has accepted (with a reason) or rejected every difference. There is no numeric tolerance.",
-      "Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance."
+      "Default for Q9: The LC lines of a contract together must be within the contract quantity plus or minus the contract tolerance."
     ],
     "open_questions": [
       {
@@ -2918,7 +2922,7 @@
     ],
     "acceptance_criteria": [
       "Given a reviewed contract, when the user confirms it, then the contract shows as confirmed and the audit trail records the user and the time.",
-      "Given a contract that is not confirmed, when the user selects 'Create LC', then that contract is not offered.",
+      "Given a contract that is not confirmed, when a user asks for the final LC documents of its trade, then the system refuses and names Step 2.",
       "Given a confirmed contract, when a revised contract for the same trade arrives, then the system does not replace the confirmed contract on its own while Q5 is open.",
       "Given a revised contract from another seller, when it is approved, then the supplier link and the terms of the earlier contract are not kept, and a term that only the TC gives comes from the TC."
     ],
@@ -2969,7 +2973,7 @@
         "source": "S2-X01"
       },
       {
-        "rule": "Outbound email from the system covers only RFQ emails to banks and the LC pack email to the bank.",
+        "rule": "Outbound email from the system goes to finance for quotes, and to a bank only when a user of finance sends it.",
         "source": "D17"
       }
     ],
@@ -3149,8 +3153,12 @@
         "source": "PM R5"
       },
       {
-        "rule": "One financing request per contract and vessel combination is created when the vessel is approved.",
-        "source": "PM R7"
+        "rule": "Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself.",
+        "source": "D31"
+      },
+      {
+        "rule": "Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3.",
+        "source": "D33"
       }
     ],
     "exceptions": [
@@ -3164,8 +3172,8 @@
       }
     ],
     "acceptance_criteria": [
-      "Given a nomination email with a Q88 for a confirmed contract, when the user reviews the checklist and approves the vessel, then the vessel is approved for that contract and a financing request is created (S4-A01).",
-      "Given a vessel that the user does not approve, when the user records that, then no financing request is created for it."
+      "Given a nomination email with a Q88 for a confirmed contract, when the user reviews the checklist and approves the vessel, then the vessel is approved for that contract and can be named on its LC lines.",
+      "Given a vessel that the user does not approve, when the user records that, then the final LC documents of the trade cannot be made with it."
     ],
     "exclusions": [
       "External vessel tracking API (S3-X01)",
@@ -3557,8 +3565,12 @@
         "source": "S3-A05"
       },
       {
-        "rule": "On vessel nomination approval, the system creates a financing request linked to contract and vessel.",
-        "source": "S4-A01"
+        "rule": "Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself.",
+        "source": "D31"
+      },
+      {
+        "rule": "Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3.",
+        "source": "D33"
       },
       {
         "rule": "If the vessel fails the checklist, the Trade team asks for a substitute vessel.",
@@ -3581,7 +3593,7 @@
     ],
     "acceptance_criteria": [
       "Given a vessel whose checklist has no flagged items, when the user approves it, then the vessel is approved and the audit trail records the user and the time.",
-      "Given a vessel that the user does not accept, when the user records that, then no financing request is created for it."
+      "Given a vessel that the user does not accept, when the user records that, then the final LC documents of the trade cannot be made with it."
     ],
     "exclusions": [],
     "assumptions": [
@@ -3606,7 +3618,7 @@
     "step": 3,
     "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
     "scope_column": "Current workflow",
-    "scope_line": "Subsequent emails arrive over the shipment cycle with discharge details, discharge quantities, ETA/ETD updates, port changes \u2014 currently tracked manually in mailboxes",
+    "scope_line": "Subsequent emails arrive over the shipment cycle with discharge details, discharge quantities, ETA/ETD updates, port changes — currently tracked manually in mailboxes",
     "kind": "Manual step replaced",
     "in_build": "Yes",
     "priority": "P0",
@@ -3796,7 +3808,7 @@
     "step": 3,
     "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
     "scope_column": "Documents used",
-    "scope_line": "Sample: Vessel: DALMACIJA | IMO: 9528134 | Capacity: 53,109 m\u00b3 | Classification: Bureau Veritas",
+    "scope_line": "Sample: Vessel: DALMACIJA | IMO: 9528134 | Capacity: 53,109 m³ | Classification: Bureau Veritas",
     "kind": "Document",
     "in_build": "Yes",
     "priority": "P0",
@@ -4031,7 +4043,7 @@
     "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
     "scope_column": "Key field",
     "scope_line": "Cargo Capacity",
-    "field_note": "MT / m\u00b3",
+    "field_note": "MT / m³",
     "kind": "Field",
     "in_build": "Yes",
     "priority": "P0",
@@ -4330,19 +4342,19 @@
     "kind": "Field",
     "in_build": "Yes",
     "priority": "P0",
-    "requirement": "The system shall link the vessel record to its trade and contract (Linked Trade ID and Contract Ref), so that the vessel, the financing request and the LC point to the same contract.",
+    "requirement": "The system shall link the vessel record to its trade and contract (Linked Trade ID and Contract Ref), so that the vessel, the LC lines and the LC point to the same contract.",
     "business_rules": [
       {
         "rule": "Linked Trade ID and Contract Ref are foreign keys.",
         "source": "S3-F09"
       },
       {
-        "rule": "One financing request per contract and vessel combination.",
-        "source": "PM R7"
+        "rule": "Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself.",
+        "source": "D31"
       },
       {
-        "rule": "The financing request is linked to contract and vessel.",
-        "source": "S4-A01"
+        "rule": "Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3.",
+        "source": "D33"
       }
     ],
     "exceptions": [
@@ -4689,15 +4701,19 @@
     "kind": "Requirement",
     "in_build": "Yes",
     "priority": "P0",
-    "requirement": "The system shall let the user approve the vessel, or record that it is not accepted, and record who decided and when. On approval the financing request for that contract and vessel is created.",
+    "requirement": "The system shall let the user approve the vessel, or record that it is not accepted, and record who decided and when. The final LC documents wait for this approval.",
     "business_rules": [
       {
         "rule": "User approves vessel.",
         "source": "S3-A05"
       },
       {
-        "rule": "One financing request per contract and vessel combination, created when the vessel is approved.",
-        "source": "PM R7"
+        "rule": "Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself.",
+        "source": "D31"
+      },
+      {
+        "rule": "Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3.",
+        "source": "D33"
       },
       {
         "rule": "Every action is in the audit trail.",
@@ -4719,8 +4735,8 @@
       }
     ],
     "acceptance_criteria": [
-      "Given a vessel with a clean checklist, when the user approves it, then the vessel is approved, the audit trail records the user and the time, and one financing request is created for the contract and vessel.",
-      "Given an approved vessel, when the user approves it again, then no second financing request is created for the same contract and vessel."
+      "Given a vessel with a clean checklist, when the user approves it, then the vessel is approved and the audit trail records the user and the time.",
+      "Given a vessel that is not approved yet, when a user asks for the final LC documents, then the system refuses and names Step 3."
     ],
     "exclusions": [],
     "assumptions": [
@@ -4844,7 +4860,7 @@
     "step": 3,
     "step_name": "Vessel Nomination, Compliance Checklist & Discharge Communication Tracking",
     "scope_column": "Expected automation",
-    "scope_line": "UI shows consolidated vessel timeline (nomination \u2192 discharge events \u2192 completion).",
+    "scope_line": "UI shows consolidated vessel timeline (nomination → discharge events → completion).",
     "kind": "Requirement",
     "in_build": "Yes",
     "priority": "P0",

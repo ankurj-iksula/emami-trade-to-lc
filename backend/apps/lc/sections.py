@@ -9,12 +9,17 @@ from django.utils import timezone
 
 from apps.core.names import display_name
 from apps.core.roles import Area, can_view
+from apps.core.values import ident, iso_day
 from apps.lc import checks, fields
+from apps.lc.blocks import blocks_of
 from apps.lc.declarations import declarations_view
 from apps.lc.files import docs_view
 from apps.lc.models import LCApplication
-from apps.lc.packs import Status, base_of, flags_of, shown_state
+from apps.lc.packs import Status, base_of, is_cancelled, needs_check, pack_state
 from apps.lc.words import amount_in_words
+
+# States in which the documents can still change or go out.
+WORKING = frozenset({Status.DRAFT, Status.SUBMITTED, Status.APPROVED})
 
 
 def stamp(moment) -> str | None:
@@ -62,24 +67,28 @@ def tranche_part(app: LCApplication) -> dict:
     Scope:    BRD S5-A03, S5-F03, S5-F09, S5-F20, S5-F21
     """
     # Screen shape.
-    return flags_of(app) | {
+    return {
         "id": str(app.pk),
+        "line": ident(app.line_id),
+        "cancelled": is_cancelled(app),
         "bank": str(app.bank_id),
         "vessel": app.vessel_name or None,
-        "state": shown_state(app),
-        "qty": float(app.quantity_mt),
-        "amount": float(app.amount),
-        "amountWords": amount_in_words(app.amount, app.currency),
+        "state": pack_state(app),
+        "qty": number(app.quantity_mt),
+        "amount": number(app.amount),
+        "amountWords": amount_in_words(app.amount, app.currency) if app.amount else "",
         "fundingCode": app.funding_code or None,
         "confPct": number(app.confirmation_pct),
         "tenorDays": app.tenor_days,
         "lcNo": app.lc_number or None,
-        "issuedOn": app.issued_on.isoformat() if app.issued_on else None,
+        "issuedOn": iso_day(app.issued_on),
+        "givenOn": iso_day(getattr(app.line, "given_on", None)),
+        "givenBy": display_name(getattr(app.line, "given_by", None)),
     }
 
 
 def people_part(app: LCApplication) -> dict:
-    """Purpose:  Who prepared, submitted, decided and sent the pack, and why it was returned or held.
+    """Purpose:  Who prepared, submitted, decided and sent the pack, and why it was returned or cancelled.
     Inputs:   app - the LC application with its users.
     Output:   part of the Pack dict.
     Errors:   none.
@@ -95,7 +104,6 @@ def people_part(app: LCApplication) -> dict:
         "decidedBy": display_name(app.decided_by),
         "decidedAt": stamp(app.decided_at),
         "returnReason": app.return_reason or None,
-        "holdReason": app.hold_reason or None,
         "cancelReason": app.cancel_reason or None,
         "sendFailure": app.send_failure or None,
         "sentAt": local_stamp(app.sent_at),
@@ -120,6 +128,8 @@ def content_part(app: LCApplication) -> dict:
         "docs": docs_view(app),
         "swift": fields.field_view(app, base),
         "problems": checks.submit_problems(app, base) if app.status == Status.DRAFT else [],
+        "blocks": blocks_of(app) if app.status in WORKING else [],
+        "needsCheck": needs_check(),
     }
 
 
@@ -140,7 +150,15 @@ def packs_section(trade, user) -> dict:
     hidden = {} if can_view(user, Area.FINANCING) else {"fundingCode": None, "confPct": None}
     # Every draft of the trade, cancelled ones included.
     apps = LCApplication.objects.filter(trade=trade).select_related(
-        "bank", "trade", "allocation", "generated_by", "submitted_by", "decided_by", "sent_by"
+        "bank",
+        "trade",
+        "line__given_by",
+        "line__quote",
+        "line__trade",
+        "generated_by",
+        "submitted_by",
+        "decided_by",
+        "sent_by",
     )
     # Screen shape.
     return {"packs": [tranche_part(app) | hidden | people_part(app) | content_part(app) for app in apps]}

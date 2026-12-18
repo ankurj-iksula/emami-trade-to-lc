@@ -14,6 +14,7 @@ from apps.core.api import get_or_404
 from apps.core.engines.commands import dispatch
 from apps.core.errors import AccessDenied, ValidationFailed
 from apps.core.roles import roles_of
+from apps.extraction.routing import trade_changed
 from apps.mailbox.models import InboundEmail
 from apps.trades.detail import trade_card, trade_detail
 from apps.trades.models import Trade
@@ -107,5 +108,7 @@ def trade_action(request: Request, pk: int) -> Response:
         trade = get_or_404(trades_for(request.user).select_for_update(of=("self",)), pk)
         # Engine does checks, change and audit.
         dispatch(trade, request.data, request.user)
+        # Later steps follow, with the trade as it is now.
+        trade_changed(Trade.objects.get(pk=pk), request.user)
     # Fresh view of the saved trade.
     return Response(trade_detail(Trade.objects.select_related(*LIST_JOINS).get(pk=pk), request.user))

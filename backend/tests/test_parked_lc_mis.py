@@ -8,7 +8,7 @@ Scope: SOW step 5 (Supplier Master, Bank Master, emailPack), step 6 (MIS, Excel 
 
 import importlib
 import io
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -17,12 +17,14 @@ from django.utils import timezone
 from openpyxl import load_workbook
 
 from apps.core.roles import Role
-from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
 from apps.lc.models import LCApplication
 from apps.masters.models import AppSetting, Bank, Supplier
+from apps.plan.models import LCLine
 from apps.trades.models import ReviewStatus, TradeConfirmation
 from apps.vessels.models import VesselNomination
 from tests.helpers import client_for
+from tests.line_helpers import released_line
+from tests.mis_helpers import lc_for
 from tests.test_step_5 import act, complete, done, make_bank, make_trade, pack
 
 # India time, as the screens show it.
@@ -37,7 +39,7 @@ BANK_TEXT = {
 
 @pytest.fixture
 def lc_world(db, tmp_path, settings, make_user):
-    """A trade at Step 5 with one approved bank line of 2,000 MT and two Trade users."""
+    """A trade at Step 5 with one released LC line of 2,000 MT and two Trade users."""
     # Files under the temp folder, no PDF converter.
     settings.MEDIA_ROOT, settings.GOTENBERG_URL = tmp_path, ""
     # Applicant setting.
@@ -46,16 +48,16 @@ def lc_world(db, tmp_path, settings, make_user):
     trade = make_trade()
     # A second document on the 46A list.
     Supplier.objects.filter(pk=trade.supplier_id).update(documents_46a="Invoice\n\n  Certificate of origin  ")
-    # Vessel and approved request.
-    nomination = VesselNomination.objects.create(trade=trade, vessel_name="MT TEST", imo_number="1234567")
-    # Approved by Treasury.
-    request = FinancingRequest.objects.create(trade=trade, nomination=nomination, status="approved")
+    # Its vessel.
+    VesselNomination.objects.create(
+        trade=trade, vessel_name="MT TEST", imo_number="1234567", status="approved"
+    )
     # One bank with one template.
     bank = make_bank("Gamma")
+    # Finance releases the line.
+    finance = make_user(Role.FINANCE)
     # The whole quantity.
-    line = BankAllocation.objects.create(request=request, bank=bank, allocated_mt=2000)
-    # Its quote.
-    BankQuote.objects.create(allocation=line, funding_code="FC-T", tenor_days=90, status="accepted")
+    released_line(trade, bank, finance, qty=2000)
     # Two Trade users; the first has a full name.
     users = [make_user(Role.TRADE), make_user(Role.TRADE)]
     # Made-up name.
@@ -63,7 +65,7 @@ def lc_world(db, tmp_path, settings, make_user):
     # Save it.
     users[0].save(update_fields=["first_name", "last_name"])
     # Everything the tests need.
-    return {"trade": trade, "bank": bank, "users": users}
+    return {"trade": trade, "bank": bank, "users": users, "finance": finance}
 
 
 def swift_of(detail_pack: dict) -> dict:
@@ -73,11 +75,9 @@ def swift_of(detail_pack: dict) -> dict:
 
 
 def created(world) -> dict:
-    """Run createLc and give the bank's pack."""
-    # Create.
-    answer = done(world["users"][0], world["trade"], {"type": "createLc"})
-    # The one pack.
-    return next(item for item in answer["packs"] if item["bank"] == str(world["bank"].pk))
+    """The pack of the bank, as the trade screen shows it."""
+    # One GET.
+    return pack(client_for(world["users"][0]).get(f"/api/trades/{world['trade'].pk}"), world["bank"])
 
 
 def test_46a_and_47a_come_from_the_two_lists(lc_world):
@@ -90,16 +90,18 @@ def test_46a_and_47a_come_from_the_two_lists(lc_world):
     assert values["conditions"] == "Charges outside"
 
 
-def test_supplier_without_documents_blocks_create_lc(lc_world):
-    """Conditions alone are not enough: no 46A documents means no LC draft."""
+def test_supplier_without_documents_blocks_the_documents(lc_world):
+    """Conditions alone are not enough: no 46A documents means no LC documents."""
     # Documents list emptied; conditions kept.
     Supplier.objects.filter(pk=lc_world["trade"].supplier_id).update(documents_46a="")
     # Try.
-    answer = act(lc_world["users"][0], lc_world["trade"], {"type": "createLc"})
+    body = {"type": "generatePack", "bank": str(lc_world["bank"].pk)}
+    # Refused.
+    answer = act(lc_world["users"][0], lc_world["trade"], body)
     # Refused with a plain reason naming 46A.
     assert answer.status_code == 409 and "documents required (46A)" in str(answer.json())
     # Nothing made.
-    assert not LCApplication.objects.filter(trade=lc_world["trade"]).exists()
+    assert not LCApplication.objects.filter(generated_at__isnull=False).exists()
 
 
 def test_bank_text_fills_48_71b_78(lc_world):
@@ -226,48 +228,47 @@ def test_pack_shows_who_sent_it_and_when(lc_world):
     # Email to the bank's address.
     email = {"to": bank.rfq_email, "cc": "", "subject": "LC application", "body": "Please open."}
     # Send.
-    answer = done(preparer, trade, {"type": "emailPack", "bank": str(bank.pk), "email": email})
+    answer = done(lc_world["finance"], trade, {"type": "emailPack", "bank": str(bank.pk), "email": email})
     # The pack now.
     sent = next(item for item in answer["packs"] if item["bank"] == str(bank.pk))
-    # Display name of the sender.
-    assert sent["sentBy"] == "Asha Testperson"
+    # Display name of the sender; emails to banks are sent by finance (D34).
+    assert sent["sentBy"] == lc_world["finance"].username
     # India time to the minute.
     assert sent["sentAt"].endswith("+05:30") and len(sent["sentAt"]) == len("2026-01-01T10:00+05:30")
 
 
 @pytest.fixture
 def mis_world(new_trade, settings, tmp_path):
-    """A confirmed trade with two LC drafts, each submitted and sent at made-up times."""
+    """A confirmed trade with two LCs, each submitted and given to the bank at made-up times."""
     # Generated files under the temp folder.
     settings.MEDIA_ROOT = tmp_path
     # TC confirmed by a user.
     TradeConfirmation.objects.filter(trade=new_trade).update(status=ReviewStatus.CONFIRMED)
     # Two banks.
     banks = [Bank.objects.create(name=f"Test Bank {x}", swift_code=f"TEST{x}XXX") for x in "PQ"]
-    # Made-up times, the second draft earlier for submit and later for send.
+    # Made-up times, the second LC submitted earlier and given later.
     times = [
-        (datetime(2026, 3, 2, 5, 0, tzinfo=INDIA), datetime(2026, 3, 4, 9, 30, tzinfo=INDIA)),
-        (datetime(2026, 3, 1, 8, 15, tzinfo=INDIA), datetime(2026, 3, 5, 11, 0, tzinfo=INDIA)),
+        (datetime(2026, 3, 2, 5, 0, tzinfo=INDIA), date(2026, 3, 4)),
+        (datetime(2026, 3, 1, 8, 15, tzinfo=INDIA), date(2026, 3, 5)),
     ]
-    # One draft per bank.
-    for bank, (submitted, sent) in zip(banks, times, strict=True):
-        # Sent draft.
-        LCApplication.objects.create(
-            trade=new_trade, bank=bank, quantity_mt=500, amount=250000, status="sent",
-            submitted_at=submitted, sent_at=sent, decided_at=timezone.now(),
-        )  # fmt: skip
+    # One LC per bank.
+    for bank, (submitted, given) in zip(banks, times, strict=True):
+        # At the bank.
+        app = lc_for(new_trade, bank, "given", submitted_at=submitted, decided_at=timezone.now())
+        # On that day.
+        LCLine.objects.filter(pk=app.line_id).update(given_on=given)
     # Trade.
     return new_trade
 
 
 def test_mis_rows_carry_the_dates_of_their_own_lc(mis_world, api):
-    """Each bank row shows when its own LC was submitted and sent, in India time (Q-S6-F17-1)."""
+    """Each bank row shows when its own LC was submitted, in India time, and given to the bank."""
     # MIS rows.
     rows = api[0].get("/api/mis").json()["rows"]
     # One pair for each bank.
     assert {(r["dates"]["lcSubmitted"], r["dates"]["lcSent"]) for r in rows} == {
-        ("2026-03-02T05:00+05:30", "2026-03-04T09:30+05:30"),
-        ("2026-03-01T08:15+05:30", "2026-03-05T11:00+05:30"),
+        ("2026-03-02T05:00+05:30", "2026-03-04"),
+        ("2026-03-01T08:15+05:30", "2026-03-05"),
     }
 
 
@@ -292,7 +293,7 @@ def sheet_of(client, url: str, title: str) -> tuple:
 
 
 def test_mis_export_has_lc_date_columns(mis_world, api):
-    """The MIS Excel file has the LC submitted and LC sent columns, in the order of the screen."""
+    """The MIS Excel file has the LC submitted and LC given columns, in the order of the screen."""
     # Export.
     url = api[0].post("/api/exports/mis", {"filters": {}}, format="json").json()["url"]
     # Header and data rows.
@@ -300,9 +301,9 @@ def test_mis_export_has_lc_date_columns(mis_world, api):
     # Place of the new columns.
     at = header.index("LC draft submitted")
     # With the approval between them, as on screen.
-    assert header[at : at + 4] == ("LC draft submitted", "LC draft approved", "LC sent to bank", "LC issued")
+    assert header[at : at + 4] == ("LC draft submitted", "LC draft approved", "LC given to bank", "LC issued")
     # The times of the first bank's LC.
-    assert (rows[0][at], rows[0][at + 2]) == ("2026-03-02T05:00+05:30", "2026-03-04T09:30+05:30")
+    assert (rows[0][at], rows[0][at + 2]) == ("2026-03-02T05:00+05:30", "2026-03-04")
 
 
 def test_measures_export_gives_the_five_measures(mis_world, api):

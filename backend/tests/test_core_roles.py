@@ -11,10 +11,10 @@ from apps.core.roles import Area, Role, can_change, can_view, require_change
 
 # Expected change rights per role, taken from the users screen of the prototype.
 EXPECTED_CHANGE = {
-    Role.TRADE: {Area.TRADE_CONFIRMATION, Area.SALES_CONTRACT, Area.VESSEL, Area.LC},
-    Role.TREASURY: {Area.FINANCING},
+    Role.TRADE: {Area.TRADE_CONFIRMATION, Area.SALES_CONTRACT, Area.VESSEL, Area.LC_PLAN, Area.LC},
+    Role.TREASURY: {Area.LC_PLAN, Area.FINANCING, Area.GO_AHEAD},
     Role.IMPORT_EXPORT: {Area.LC},
-    Role.FINANCE: {Area.FINANCING, Area.MASTERS},
+    Role.FINANCE: {Area.LC_PLAN, Area.FINANCING, Area.GO_AHEAD, Area.MASTERS},
     Role.AUDIT: set(),
 }
 
@@ -64,8 +64,8 @@ def test_audit_views_every_area_and_changes_none() -> None:
     """
     # A user with only the Audit role.
     user = make_user(Role.AUDIT)
-    # Audit sees every area.
-    assert all(can_view(user, area) for area in Area)
+    # Audit sees every area; the go-ahead is an action on the financing area, not a screen.
+    assert all(can_view(user, area) for area in Area if area != Area.GO_AHEAD)
     # Audit changes nothing.
     assert not any(can_change(user, area) for area in Area)
 

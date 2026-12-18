@@ -1,6 +1,6 @@
 """Module: reports / MIS statistics and measures.
 Supplier-wise statistics, bank-wise LC distribution and the five lifecycle measures, worked out from
-the consolidated rows. Only LCs with status Approved, Sent to bank or Issued are counted
+the consolidated rows. Only LCs with status Approved, Given to bank or Issued are counted
 (Q-S6-A03-1); confirmation cost is a simple average across the counted LCs (Q-S6-A03-2).
 Scope: BRD S6-A03, S6-A04, S6-A05, S6-W05, S6-D02, S6-D03; defaults Q15, Q-S6-W05-1
 """
@@ -8,13 +8,13 @@ Scope: BRD S6-A03, S6-A04, S6-A05, S6-W05, S6-D02, S6-D03; defaults Q15, Q-S6-W0
 from collections import defaultdict
 from datetime import datetime
 
-from apps.mailbox.models import InboundEmail
+from apps.mailbox.models import DocumentKind, InboundEmail
 from apps.masters.models import Bank
 from apps.reports.edited import edited_share
 from apps.trades.models import ReconciliationLine, ReviewStatus, SalesContract
 
 # LC statuses that are counted.
-COUNTED = ("Approved", "Sent to bank", "Issued")
+COUNTED = ("Approved", "Given to bank", "Issued")
 # Seconds in an hour and in a day.
 HOUR, DAY = 3600, 86400
 # What the unlinked emails measure covers, for the screen and the Excel file.
@@ -74,7 +74,7 @@ def supplier_stat(rows: list[dict], finance: bool) -> dict:
 
 
 def counted(rows: list[dict]) -> list[dict]:
-    """Purpose:  The rows whose LC is counted (Approved, Sent to bank, Issued).
+    """Purpose:  The rows whose LC is counted (Approved, Given to bank, Issued).
     Inputs:   rows - consolidated rows.
     Output:   the counted rows.
     Errors:   none.
@@ -260,4 +260,6 @@ def unlinked_emails() -> int:
     Scope:    BRD S6-W05 (unlinked emails); default Q-S6-W05-1
     """
     # Type "other" counts too.
-    return InboundEmail.objects.filter(trade=None, not_relevant=False).count()
+    return (
+        InboundEmail.objects.filter(trade=None, not_relevant=False).exclude(kind=DocumentKind.LC_PLAN).count()
+    )

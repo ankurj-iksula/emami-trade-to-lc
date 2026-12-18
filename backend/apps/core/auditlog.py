@@ -30,8 +30,9 @@ RECORD_NAMES = {
     "extraction.Extraction": "Email reading ",
     "vessels.VesselNomination": "Vessel nomination ",
     "mailbox.Email": "Email ",
-    "financing.FinancingRequest": "Financing request ",
-    "lc.LcApplication": "LC draft ",
+    "plan.LCLine": "LC-",
+    "plan.PlanVersion": "LC plan version ",
+    "lc.LCApplication": "LC draft ",
 }
 
 
@@ -66,6 +67,22 @@ def changed_value(row: AuditEntry, financing: bool) -> dict:
         return {"field": row.field, "from": HIDDEN, "to": HIDDEN}
     # An empty value is null.
     return {"field": row.field, "from": row.old_value or None, "to": row.new_value or None}
+
+
+def sentence(row: AuditEntry, financing: bool) -> str:
+    """Purpose:  A row as one sentence with its old and new value, for the history of one record.
+    Inputs:   row - the stored row; financing - whether the reader may see bank terms.
+    Output:   for example "LC-12: changed Quantity (MT) (1000 to 1100)".
+    Errors:   none.
+    Security: default Q-S6-A06-1 - a quote value reads "Hidden" without the financing view right.
+    Scope:    decision D32
+    """
+    # The field with its values, if the row has one.
+    changed = changed_value(row, financing)
+    # Values behind the note.
+    values = f" ({changed['from'] or 'empty'} to {changed['to'] or 'empty'})" if changed else ""
+    # One sentence.
+    return f"{row.note}{values}"
 
 
 def audit_row(row: AuditEntry, financing: bool) -> dict:

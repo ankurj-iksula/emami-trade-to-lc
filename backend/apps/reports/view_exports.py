@@ -1,19 +1,18 @@
 """Module: reports / screen views exported one by one.
 Three exports the screens ask for that are not a report: one LC draft's MT 700 fields with their
-values and sources, the bank allocation of a trade, and the MIS measures card.
+values and sources, the LC lines of a trade, and the MIS measures card.
 Scope: SOW step 6 automation line 6 (Excel export of any view); BRD S5-A05, S4-D01, S6-W05
 """
 
 from apps.core.errors import NotFound, ValidationFailed
-from apps.financing.models import BankAllocation
-from apps.financing.records import LIVE
 from apps.lc.fields import field_view
 from apps.lc.models import LCApplication
-from apps.lc.packs import base_of, flags_of
+from apps.lc.packs import base_of, is_cancelled
+from apps.plan.lines import live_lines
+from apps.reports.linetables import lines_table
 from apps.reports.mis import all_rows
 from apps.reports.misfilters import check_keys, text_filters, trade_number
 from apps.reports.stats import UNLINKED_SCOPE, measures
-from apps.reports.values import related
 from apps.trades.api import trades_for
 
 # Column titles of one LC draft's fields.
@@ -83,7 +82,7 @@ def pack_of(filters: dict, user) -> LCApplication:
         # Only that one.
         apps = apps.filter(pk=number_of(filters, "lc"))
     # Standing ones first, then the newest.
-    found = sorted(apps.select_related("bank"), key=lambda app: (flags_of(app)["cancelled"], -app.pk))
+    found = sorted(apps.select_related("bank"), key=lambda app: (is_cancelled(app), -app.pk))
     # None.
     if not found:
         # Same answer as a missing view.
@@ -115,60 +114,15 @@ def pack_fields(filters: dict, user) -> tuple:
 
 
 def allocation(filters: dict, _user) -> tuple:
-    """Purpose:  Step 4 allocation as a table: banks, quantities and the quoted terms.
+    """Purpose:  The LC lines of a trade as a table, with their funding quotes (export "allocation").
     Inputs:   filters - checked filters with the trade; _user - unused.
     Output:   (title, columns, rows).
     Errors:   ValidationFailed when no trade is given.
     Security: Q-S6-A06-1 - only for financing viewers (checked by the catalogue).
-    Scope:    BRD S4-D01; default Q-S4-A02-1 (a request for each vessel)
+    Scope:    BRD S4-D01; decision D34
     """
-    # Active bank lines of the trade, with their quotes; a replaced vessel's request is left out.
-    lines = BankAllocation.objects.filter(
-        active=True, request__trade_id=number_of(filters, "trade"), request__status__in=LIVE
-    )
-    # Table.
-    columns = [
-        "Trade ID",
-        "TC number",
-        "Vessel",
-        "Bank",
-        "Allocated (MT)",
-        "Funding code",
-        "Confirmation cost (% per year)",
-        "Tenor (days)",
-        "Margin (%)",
-        "Quote status",
-    ]
-    # Rows (no quote yet: empty terms).
-    data = [
-        [x.request.trade_id, x.request.trade.tc_reference, x.request.nomination.vessel_name]
-        + [str(x.bank), x.allocated_mt, *quote_terms(related(x, "quote"))]
-        for x in lines.select_related("bank", "request__trade", "request__nomination", "quote").order_by("pk")
-    ]
-    # Report.
-    return "Allocation", columns, data
-
-
-def quote_terms(quote) -> list:
-    """Purpose:  The quoted terms of one bank line, or empty cells.
-    Inputs:   quote - BankQuote or None.
-    Output:   [funding code, cost, tenor, margin, status].
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S4-D01
-    """
-    # No quote yet.
-    if quote is None:
-        # Empty cells.
-        return ["", None, None, None, "No quote yet"]
-    # Terms.
-    return [
-        quote.funding_code,
-        quote.confirmation_cost_pct,
-        quote.tenor_days,
-        quote.margin_pct,
-        quote.get_status_display(),
-    ]
+    # Lines of the trade.
+    return lines_table("LC lines", live_lines().filter(trade_id=number_of(filters, "trade")).order_by("pk"))
 
 
 def measures_table(filters: dict, _user) -> tuple:

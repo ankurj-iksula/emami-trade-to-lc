@@ -26,6 +26,7 @@ tags:
   - name: Trades
   - name: Mailbox
   - name: Masters and settings
+  - name: LC plan
   - name: LC register and reports
 paths:
   /health:
@@ -92,6 +93,45 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Invalid" }
+  /plan:
+    get:
+      tags: [LC plan]
+      summary: The LC plan of finance. Versions, lines, and the changes of the version in use.
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Plan" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /plan/lines/{id}:
+    get:
+      tags: [LC plan]
+      summary: One LC line with its history. Quote values read "Hidden" without view rights on financing.
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        "200": { description: "The PlanLine with history: [{t, who, what}]" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /plan/versions/{id}/columns:
+    get:
+      tags: [LC plan]
+      summary: The column choice of the version in use, to correct it. Treasury and Finance only.
+      parameters: [ { name: id, in: path, required: true, schema: { type: string } } ]
+      responses:
+        "200": { description: The same columns object as in the plan }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /plan/actions:
+    post:
+      tags: [LC plan]
+      summary: Applies one action to the LC plan and returns the new plan.
+      description: A line that was given to the bank answers 409 LINE_LOCKED. 409 QUOTE_DIFFERS asks for the same body with confirm true. Docs of every action are in LC_PLAN_API.md.
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/PlanAction" } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Plan" } } } }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Invalid" }
   /uploads:
     post:
       tags: [Trades]
@@ -105,7 +145,7 @@ paths:
               required: [file, kind]
               properties:
                 file: { type: string, format: binary, description: "PDF, DOCX, PNG or JPEG; size limit set in settings" }
-                kind: { type: string, description: "A DocumentKind, q88, insurance_policy or cost_statement. The last two are kept unread and need a trade; cost_statement may also be an Excel file." }
+                kind: { type: string, description: "A DocumentKind, q88, lc_plan, insurance_policy or cost_statement. lc_plan is an Excel file and is read as a new version of the LC plan. The last two are kept unread and need a trade; cost_statement may also be an Excel file." }
                 trade: { type: string, description: Optional trade id to attach the document to. }
       responses:
         "201": { description: Stored and queued for reading, content: { application/json: { schema: { $ref: "#/components/schemas/Mail" } } } }
@@ -159,12 +199,12 @@ paths:
         "422": { description: An entry is too long, or there are too many }
   /settings/company:
     get:
-      summary: LC applicant (field 50), RFQ copy address and the company mail domain
+      summary: LC applicant (field 50), copy address of bank requests, address of finance, two switches and the company mail domain
       responses:
-        "200": { description: "{applicant, rfqCc, mailDomain}; mailDomain is a server setting, shown only" }
+        "200": { description: "{applicant, rfqCc, financeEmail, askBanks, packCheck, mailDomain}; askBanks lets finance send requests to banks (on at the start), packCheck asks a second person to approve the LC pack (on at the start); mailDomain is a server setting, shown only" }
         "403": { description: No role and not an administrator }
     put:
-      summary: Save applicant and rfqCc, each optional (administrators)
+      summary: Save applicant, rfqCc, financeEmail, askBanks and packCheck, each optional (administrators)
       responses:
         "200": { description: The saved settings }
         "422": { description: The copy address is not a company address }
@@ -274,13 +314,13 @@ paths:
   /lcs:
     get:
       tags: [LC register and reports]
-      summary: LC register. Every LC, also drafts on hold and cancelled ones, which carry a flag beside their status.
+      summary: LC register. Every LC, also cancelled ones, which carry a flag beside their status.
       responses:
         "200": { description: OK, content: { application/json: { schema: { type: array, items: { $ref: "#/components/schemas/Lc" } } } } }
   /mis:
     get:
       tags: [LC register and reports]
-      summary: Consolidated MIS view, one row per approved bank line, with statistics, measures and filter choices.
+      summary: Consolidated MIS view, one row per LC line that finance released, with statistics, measures and filter choices.
       parameters:
         - { name: trade, in: query, schema: { type: string, description: The trade number, 12 or T-12 } }
         - { name: supplier, in: query, schema: { type: string, description: Supplier id, or the name of a seller that is not in the master } }
@@ -329,7 +369,7 @@ paths:
       description: >-
         trades takes step, supplier, view (open, mine, waiting) and q. lcs takes status, bank, supplier and q.
         audit takes who, ref, edits ("edits") and q. allocation takes trade. pack takes trade, bank and,
-        when the bank has an LC for more than one vessel, lc (its id).
+        when the bank has more than one LC on the trade, lc (its id).
         mis-compare takes kind (suppliers or banks), pick and the MIS filters. Every other view takes the MIS filters.
       parameters: [ { name: view, in: path, required: true, schema: { type: string, enum: [trades, allocation, pack, lcs, audit, mis, mis-suppliers, mis-banks, mis-compare, mis-measures] } } ]
       requestBody:
@@ -371,7 +411,7 @@ components:
     Upstream: { description: An outside service (mailbox, AI, storage) failed., content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   schemas:
     Error: { type: object, required: [detail], properties: { detail: { type: string }, code: { type: string } } }
-    DocumentKind: { type: string, enum: [trade_confirmation, sales_contract, vessel_nomination, vessel_update, bank_quote, other] }
+    DocumentKind: { type: string, enum: [trade_confirmation, sales_contract, vessel_nomination, vessel_update, bank_quote, lc_plan, other] }
     StepNo: { type: integer, enum: [1, 2, 3, 4, 5] }
     StepState: { type: string, enum: [active, done, waiting, skipped] }
     Me:
@@ -515,45 +555,120 @@ components:
             checks: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, crit: { type: string }, actual: { type: string }, result: { type: string, enum: [pass, warn, fail] }, note: { type: string } } } }
             accepted: { type: object, additionalProperties: { type: boolean } }
             vesselEmails: { type: array, items: { type: object, properties: { t: { type: string }, from: { type: string }, what: { type: string }, kind: { type: string } } } }
-            financing: { type: [object, "null"] }  # the first of financings; costStatement by bank is {fileId, name} or null
-            financings: { type: array, items: { type: object, properties: { id: { type: string }, vessel: { type: [string, "null"] }, nomination: { type: string }, vesselQty: { type: [number, "null"] } } } }  # one for each vessel, newest first
+            lines: { type: array, items: { $ref: "#/components/schemas/PlanLine" } }
+            suggestedLines: { type: array, description: Free lines of the same supplier and commodity, items: { $ref: "#/components/schemas/PlanLine" } }
+            lineTotals: { type: object, properties: { total: { type: number }, low: { type: [number, "null"] }, high: { type: [number, "null"] }, ok: { type: boolean }, text: { type: string } } }
+            financing: { type: object, properties: { ready: { type: boolean }, reasons: { type: array, items: { type: string } } } }
+            quoteRequest: { type: [object, "null"], description: Null while the system asks the banks, properties: { to: { type: [string, "null"] }, subject: { type: string }, body: { type: string }, lines: { type: array, items: { type: string } }, sentAt: { type: [string, "null"] }, problem: { type: [string, "null"] } } }
+            bankAsks: { type: object, properties: { "on": { type: boolean }, texts: { type: object, description: "Text of each line that a bank can be asked for, by line id", additionalProperties: { type: string } }, banks: { type: array, items: { type: object, properties: { bank: { type: string }, to: { type: [string, "null"] }, subject: { type: string }, body: { type: string }, problem: { type: [string, "null"] } } } }, asks: { type: array, description: Empty without view rights on financing, items: { type: object } } } }
             vessels: { type: array, items: { type: object, properties: { nomination: { type: string }, checks: { type: array, items: { type: object } }, accepted: { type: object }, vesselEmails: { type: array, items: { type: object } } } } }  # one for each vessel, newest first
-            packs: { type: array, description: Empty without view rights on LCs, items: { type: object, properties: { bank: { type: string }, vessel: { type: [string, "null"] }, id: { type: string }, state: { type: string, enum: [draft, submitted, approved, sent, issued] }, onHold: { type: boolean }, cancelled: { type: boolean }, cancelReason: { type: [string, "null"] }, sendFailure: { type: [string, "null"] }, fundingCode: { type: [string, "null"] }, confPct: { type: [number, "null"] }, swift: { type: array, items: { $ref: "#/components/schemas/SwiftField" } }, problems: { type: array, items: { type: string } }, docs: { type: array, items: { $ref: "#/components/schemas/PackDoc" } }, declarations: { type: object, properties: { femaValues: { type: object, additionalProperties: { type: string } } } }, generatedAt: { type: [string, "null"] }, lcNo: { type: [string, "null"] } } } }
+            packs: { type: array, description: Empty without view rights on LCs, items: { type: object, properties: { line: { type: [string, "null"] }, bank: { type: string }, vessel: { type: [string, "null"] }, id: { type: string }, state: { type: string, enum: [draft, documents, submitted, approved, given, issued] }, givenOn: { type: [string, "null"] }, givenBy: { type: [string, "null"] }, blocks: { type: array, description: Why the final documents cannot be made yet, items: { type: string } }, needsCheck: { type: boolean, description: A second person must approve the pack }, cancelled: { type: boolean }, cancelReason: { type: [string, "null"] }, sendFailure: { type: [string, "null"] }, fundingCode: { type: [string, "null"] }, confPct: { type: [number, "null"] }, swift: { type: array, items: { $ref: "#/components/schemas/SwiftField" } }, problems: { type: array, items: { type: string } }, docs: { type: array, items: { $ref: "#/components/schemas/PackDoc" } }, declarations: { type: object, properties: { femaValues: { type: object, additionalProperties: { type: string } } } }, generatedAt: { type: [string, "null"] }, lcNo: { type: [string, "null"] } } } }
             log: { type: array, items: { $ref: "#/components/schemas/AuditEntry" } }
+    Plan:
+      type: object
+      properties:
+        versions: { type: array, description: Newest first, items: { type: object, properties: { id: { type: string }, "no": { type: integer }, file: { type: [string, "null"] }, sender: { type: [string, "null"] }, receivedAt: { type: string }, lines: { type: integer }, mailId: { type: [string, "null"] }, status: { type: string, enum: [inUse, replaced, needsColumns, notUsed] }, reason: { type: [string, "null"] }, canUse: { type: boolean, description: useVersion can put it in use } } } }
+        lines: { type: array, items: { $ref: "#/components/schemas/PlanLine" } }
+        changes: { type: array, items: { type: object, properties: { id: { type: string }, line: { type: string }, lineName: { type: string }, label: { type: string }, what: { type: string }, from: { type: [string, "null"] }, to: { type: [string, "null"] }, confidence: { type: integer }, question: { type: [string, "null"], enum: [conflict, lowConfidence, missing, null] }, ask: { type: [string, "null"] }, "yes": { type: [string, "null"] }, "no": { type: [string, "null"] }, result: { type: [string, "null"] }, why: { type: [string, "null"] } } } }
+        openQuestions: { type: integer }
+        columns: { type: [object, "null"], description: "Set while a version waits until a user says which column is which: version, file, fields, sheets (name, rows, titles), saved, suggested and missing" }
+        message: { type: string, description: Only in the answer of an action }
+    PlanLine:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string, description: For example LC-12 }
+        trade: { type: [string, "null"] }
+        vessel: { type: [string, "null"] }
+        nomination: { type: [string, "null"] }
+        vesselChoices: { type: array, items: { type: object } }
+        bank: { type: [string, "null"] }
+        bankText: { type: [string, "null"], description: The name as the plan writes it }
+        supplier: { type: [string, "null"] }
+        commodity: { type: [string, "null"] }
+        date: { type: [string, "null"] }
+        qty: { type: [number, "null"] }
+        rate: { type: [number, "null"] }
+        value: { type: [number, "null"] }
+        currency: { type: string }
+        payment: { type: object, properties: { kind: { type: string, enum: [usance, sight, cad, ""] }, days: { type: [integer, "null"] }, text: { type: string } } }
+        state: { type: string, enum: [free, missing, quote, goAhead, ready, given, issued, cad] }
+        waitingFor: { type: array, items: { type: string } }
+        locked: { type: boolean }
+        givenOn: { type: [string, "null"] }
+        quote: { $ref: "#/components/schemas/Quote" }
+    QuotePart: { type: [object, "null"], properties: { bank: { type: string }, rate: { type: [string, "null"] }, confidence: { type: integer }, checked: { type: boolean }, terms: { type: [object, "null"], description: Conditions read from the rate text, properties: { base: { type: [string, "null"] }, margin: { type: [number, "null"] }, minimum: { type: [string, "null"] }, days: { type: [integer, "null"] } } } } }
+    Quote:
+      type: [object, "null"]
+      description: Rates, conditions, code, emails and cost statement are null without view rights on financing
+      properties:
+        conf: { $ref: "#/components/schemas/QuotePart" }
+        interim: { $ref: "#/components/schemas/QuotePart" }
+        ra: { $ref: "#/components/schemas/QuotePart" }
+        validUntil: { type: [string, "null"], description: Null when the quote has no end date }
+        expired: { type: boolean }
+        endsBeforeLcDate: { type: boolean }
+        fundingCode: { type: [string, "null"] }
+        source: { type: string, enum: [email, hand, banks] }
+        mailId: { type: [string, "null"] }
+        newerMailId: { type: [string, "null"] }
+        costStatement: { type: [string, "null"] }
+        receivedAt: { type: string }
+        by: { type: [string, "null"] }
+        toCheck: { type: array, items: { type: string, enum: [conf, interim, ra, validUntil, match] } }
+        doubts: { type: array, description: What in the email does not fit the line, items: { type: string } }
+        goAhead: { type: [object, "null"], properties: { by: { type: [string, "null"] }, at: { type: string }, byEmail: { type: boolean } } }
+    PlanAction:
+      oneOf:
+        - { type: object, required: [type, line, changes], properties: { type: { const: changeLine }, line: { type: string }, changes: { type: object, description: "Any of trade, vessel, supplier, bank, qty, rate, currency, date and payment" }, confirm: { type: boolean } } }
+        - { type: object, required: [type, trade, lines], properties: { type: { const: linkLines }, trade: { type: string }, lines: { type: array, items: { type: string } }, confirm: { type: boolean } } }
+        - { type: object, required: [type, change, "yes"], properties: { type: { const: answerChange }, change: { type: string }, "yes": { type: boolean } } }
+        - { type: object, required: [type, version, sheet, headerRow, columns], properties: { type: { const: mapColumns }, version: { type: string }, sheet: { type: string }, headerRow: { type: integer }, columns: { type: object, description: Field key to column title } } }
+        - { type: object, required: [type, version], properties: { type: { const: useVersion }, version: { type: string, description: A version the system left out } } }
+        - { type: object, required: [type, line, to], properties: { type: { const: moveQuote }, line: { type: string }, to: { type: string, description: The LC line that gets the funding quote }, confirm: { type: boolean } } }
+      discriminator: { propertyName: type }
     EmailDraft:
       type: object
       required: [to, subject, body]
       properties: { to: { type: string }, cc: { type: string }, subject: { type: string }, body: { type: string }, attachments: { type: array, items: { type: string } } }
     TradeAction:
       oneOf:
-        - { type: object, required: [type, key, value], properties: { type: { const: editField }, key: { type: string }, value: { type: string } } }
-        - { type: object, required: [type, key], properties: { type: { const: revertField }, key: { type: string } } }
-        - { type: object, required: [type, key], properties: { type: { const: checkField }, key: { type: string } } }
+        - { type: object, required: [type, key, value], properties: { type: { const: editField }, doc: { type: string, description: The document of the field }, key: { type: string }, value: { type: string } } }
+        - { type: object, required: [type, key], properties: { type: { const: revertField }, doc: { type: string, description: The document of the field }, key: { type: string } } }
+        - { type: object, required: [type, key], properties: { type: { const: checkField }, doc: { type: string, description: The document of the field }, key: { type: string } } }
         - { type: object, required: [type], properties: { type: { const: countersigned } } }
-        - { type: object, required: [type, field], properties: { type: { const: decideVariance }, field: { type: string }, decision: { type: [string, "null"], enum: [accepted, flagged, amend, null] }, note: { type: string } } }
+        - { type: object, required: [type, field, decision], properties: { type: { const: decideVariance }, field: { type: string }, decision: { type: [string, "null"], enum: [accepted, flagged, amend, null] }, note: { type: string } } }
         - { type: object, required: [type, index, state], properties: { type: { const: setLine }, index: { type: integer }, state: { type: string, enum: [approved, edited, rejected] }, value: { type: string } } }
         - { type: object, required: [type], properties: { type: { const: approveHighConfidenceLines } } }
-        - { type: object, required: [type, rule, accepted], properties: { type: { const: ackCondition }, nomination: { type: string, description: Id of the vessel; needed when the trade has several }, rule: { type: string }, accepted: { type: boolean } } }
-        - { type: object, required: [type, key, value, toMaster], properties: { type: { const: addVesselItem }, key: { type: string }, value: { type: string }, toMaster: { type: boolean } } }
-        - { type: object, required: [type], properties: { type: { const: ignoreQ88Item } } }
-        - { type: object, required: [type, bank, qty], properties: { type: { const: setAllocation }, request: { type: string, description: Id of the financing request; needed when the trade has several vessels }, bank: { type: string }, qty: { type: number } } }
-        - { type: object, required: [type, qty], properties: { type: { const: setVesselQuantity }, qty: { type: number, description: MT on this vessel; 0 takes it away. 409 ONE_VESSEL when the contract has one vessel }, request: { type: string, description: Id of the financing request; needed when the trade has several vessels } } }
+        - { type: object, required: [type, key, from], properties: { type: { const: pickValue }, doc: { type: string }, key: { type: string }, from: { type: string, description: The document whose value is taken } } }
+        - { type: object, required: [type, accept, reason], properties: { type: { const: decideRevision }, accept: { type: boolean }, reason: { type: string } } }
+        - { type: object, required: [type, rule, reason], properties: { type: { const: ackCondition }, nomination: { type: string, description: Id of the vessel; needed when the trade has several }, rule: { type: string }, reason: { type: string } } }
+        - { type: object, required: [type, nomination], properties: { type: { const: confirmNominationLink }, nomination: { type: string, description: Id of the vessel } } }
+        - { type: object, required: [type, nomination, reason], properties: { type: { const: rejectVessel }, nomination: { type: string, description: Id of the vessel }, reason: { type: string } } }
+        - { type: object, required: [type, event], properties: { type: { const: acceptPortChange }, event: { type: string, description: Id of the timeline event } } }
+        - { type: object, required: [type, reason], properties: { type: { const: closeVoyage }, nomination: { type: string }, reason: { type: string } } }
+        - { type: object, required: [type, line, lcNo, issuedOn], properties: { type: { const: recordLc }, line: { type: string, description: Id of the LC line }, lcNo: { type: string }, issuedOn: { type: string, format: date } } }
         - { type: object, required: [type, nomination], properties: { type: { const: keepVessel }, nomination: { type: string, description: Id of a substituted vessel that also carries the contract, or that comes back when the vessel after it was turned down } } }
-        - { type: object, required: [type, bank, fileId], properties: { type: { const: setCostStatement }, bank: { type: string }, fileId: { type: [string, "null"], description: A bank file of this trade; null takes it off }, request: { type: string, description: Id of the financing request; needed when the trade has several vessels } } }
-        - { type: object, required: [type, bank, email], properties: { type: { const: sendRfq }, request: { type: string, description: Id of the financing request; needed when the trade has several vessels }, bank: { type: string }, email: { $ref: "#/components/schemas/EmailDraft" } } }
-        - { type: object, required: [type], properties: { type: { const: lockAllocation }, reason: { type: string } } }
-        - { type: object, required: [type, bank, key, value], properties: { type: { const: editSwift }, lc: { type: string, description: Id of the LC; needed when the bank has an LC for more than one vessel }, bank: { type: string }, key: { type: string }, value: { type: string } } }
-        - { type: object, required: [type, lc, reason], properties: { type: { const: cancelDraft }, lc: { type: string }, reason: { type: string } } }
-        - { type: object, required: [type, bank, key, value], properties: { type: { const: setDeclaration }, lc: { type: string, description: Id of the LC; needed when the bank has an LC for more than one vessel }, bank: { type: string }, key: { type: string }, value: {} } }  # key femaValues takes an object of name to text; null removes a name
-        - { type: object, required: [type, bank], properties: { type: { const: generatePack }, lc: { type: string, description: Id of the LC; needed when the bank has an LC for more than one vessel }, bank: { type: string } } }
-        - { type: object, required: [type, bank], properties: { type: { const: reopenPack }, lc: { type: string, description: Id of the LC; needed when the bank has an LC for more than one vessel }, bank: { type: string } } }
-        - { type: object, required: [type, bank, email], properties: { type: { const: emailPack }, lc: { type: string, description: Id of the LC; needed when the bank has an LC for more than one vessel }, bank: { type: string }, email: { $ref: "#/components/schemas/EmailDraft" } } }
-        - { type: object, required: [type, bank, lcNo], properties: { type: { const: recordLc }, lc: { type: string, description: Id of the LC; needed when the bank has an LC for more than one vessel }, bank: { type: string }, lcNo: { type: string } } }
+        - { type: object, required: [type, line, parts], properties: { type: { const: saveQuote }, line: { type: string, description: Id of the LC line }, parts: { type: object, description: "conf, interim and ra, each {bank, rate, checked} or null" }, validUntil: { type: [string, "null"] }, fundingCode: { type: string }, checked: { type: array, items: { type: string, enum: [validUntil, match] } } } }
+        - { type: object, required: [type, lines], properties: { type: { const: giveGoAhead }, lines: { type: array, items: { type: string } } } }
+        - { type: object, required: [type, line], properties: { type: { const: takeBackGoAhead }, line: { type: string, description: Id of the LC line } } }
+        - { type: object, required: [type], properties: { type: { const: sendQuoteRequest } } }
+        - { type: object, required: [type], properties: { type: { const: askGoAhead } } }
+        - { type: object, required: [type, line, fileId], properties: { type: { const: setCostStatement }, line: { type: string, description: Id of the LC line }, fileId: { type: [string, "null"], description: A bank file of this trade; null takes it off } } }
+        - { type: object, required: [type, lines, bank, parts, email], properties: { type: { const: askBank }, lines: { type: array, items: { type: string } }, bank: { type: string }, parts: { type: array, items: { type: string, enum: [conf, interim, ra] } }, email: { $ref: "#/components/schemas/EmailDraft" } } }
+        - { type: object, required: [type, line, choices], properties: { type: { const: chooseReplies }, line: { type: string, description: Id of the LC line }, choices: { type: object, description: Part key to the id of a bank request } } }
+        - { type: object, required: [type, line, key, value], properties: { type: { const: editSwift }, line: { type: string, description: Id of the LC line }, key: { type: string }, value: { type: string } } }
+        - { type: object, required: [type, line, key, value], properties: { type: { const: setDeclaration }, line: { type: string, description: Id of the LC line }, key: { type: string }, value: {} } }  # key femaValues takes an object of name to text; null removes a name
+        - { type: object, required: [type, line], properties: { type: { const: generatePack }, line: { type: string, description: Id of the LC line } } }
+        - { type: object, required: [type, line], properties: { type: { const: submitPack }, line: { type: string, description: Id of the LC line } } }
+        - { type: object, required: [type, line], properties: { type: { const: approvePack }, line: { type: string, description: Id of the LC line } } }
+        - { type: object, required: [type, line, reason], properties: { type: { const: returnPack }, line: { type: string, description: Id of the LC line }, reason: { type: string } } }
+        - { type: object, required: [type, line, date], properties: { type: { const: giveToBank }, line: { type: string, description: Id of the LC line }, date: { type: string, format: date, description: Locks the line } } }
+        - { type: object, required: [type, line, email], properties: { type: { const: emailPack }, line: { type: string, description: Id of the LC line }, email: { $ref: "#/components/schemas/EmailDraft" } } }
         - { type: object, required: [type, step], properties: { type: { const: approveStep }, step: { $ref: "#/components/schemas/StepNo" }, note: { type: string } } }
         - { type: object, required: [type, step], properties: { type: { const: undoApprove }, step: { $ref: "#/components/schemas/StepNo" } } }
         - { type: object, required: [type, step, reason], properties: { type: { const: rejectStep }, step: { $ref: "#/components/schemas/StepNo" }, reason: { type: string } } }
         - { type: object, required: [type, step, reason], properties: { type: { const: reopenStep }, step: { $ref: "#/components/schemas/StepNo" }, reason: { type: string } } }
-        - { type: object, required: [type, reason], properties: { type: { const: requestNewVessel }, reason: { type: string } } }
         - { type: object, required: [type, email], properties: { type: { const: remindCounterparty }, email: { $ref: "#/components/schemas/EmailDraft" } } }
         - { type: object, required: [type, supplier], properties: { type: { const: linkSupplier }, supplier: { type: string, description: Id of an active supplier in the master } } }
         - { type: object, required: [type, owner], properties: { type: { const: reassign }, owner: { type: string } } }
@@ -566,7 +681,7 @@ components:
         from: { type: string }
         name: { type: string }
         subject: { type: string }
-        type: { type: string, enum: [tc, sc, vn, q88, quote, lc] }
+        type: { type: string, enum: [tc, sc, vn, q88, quote, plan, lc] }
         confidence: { type: number }
         time: { type: string }
         trade: { type: [string, "null"] }
@@ -603,12 +718,12 @@ components:
         bank: { type: string }
         supplier: { type: string }
         commodity: { type: string }
-        qty: { type: number }
-        amount: { type: number }
-        tenor: { type: string }
+        qty: { type: [number, "null"] }
+        amount: { type: [number, "null"] }
+        tenorDays: { type: [integer, "null"], description: 0 means at sight }
         maturity: { type: [string, "null"] }
         maturityDays: { type: [integer, "null"] }
-        status: { type: string, enum: [Draft, Submitted for approval, Approved, Sent to bank, Issued] }
-        onHold: { type: boolean }
+        status: { type: string, enum: [Draft, Submitted for approval, Approved, Given to bank, Issued] }
+        line: { type: [string, "null"] }  # id of the LC line
         cancelled: { type: boolean }
         trade: { type: [string, "null"] }

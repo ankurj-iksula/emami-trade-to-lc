@@ -54,7 +54,6 @@ SPECS = {
         ("branch", "branch", p.text("Branch", 120)),
         ("swift", "swift_code", p.swift),
         ("email", "rfq_email", p.email),
-        ("limitM", "limit_usd", p.millions),
         ("rfqTemplateId", "rfq_template", rfq_template),
         ("bankText.presentation", "presentation_48", p.text("Period for presentation (48)", BANK_TEXT_CHARS)),
         ("bankText.charges", "charges_71b", p.text("Charges (71B)", BANK_TEXT_CHARS)),

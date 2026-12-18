@@ -1,153 +1,129 @@
 """Module: lc / shared pack helpers.
 Finds the pack a Step 5 command names, checks its state and gives its values, so every command
 handler checks these things the same way.
-Scope: SOW step 5; BRD S5-A07..S5-A09
+Scope: SOW step 5; decisions D33, D36; BRD S5-A07 to S5-A09
 """
 
 from apps.core.engines.commands import refuse
-from apps.core.errors import NotFound, ValidationFailed
+from apps.core.errors import NotFound
 from apps.lc.models import LCApplication
 from apps.lc.sources import live_values
-from apps.trades import steps
+from apps.masters.models import setting
+from apps.plan.lines import line_named
 
 # Shortcut to the states.
 Status = LCApplication.Status
-# States whose values are frozen at generation; the screen shows what went into the files.
-FROZEN = frozenset({Status.SUBMITTED, Status.APPROVED, Status.SENT, Status.ISSUED, Status.CANCELLED})
-# Stored states that are not an LC Status: each is a draft with a flag (Q13).
-FLAGGED = frozenset({Status.ON_HOLD, Status.CANCELLED})
+# States whose values are frozen; the screen shows what went into the files.
+FROZEN = frozenset({Status.SUBMITTED, Status.APPROVED, Status.GIVEN, Status.ISSUED, Status.CANCELLED})
+# Setting: a second person approves the pack in the system ("no" switches it off).
+CHECK_SETTING = "lc_pack_check"
+
+
+def needs_check() -> bool:
+    """Purpose:  Say whether a second person must approve a pack in the system.
+    Inputs:   none.
+    Output:   True unless an administrator switched it off.
+    Errors:   none.
+    Security: on by default.
+    Scope:    decision D36; default Q10
+    """
+    # Anything but "no" keeps it on.
+    return setting(CHECK_SETTING) != "no"
 
 
 def shown_state(app: LCApplication) -> LCApplication.Status:
     """Purpose:  The LC Status of a pack: one of the five Q13 values.
     Inputs:   app - the pack.
-    Output:   the status; a pack on hold or cancelled is a draft (see flags_of).
+    Output:   the status; a cancelled pack is a draft (see is_cancelled).
     Errors:   none.
     Security: none.
     Scope:    BRD S5-A09, S6-F15; default Q13
     """
-    # On hold and cancelled are not statuses.
-    return Status.DRAFT if app.status in FLAGGED else Status(app.status)
+    # Cancelled is not one of the five.
+    return Status.DRAFT if is_cancelled(app) else Status(app.status)
 
 
-def flags_of(app: LCApplication) -> dict[str, bool]:
-    """Purpose:  Whether a pack is on hold or cancelled.
+def pack_state(app: LCApplication) -> str:
+    """Purpose:  The state of a pack for the Step 5 screen.
     Inputs:   app - the pack.
-    Output:   {"onHold", "cancelled"}.
+    Output:   the status, with "documents" for a draft whose documents are made.
+    Errors:   none.
+    Security: none.
+    Scope:    decision D36
+    """
+    # Documents made, not submitted.
+    has_documents = app.status == Status.DRAFT and app.generated_at is not None
+    # Its own word on the screen.
+    return "documents" if has_documents else shown_state(app).value
+
+
+def is_cancelled(app: LCApplication) -> bool:
+    """Purpose:  Say whether a pack was cancelled.
+    Inputs:   app - the pack.
+    Output:   True or False.
     Errors:   none.
     Security: none.
     Scope:    default Q13
     """
-    # One flag each.
-    return {"onHold": app.status == Status.ON_HOLD, "cancelled": app.status == Status.CANCELLED}
-
-
-def live_of(trade):
-    """Purpose:  The trade's LC drafts that are not cancelled.
-    Inputs:   trade - the trade.
-    Output:   queryset of LC applications, oldest first.
-    Errors:   none.
-    Security: none.
-    Scope:    default Q-S5-A02-1
-    """
-    # Cancelled drafts are kept but no longer count.
-    return LCApplication.objects.filter(trade=trade).exclude(status=Status.CANCELLED)
-
-
-def bank_id_of(body: dict) -> int:
-    """Purpose:  Read the bank id a pack command names.
-    Inputs:   body - the command body.
-    Output:   the bank id.
-    Errors:   ValidationFailed when it is not a whole number.
-    Security: OWASP A03 - checked before it selects anything.
-    Scope:    SOW step 5
-    """
-    # Digits only, as text or number.
-    text = str(body.get("bank", "")).strip()
-    # Refuse anything else.
-    if not text.isdigit() or isinstance(body.get("bank"), bool):
-        # Plain message.
-        raise ValidationFailed(code="BANK_INVALID", message="Choose a bank of this trade.")
-    # The id.
-    return int(text)
-
-
-def packs_named(trade, body: dict) -> list[LCApplication]:
-    """Purpose:  The live packs of a trade a command can mean.
-    Inputs:   trade - the trade; body - with "bank", and with "lc" when one pack is named.
-    Output:   the bank's live packs, or only the one named.
-    Errors:   ValidationFailed for a bad bank id.
-    Security: OWASP A01 - only packs of this trade.
-    Scope:    SOW step 5; default Q-S4-A02-1
-    """
-    # The bank's live packs.
-    packs = live_of(trade).select_related("bank", "trade", "allocation").filter(bank_id=bank_id_of(body))
-    # The id named, if any.
-    named = str(body.get("lc") or "")
-    # That one only, when named.
-    return [app for app in packs if named in ("", str(app.pk))]
+    # Stored state.
+    return app.status == Status.CANCELLED
 
 
 def open_pack(trade, body: dict) -> LCApplication:
-    """Purpose:  The live pack a Step 5 command is about, while Step 5 is open.
-    Inputs:   trade - the trade; body - the command body with "bank", and "lc" (the pack's id) when the
-              bank has a pack for more than one vessel.
-    Output:   the LC application.
-    Errors:   InvalidTransition when Step 5 is not open, or when two packs fit and none is named;
-              NotFound when the bank has no live pack.
-    Security: OWASP A01 - only packs of this trade, only while the step is open; A04 - never a guess
-              between two packs.
-    Scope:    SOW step 5; default Q-S4-A02-1
+    """Purpose:  The pack a Step 5 command is about.
+    Inputs:   trade - the trade; body - line (id).
+    Output:   the pack with its line.
+    Errors:   NotFound when the trade has no such line, or the line has no LC draft.
+    Security: OWASP A01 - only a line of this trade.
+    Scope:    decision D33 (Step 5 is open from the start)
     """
-    # Step 5 must be open.
-    steps.must_be_open(trade, 5)
-    # Those the command can mean.
-    fits = packs_named(trade, body)
-    # None for this bank.
-    if not fits:
+    # The line.
+    line = line_named(body["line"], trade)
+    # Its draft.
+    app = getattr(line, "lc_application", None)
+    # CAD, or no bank yet.
+    if app is None:
         # Plain message.
-        raise NotFound(code="PACK_NOT_FOUND", message="This bank has no LC draft on this trade.")
-    # One for each of several vessels.
-    if len(fits) > 1:
-        # 409.
-        refuse("This bank has an LC for more than one vessel. Choose the LC.", code="PACK_NOT_NAMED")
+        raise NotFound(code="PACK_NOT_FOUND", message=f"{line} has no LC draft. Choose its bank first.")
+    # Both sides share the same records.
+    app.line, app.trade = line, trade
     # Found.
-    return fits[0]
+    return app
 
 
 def require_state(app: LCApplication, allowed: set, message: str) -> None:
     """Purpose:  Stop a command when the pack is not in one of the allowed states.
-    Inputs:   app - the pack; allowed - states; message - plain sentence for the screen.
+    Inputs:   app - the pack; allowed - states; message - why not.
     Output:   none.
-    Errors:   InvalidTransition (409).
-    Security: OWASP A04 - the state is checked on the server.
-    Scope:    SOW step 5; default Q13
+    Errors:   InvalidTransition with the message.
+    Security: checked on the server.
+    Scope:    BRD S5-A09
     """
-    # Other states are refused.
+    # Another state.
     if app.status not in allowed:
-        # Plain sentence.
+        # Plain message.
         refuse(message, code="PACK_STATE")
 
 
 def base_of(app: LCApplication) -> dict:
     """Purpose:  The source values of a pack: frozen once submitted, read live while in draft.
     Inputs:   app - the pack.
-    Output:   key to value.
+    Output:   value key to text.
     Errors:   none.
     Security: none.
-    Scope:    BRD S5-A07 (the approver sees what goes to the bank)
+    Scope:    BRD S5-A07
     """
-    # Frozen packs show the values that went into their files.
+    # Frozen values, or the sources now.
     return app.values if app.status in FROZEN and app.values else live_values(app)
 
 
 def mark_changed(app: LCApplication) -> None:
     """Purpose:  Mark the pack's documents out of date after a change to its values.
-    Inputs:   app - the pack (saved by the caller).
-    Output:   none.
+    Inputs:   app - the pack.
+    Output:   none; the caller saves.
     Errors:   none.
-    Security: OWASP A04 - a pack is never submitted with files that miss a later change.
-    Scope:    BRD S5-A08 (an edit applies to every document of the draft)
+    Security: old files can never go to the bank.
+    Scope:    BRD S5-A08
     """
-    # Generate again before submitting.
+    # Must be generated again.
     app.generated_at = None

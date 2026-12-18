@@ -7,7 +7,7 @@ Scope: contract MailPatch.trade, type, confirmLink; defaults Q3, Q-S1-A01-1, Q-S
 
 from apps.core.errors import InvalidTransition, ValidationFailed
 from apps.extraction.models import Extraction
-from apps.extraction.routing import DETACHERS, HANDLERS
+from apps.extraction.routing import DETACHERS, HANDLERS, trade_changed
 from apps.extraction.service import SourceText
 from apps.mailbox.links import reading_trades
 from apps.mailbox.models import Attachment, DocumentKind, InboundEmail
@@ -126,6 +126,8 @@ def link_to(document, value, user) -> str:
     if takes_trade(document, reading):
         # Hand it over.
         route_to(reading, trade)
+        # Later steps follow.
+        trade_changed(trade, user)
     # Linked by a user.
     mark_linked(document, trade)
     # Note.

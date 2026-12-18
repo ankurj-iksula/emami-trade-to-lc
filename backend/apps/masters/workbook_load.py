@@ -65,9 +65,8 @@ def load_bank(data: dict, _files: Path | None) -> None:
     """
     # Same short name.
     row = Bank.objects.filter(short_name__iexact=data["short"]).first()
-    # Limit in millions and the field texts, as the screen sends them.
+    # As the screen sends them.
     body = data | {
-        "limitM": None if data["limit"] is None else data["limit"] / 1_000_000,
         "bankText": {name: data[name] for name in ("presentation", "charges", "instructions")},
         "rfqTemplateId": getattr(row, "rfq_template", "") or RFQ_TEMPLATE,
     }
@@ -243,7 +242,7 @@ def kind_of(text: str) -> str:
 SHEETS = (
     ("M2", load_bank, (
         ("Bank name", "name", wb.plain), ("Short name", "short", wb.plain), ("Branch", "branch", wb.plain),
-        ("SWIFT", "swift", wb.plain), ("Email", "email", wb.plain), ("Limit", "limit", wb.amount),
+        ("SWIFT", "swift", wb.plain), ("Email", "email", wb.plain),
         ("Presentation", "presentation", wb.plain), ("Charges", "charges", wb.plain),
         ("Instructions", "instructions", wb.plain), ("Active", "active", wb.flag),
     )),

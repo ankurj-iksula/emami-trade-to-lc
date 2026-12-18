@@ -64,7 +64,7 @@ def user_confirmed():
 def confirmed_trades():
     """Purpose:  The trades of user_confirmed, newest first, with their joins.
     Inputs:   none.
-    Output:   a queryset (at most 5000 trades) with LC drafts and allocations prefetched.
+    Output:   a queryset (at most 5000 trades) with LC lines, quotes and LC drafts prefetched.
     Errors:   none.
     Security: none.
     Scope:    default Q-S6-M01-1
@@ -73,9 +73,11 @@ def confirmed_trades():
     trades = user_confirmed().select_related("supplier", "confirmation", "contract")
     # Later steps in a fixed number of extra queries.
     trades = trades.prefetch_related(
-        "lc_applications",
-        "financing_requests__allocations__quote",
-        "financing_requests__nomination__vessel",
+        "nominations",
+        "lc_lines__quote",
+        "lc_lines__lc_application",
+        "lc_lines__bank",
+        "lc_lines__nomination__vessel",
     )
     # Newest first, capped.
     return trades.order_by("-pk")[:TRADE_LIMIT]

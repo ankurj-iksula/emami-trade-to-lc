@@ -88,8 +88,6 @@ class Bank(models.Model):
     application_form_layout = models.CharField(max_length=120, blank=True)
     # Id of the email template used for this bank's RFQ; empty means no RFQ can be sent (Q-S4-M01-1).
     rfq_template = models.CharField(max_length=40, blank=True)
-    # Emami's LC limit with this bank, in US dollars.
-    limit_usd = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
     # The bank's own wording for field 48 (period for presentation); empty means not set.
     presentation_48 = models.TextField(blank=True)
     # The bank's own wording for field 71B (charges); empty means not set.

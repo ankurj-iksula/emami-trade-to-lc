@@ -10,8 +10,8 @@ from django_q.tasks import async_task
 
 from apps.core.errors import AppError
 from apps.core.providers import ai_client, document_reader, file_store, mail_client
-from apps.extraction.routing import route
-from apps.extraction.service import ExtractionService
+from apps.extraction.routing import recognise, route
+from apps.extraction.service import ExtractionService, SourceText
 from apps.mailbox.intake import MailIntake
 from apps.mailbox.models import DocumentKind, InboundEmail
 
@@ -93,10 +93,12 @@ def run_pipeline(email: InboundEmail) -> None:
     """
     # Service with the configured adapters.
     service = extraction_service()
-    # Body plus file text.
-    source = service.email_text(email)
+    # Kinds that a rule knows, for example the LC plan by its Excel file.
+    known = recognise(email)
+    # Body plus file text; a file with its own reader is not sent to the AI.
+    source = SourceText("", "own_reader", 0) if known else service.email_text(email)
     # Kind of email.
-    kind = service.classify(email, source)
+    kind = service.keep_kind(email, known) if known else service.classify(email, source)
     # Non-trade emails stop here.
     if kind == DocumentKind.OTHER:
         # Already marked IGNORED.

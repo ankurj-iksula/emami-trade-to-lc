@@ -12,6 +12,36 @@ from django.db import transaction
 HANDLERS: dict[str, Callable] = {}
 # Kind to detach(extraction, user) function: undoes the record a reading made, before a new link.
 DETACHERS: dict[str, Callable] = {}
+# Called as recogniser(email) before the AI; gives a document kind or None.
+RECOGNISERS: list[Callable] = []
+# Called as hook(trade, user) after a document or a user changed a trade; user is None for a document.
+TRADE_CHANGED: list[Callable] = []
+
+
+def recognise(email) -> str | None:
+    """Purpose:  Let the step modules recognise an email by rules, before the AI is asked.
+    Inputs:   email - the stored email.
+    Output:   the document kind, or None.
+    Errors:   none.
+    Security: none.
+    Scope:    decision D31 (the LC plan is recognised by its file)
+    """
+    # The first module that knows it.
+    return next(filter(None, (recogniser(email) for recogniser in RECOGNISERS)), None)
+
+
+def trade_changed(trade, user=None) -> None:
+    """Purpose:  Tell the step modules that something on a trade changed.
+    Inputs:   trade - the trade, or None; user - who, or None for a document.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    decision D33 (later steps follow the trade from the start)
+    """
+    # Nothing to follow without a trade.
+    for hook in TRADE_CHANGED if trade is not None else ():
+        # One module's work.
+        hook(trade, user)
 
 
 def register_detacher(kind: str, detach: Callable) -> None:
@@ -67,6 +97,8 @@ def route(extraction) -> bool:
         record = handler(extraction)
         # The email belongs to the record's trade from now on.
         link_email(extraction, getattr(record, "trade", None))
+        # Later steps follow.
+        trade_changed(getattr(record, "trade", None))
     # Taken.
     return True
 

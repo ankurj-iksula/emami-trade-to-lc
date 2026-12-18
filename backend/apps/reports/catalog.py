@@ -93,7 +93,7 @@ REPORTS = {
     ),
     "R4": Entry(
         "Financing quotes",
-        "Every quote received, by bank, with funding code, confirmation cost, tenor and margin.",
+        "The funding quote of every LC line: confirmation, interim, RA funding, validity and go-ahead.",
         tables.r4_quotes,
         finance_viewer,
         True,
@@ -156,7 +156,7 @@ REPORTS = {
 # Screen views that can be exported to Excel.
 VIEWS = {
     "trades": Entry("Trades", "", screens.trade_list, require_any_role, clean=screens.clean_trades),
-    "allocation": Entry("Allocation", "", view_exports.allocation, finance_viewer, True),
+    "allocation": Entry("LC lines", "", view_exports.allocation, finance_viewer, True),
     "pack": Entry("LC pack", "", view_exports.pack_fields, lc_viewer, clean=view_exports.clean_pack),
     "lcs": Entry("LC register", "", screens.lc_register, lc_viewer, clean=screens.clean_lcs),
     "audit": Entry("Audit trail", "", screens.audit_log, require_audit_view, True, screens.clean_audit),

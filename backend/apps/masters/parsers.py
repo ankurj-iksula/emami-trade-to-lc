@@ -276,17 +276,3 @@ def entry_lines(label: str):
     parse.required = False
     # Parser.
     return parse
-
-
-def millions(value):
-    """Purpose:  Turn a limit in USD millions into US dollars.
-    Inputs:   value - number of millions, or null.
-    Output:   Decimal dollars, or None.
-    Errors:   ValidationFailed outside 0 to 100,000 million.
-    Security: OWASP A03.
-    Scope:    Bank.limitM (kept for the master only)
-    """
-    # Checked number of millions.
-    amount = number("LC limit", 100_000)(value)
-    # Dollars.
-    return None if amount is None else (amount * 1_000_000).quantize(Decimal("0.01"))

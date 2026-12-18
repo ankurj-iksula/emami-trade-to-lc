@@ -20,16 +20,17 @@ from apps.reports.tranches import tranches_of
 FINANCE_KEYS = ("fundingCode", "confPct")
 # Date stamps of an LC and the tranche key each comes from.
 LC_STAMPS = {
+    "allocationApproved": "_goAhead",
     "lcSubmitted": "_lcSubmitted",
     "lcPackApproved": "_lcApproved",
-    "lcSent": "_lcSent",
+    "lcSent": "_lcGiven",
     "lcIssued": "_lcIssued",
 }
 
 
-def joined(part: dict, tranche: dict, allocation_at) -> dict:
+def joined(part: dict, tranche: dict) -> dict:
     """Purpose:  One consolidated row: the trade part, one tranche part and every date stamp.
-    Inputs:   part - trade part; tranche - tranche part; allocation_at - allocation approval time.
+    Inputs:   part - trade part; tranche - the part of one LC line.
     Output:   the row, still with its "_" keys.
     Errors:   none.
     Security: none.
@@ -38,7 +39,7 @@ def joined(part: dict, tranche: dict, allocation_at) -> dict:
     # LC stamps of this tranche; each bank's LC has its own.
     stamps = {name: tranche.pop(key, None) for name, key in LC_STAMPS.items()}
     # Row.
-    return part | tranche | {"dates": part["dates"] | {"allocationApproved": allocation_at} | stamps}
+    return part | tranche | {"dates": part["dates"] | stamps}
 
 
 def every_row() -> list[dict]:
@@ -53,10 +54,8 @@ def every_row() -> list[dict]:
     rows = []
     # Trade by trade.
     for trade, part in trade_parts(confirmed_trades()):
-        # Tranches and allocation time.
-        tranches, allocation_at = tranches_of(trade)
-        # One row per tranche.
-        rows += [joined(part, tranche, allocation_at) for tranche in tranches]
+        # One row per LC line.
+        rows += [joined(part, tranche) for tranche in tranches_of(trade)]
     # Every row.
     return rows
 

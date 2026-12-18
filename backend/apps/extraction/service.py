@@ -122,6 +122,21 @@ class ExtractionService:
         # Kind for the caller.
         return result.kind
 
+    def keep_kind(self, email: InboundEmail, kind: str) -> str:
+        """Purpose:  Store the kind of an email that a rule recognised.
+        Inputs:   email - the email; kind - its kind.
+        Output:   the kind.
+        Errors:   none.
+        Security: no content leaves the system.
+        Scope:    decision D31
+        """
+        # A rule is sure.
+        email.kind, email.kind_confidence, email.status = kind, 1.0, InboundEmail.Status.CLASSIFIED
+        # Stored.
+        email.save(update_fields=["kind", "kind_confidence", "status"])
+        # For the pipeline.
+        return kind
+
     def extract(self, kind: str, source: SourceText, links: dict, hints: str = "") -> Extraction:
         """Purpose:  Read the expected fields of one document and save them for review.
         Inputs:   kind - DocumentKind; source - text; hints - supplier notes;
@@ -131,11 +146,13 @@ class ExtractionService:
         Security: no document text is logged.
         Scope:    SOW steps 1-4
         """
-        # Field list for this kind, and whether the document can be read.
-        specs, english = fields_for(kind), is_english(source.text)
+        # Field list for this kind; a kind without one has its own reader.
+        specs = fields_for(kind)
+        # Whether the document can be read.
+        english = not specs or is_english(source.text)
         # AI readings by key, with the body values that differ from the file; nothing to read stays empty.
         readings, body_values = (
-            self.readings(specs, source, hints) if english and source.text.strip() else ({}, {})
+            self.readings(specs, source, hints) if specs and english and source.text.strip() else ({}, {})
         )
         # Extraction and its fields together.
         with transaction.atomic():
@@ -267,8 +284,10 @@ def ingest_upload(service: ExtractionService, upload: dict, kind: str, user) -> 
         sha256=sha256_of(upload["content"]),
         uploaded_by=user,
     )
+    # Text for the fields; a kind without fields has its own reader.
+    text = upload_text(service, attachment, upload) if fields_for(kind) else SourceText("", "own_reader", 0)
     # Fields for review.
-    return service.extract(kind, upload_text(service, attachment, upload), {"attachment": attachment})
+    return service.extract(kind, text, {"attachment": attachment})
 
 
 def upload_text(service: ExtractionService, attachment: Attachment, upload: dict) -> SourceText:

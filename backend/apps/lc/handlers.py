@@ -11,6 +11,7 @@ from apps.core.audit import Change
 from apps.core.engines.commands import refuse
 from apps.core.errors import ValidationFailed
 from apps.lc import checks, declarations, fields
+from apps.lc.blocks import must_be_free
 from apps.lc.packs import Status, base_of, mark_changed, open_pack, require_state
 from apps.masters.parsers import swift
 from apps.trades import steps
@@ -88,7 +89,7 @@ def note_editor(app, user) -> None:
 
 def edit_swift(trade, body: dict, user) -> Change:
     """Purpose:  Command editSwift: change one SWIFT field of a draft; an empty value restores the source.
-    Inputs:   trade; body {"bank", "key", "value"}; user - who changes it.
+    Inputs:   trade; body {"line", "key", "value"}; user - who changes it.
     Output:   the audit sentence with the old and the new value.
     Errors:   ValidationFailed, NotFound, InvalidTransition (locked field or pack not a draft).
     Security: OWASP A09 - old and new values go to the audit trail.
@@ -120,12 +121,12 @@ def edit_swift(trade, body: dict, user) -> Change:
     # Field with the old and the new value; an empty value restored the source.
     new = fields.final_of(app, base_of(app)).get(spec.key, "")
     # Sentence says which bank's draft.
-    return Change(f"{'Changed' if value else 'Restored'} {spec.title} for {app.bank}", spec.title, old, new)
+    return Change(f"{'Changed' if value else 'Restored'} {spec.title} for {app.name}", spec.title, old, new)
 
 
 def set_declaration(trade, body: dict, user) -> Change:
     """Purpose:  Command setDeclaration: set FEMA, OGL, insurance value, policy copy or expiry on a draft.
-    Inputs:   trade; body {"bank", "key", "value"}; user - who sets it.
+    Inputs:   trade; body {"line", "key", "value"}; user - who sets it.
     Output:   the audit sentence.
     Errors:   ValidationFailed, NotFound, InvalidTransition.
     Security: OWASP A03 - each key has its own checker.
@@ -149,7 +150,7 @@ def set_declaration(trade, body: dict, user) -> Change:
 
 def submit_pack(trade, body: dict, user) -> str:
     """Purpose:  Command submitPack: send a complete, generated draft for approval.
-    Inputs:   trade; body {"bank"}; user - who submits.
+    Inputs:   trade; body {"line"}; user - who submits.
     Output:   the audit sentence.
     Errors:   InvalidTransition naming every missing item.
     Security: OWASP A04 - completeness is checked on the server.
@@ -159,6 +160,8 @@ def submit_pack(trade, body: dict, user) -> str:
     app = open_pack(trade, body)
     # Drafts only.
     require_state(app, {Status.DRAFT}, "Only a draft pack can be submitted.")
+    # Nothing from an earlier step keeps it back.
+    must_be_free(app)
     # What is missing.
     problems = checks.submit_problems(app, base_of(app))
     # Refuse with every reason.
@@ -175,7 +178,7 @@ def submit_pack(trade, body: dict, user) -> str:
     # Save.
     app.save()
     # Audit sentence.
-    return f"Submitted the LC pack for {app.bank} for approval"
+    return f"Submitted the LC pack for {app.name} for approval"
 
 
 def decide(app, status: str, user, reason: str) -> None:
@@ -194,7 +197,7 @@ def decide(app, status: str, user, reason: str) -> None:
 
 def approve_pack(trade, body: dict, user) -> str:
     """Purpose:  Command approvePack: approve a submitted pack.
-    Inputs:   trade; body {"bank"}; user - the approver.
+    Inputs:   trade; body {"line"}; user - the approver.
     Output:   the audit sentence.
     Errors:   InvalidTransition when the pack is not submitted or the approver prepared it.
     Security: OWASP A04 four eyes - the approver is never the preparer or the submitter (Q10).
@@ -204,6 +207,8 @@ def approve_pack(trade, body: dict, user) -> str:
     app = open_pack(trade, body)
     # Submitted packs only.
     require_state(app, {Status.SUBMITTED}, "Only a submitted pack can be approved.")
+    # Nothing from an earlier step keeps it back.
+    must_be_free(app)
     # A second user: not the preparer, the submitter, or anyone who changed a pack field.
     if user.pk in {app.generated_by_id, app.submitted_by_id, *app.editors}:
         # Plain sentence.
@@ -211,12 +216,12 @@ def approve_pack(trade, body: dict, user) -> str:
     # Approved.
     decide(app, Status.APPROVED, user, "")
     # Audit sentence.
-    return f"Approved the LC pack for {app.bank}"
+    return f"Approved the LC pack for {app.name}"
 
 
 def return_pack(trade, body: dict, user) -> str:
     """Purpose:  Command returnPack: send a submitted or approved pack back to draft with a reason.
-    Inputs:   trade; body {"bank", "reason"}; user - who returns it.
+    Inputs:   trade; body {"line", "reason"}; user - who returns it.
     Output:   the audit sentence.
     Errors:   ValidationFailed without a reason; InvalidTransition for other states.
     Security: OWASP A09 - the reason is kept on the pack and in the audit.
@@ -231,4 +236,4 @@ def return_pack(trade, body: dict, user) -> str:
     # Back to draft.
     decide(app, Status.DRAFT, user, reason)
     # Audit sentence.
-    return f"Returned the LC pack for {app.bank}: {reason}"
+    return f"Returned the LC pack for {app.name}: {reason}"

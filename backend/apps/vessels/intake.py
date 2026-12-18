@@ -13,7 +13,7 @@ from apps.core.engines.commands import refuse
 from apps.extraction import review
 from apps.extraction.models import Extraction
 from apps.extraction.routing import link_email
-from apps.trades.links import trade_by_contract, trade_by_tc
+from apps.trades.links import trade_by_contract, trade_by_tc, written_in
 from apps.trades.models import Trade
 from apps.vessels import latest_q88
 from apps.vessels.columns import columns_of
@@ -273,7 +273,7 @@ def link_waiting(trade: Trade, _user) -> None:
     # took off a trade waits for a user.
     waiting = VesselNomination.objects.filter(
         trade__isnull=True, taken_off=False, status=VesselNomination.Status.PENDING
-    ).filter(reference__iexact=trade.contract_reference)
+    ).filter(written_in("reference", trade.contract_reference))
     # Link each in turn.
     for nomination in waiting.order_by("pk"):
         # Same rules as on arrival.

@@ -83,8 +83,8 @@ def test_lc_register_export_takes_the_search(trades, make_user):
     client = client_for(make_user(Role.IMPORT_EXPORT))
     # Banks.
     banks = [Bank.objects.create(name=f"Test Bank {x}", swift_code=f"TEST{x}XXX") for x in "PQ"]
-    # A sent LC of the first trade and an issued one of the second.
-    lc_for(trades[0], banks[0], "sent", vessel_name="MT TEST STAR")
+    # An LC at the bank of the first trade and an issued one of the second.
+    lc_for(trades[0], banks[0], "given", vessel_name="MT TEST STAR")
     # Second.
     lc_for(trades[1], banks[1], "issued", lc_number="TEST-LC-7")
     # Ids.
@@ -95,7 +95,7 @@ def test_lc_register_export_takes_the_search(trades, make_user):
         ({"q": " test-lc-7 "}, [second]),
         ({"q": "TEST STAR"}, [first]),
         ({"q": "beta"}, [second]),
-        ({"status": "Sent to bank"}, [first]),
+        ({"status": "Given to bank"}, [first]),
         ({"bank": str(banks[1].pk)}, [second]),
         ({"supplier": "Beta Oils, Inc", "bank": str(banks[0].pk)}, []),
     )
@@ -105,11 +105,9 @@ def test_lc_register_export_takes_the_search(trades, make_user):
         assert ids(client, "lcs", filters) == wanted, filters
 
 
-@pytest.mark.parametrize(
-    ("stored", "note"), [("onHold", "On hold"), ("cancelled", "Cancelled"), ("draft", "")]
-)
-def test_parked_drafts_are_in_the_lc_export(trades, make_user, stored, note):
-    """The export has the drafts the screen shows: status Draft, with a note when on hold or cancelled."""
+@pytest.mark.parametrize(("stored", "note"), [("cancelled", "Cancelled"), ("draft", "")])
+def test_cancelled_drafts_are_in_the_lc_export(trades, make_user, stored, note):
+    """The export has the drafts the screen shows: status Draft, with a note when cancelled."""
     # One draft.
     lc_for(trades[0], Bank.objects.create(name="Test Bank P", swift_code="TESTPXXX"), stored)
     # Import-Export works on LCs.

@@ -33,7 +33,10 @@ RULES = {
 # Criterion shown while a limit is empty.
 BY_HAND = "No limit set: this is checked by hand."
 # Template ids with a known name and use.
-TEMPLATE_NAMES = {"rfq": ("RFQ to bank", "Step 4, for each bank without its own RFQ text")}
+TEMPLATE_NAMES = {
+    "rfq": ("RFQ to bank", "Step 4, for each bank without its own RFQ text"),
+    "quote_request": ("Quote request to finance", "Step 4, sent by itself when a line is complete"),
+}
 # Template setting key endings.
 SUBJECT_END, BODY_END = "_subject_template", "_body_template"
 # Placeholders such as {bank}.

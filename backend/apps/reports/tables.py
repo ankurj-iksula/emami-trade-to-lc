@@ -13,9 +13,9 @@ from django.db.models import Count, Q
 from apps.core.auditlog import changed_value
 from apps.core.models import AuditEntry
 from apps.core.names import display_name
-from apps.financing.models import BankQuote
 from apps.reports.edited import field_counts
 from apps.reports.facts import supplier_of, user_confirmed
+from apps.reports.linetables import lines_table, quoted_lines
 from apps.reports.mis import all_rows, sees_costs
 from apps.reports.tranches import LC_STATUS
 from apps.trades.models import ReconciliationLine, Trade, TradeConfirmation
@@ -49,21 +49,6 @@ R2_COLUMNS = [
     "Outcome",
     "Decision",
     "Reason",
-]
-# Column titles of R4.
-R4_COLUMNS = [
-    "Trade ID",
-    "TC number",
-    "Bank",
-    "Allocated MT",
-    "Funding code",
-    "Confirmation cost (% per year)",
-    "Tenor (days)",
-    "Margin (%)",
-    "Reference rate",
-    "Valid until",
-    "Remarks",
-    "Status",
 ]
 
 
@@ -232,46 +217,17 @@ def r3_vessel_checks(filters: dict, _user) -> tuple:
 
 
 def r4_quotes(filters: dict, _user) -> tuple:
-    """Purpose:  R4: every bank quote with funding code, confirmation cost, tenor and margin.
+    """Purpose:  R4: the funding quote of every LC line, with its three parts and the go-ahead.
     Inputs:   filters - checked filters; _user - unused (the caller checks the financing view right).
     Output:   (title, columns, rows).
     Errors:   none.
     Security: Q-S6-A06-1 - only for financing viewers (checked by the catalogue).
-    Scope:    BRD S4-A04, S4-A05
+    Scope:    BRD S4-A04, S4-A05; decision D34
     """
-    # Quotes with their bank lines.
-    quotes = BankQuote.objects.select_related("allocation__bank", "allocation__request__trade")
-    # The bank and LC status filters hold for the quote's own bank line.
-    quotes = own_rows(quotes, filters, "allocation__bank_id", "allocation__lc_application__status")
-    # Rows.
-    data = [r4_row(q) for q in scoped(quotes.order_by("-pk"), "allocation__request__trade_id", filters)]
+    # The bank and LC status filters hold for the line itself.
+    lines = own_rows(quoted_lines(), filters, "bank_id", "lc_application__status")
     # Report.
-    return "Financing quotes", R4_COLUMNS, data
-
-
-def r4_row(q: BankQuote) -> list:
-    """Purpose:  One R4 row.
-    Inputs:   q - the quote with its bank line.
-    Output:   the cells, in R4_COLUMNS order.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S4-A04
-    """
-    # Cells.
-    return [
-        q.allocation.request.trade_id,
-        q.allocation.request.trade.tc_reference,
-        str(q.allocation.bank),
-        q.allocation.allocated_mt,
-        q.funding_code,
-        q.confirmation_cost_pct,
-        q.tenor_days,
-        q.margin_pct,
-        q.reference_rate,
-        q.valid_until,
-        q.remarks,
-        q.get_status_display(),
-    ]
+    return lines_table("Financing quotes", scoped(lines, "trade_id", filters))
 
 
 def audit_scope(filters: dict) -> list[str]:

@@ -68,6 +68,7 @@ def test_me_has_access_map_and_areas(admin):
         "mailbox",
         "trade",
         "vessel",
+        "plan",
         "financing",
         "lc",
         "mis",
@@ -146,13 +147,13 @@ def test_audit_for_audit_role_only(make_user, api):
 def test_masters_shape_and_null_fields(admin):
     """Masters list every kind; fields the tables do not store are null."""
     # One bank.
-    Bank.objects.create(name="Test Bank", swift_code="TESTINBB", limit_usd=5_000_000)
+    Bank.objects.create(name="Test Bank", swift_code="TESTINBB")
     # Call.
     body = admin[0].get("/api/masters").json()
     # Every kind.
     assert set(body) == {"suppliers", "banks", "commodities", "ports", "vessels"}
-    # Limit in millions, used amount not stored.
-    assert body["banks"][0]["limitM"] == 5 and body["banks"][0]["usedM"] is None
+    # No bank limit in this system (D40).
+    assert "limitCr" not in body["banks"][0]
 
 
 def test_master_save_and_refusals(admin, api):

@@ -15,12 +15,12 @@ from apps.core.engines.commands import refuse
 from apps.core.errors import ValidationFailed
 from apps.lc import drafts
 from apps.lc.files import pack_files
+from apps.lc.giving import check_day, must_be_ready
 from apps.lc.handlers import text_of
 from apps.lc.models import LCApplication
 from apps.lc.packs import Status, open_pack, require_state
 from apps.mailbox import outbound
 from apps.mailbox.models import OutboundEmail
-from apps.trades import steps
 
 # The one rule for an LC number, the same as on the screen: 4 to 24 letters, digits, "/", "-" or ".".
 LC_NUMBER = re.compile(r"[A-Z0-9/.-]{4,24}")
@@ -79,31 +79,35 @@ def draft_of(app, email) -> outbound.Draft:
 
 
 def email_pack(trade, body: dict, user) -> str:
-    """Purpose:  Command emailPack: queue the approved pack to the issuing bank.
-    Inputs:   trade; body {"bank", "email"}; user - who presses send.
+    """Purpose:  Command emailPack: email a copy of the approved pack to the issuing bank.
+    Inputs:   trade; body {"line", "email"}; user - who presses send.
     Output:   the audit sentence.
     Errors:   InvalidTransition when the pack is not approved; ValidationFailed for the email.
-    Security: OWASP A04 - only an approved pack leaves Emami, and only on this command.
+    Security: OWASP A04 - only an approved pack leaves the company, and only when finance sends it.
     Scope:    BRD S5-X04, S5-A09; default Q-S5-X04-1
     """
     # The pack.
     app = open_pack(trade, body)
-    # Approved packs only.
-    require_state(app, {Status.APPROVED}, "Only an approved pack can be emailed to the bank.")
+    # Checked packs only; the paper application is recorded with giveToBank.
+    if app.status not in {Status.GIVEN, Status.ISSUED}:
+        # Complete, and approved when the check is on.
+        must_be_ready(app)
+        # Not before the LC date and not after the quote ended.
+        check_day(timezone.localdate(), app.line)
     # The email.
     draft = draft_of(app, body["email"])
-    # Queue it.
-    app.sent_email, app.status = outbound.queue(draft, user), Status.SENT
+    # Queue it; the state of the pack does not change (D36).
+    app.sent_email = outbound.queue(draft, user)
     # Who sent it, and when; an earlier failure is over.
     app.sent_at, app.sent_by, app.send_failure = timezone.now(), user, ""
     # Save.
-    app.save(update_fields=["sent_email", "status", "sent_at", "sent_by", "send_failure", "updated_at"])
+    app.save(update_fields=["sent_email", "sent_at", "sent_by", "send_failure", "updated_at"])
     # Audit sentence.
-    return f"Emailed the LC pack for {app.bank} to {', '.join(draft.to)}"
+    return f"Emailed the LC pack for {app.name} to {', '.join(draft.to)}"
 
 
 def note_outcome(email: OutboundEmail, _conversation: str) -> None:
-    """Purpose:  Give a pack back for sending when its email failed.
+    """Purpose:  Show on a pack that its email failed.
     Inputs:   email - the pack email after its send job; _conversation - unused.
     Output:   none.
     Errors:   none.
@@ -116,12 +120,10 @@ def note_outcome(email: OutboundEmail, _conversation: str) -> None:
     if app is None or email.status != OutboundEmail.Status.FAILED:
         # Nothing to do.
         return
-    # Approved again; a pack on hold or issued since then keeps its state.
-    app.status = Status.APPROVED if app.status == Status.SENT else app.status
     # It never went out; the screen shows why.
     app.sent_at, app.sent_by, app.send_failure = None, None, email.failure_reason
     # Save.
-    app.save(update_fields=["status", "sent_at", "sent_by", "send_failure", "updated_at"])
+    app.save(update_fields=["sent_at", "sent_by", "send_failure", "updated_at"])
     # History row.
     record_action(None, "LC_SEND_FAILED", app.trade, f"The email to {app.bank} failed: {app.send_failure}")
 
@@ -158,60 +160,55 @@ def lc_number_of(body: dict, app) -> str:
     return number
 
 
-def issue_date_of(body: dict) -> date:
+def issue_date_of(body: dict, given_on: date) -> date:
     """Purpose:  Read and check the LC issue date the user typed.
-    Inputs:   body - with "issuedOn".
+    Inputs:   body - with issuedOn; given_on - day the application was given to the bank.
     Output:   the date.
-    Errors:   ValidationFailed for a text that is not a date or a date in the future.
-    Security: OWASP A03 - parsed, never stored as typed.
-    Scope:    default Q12
+    Errors:   ValidationFailed.
+    Security: none.
+    Scope:    BRD S5-A09
     """
-    # Strict ISO date.
+    # As a date.
     try:
-        # Date part only.
+        # The day.
         issued = date.fromisoformat(str(body["issuedOn"])[:10])
     except ValueError:  # failure path
         # Plain message.
         raise ValidationFailed(code="ISSUE_DATE_INVALID", message="Enter the issue date as a date.") from None
-    # Not in the future.
+    # In the future.
     if issued > timezone.localdate():
         # Plain message.
         raise ValidationFailed(code="ISSUE_DATE_INVALID", message="The issue date cannot be in the future.")
+    # Before the bank had it.
+    if issued < given_on:
+        # Plain message.
+        raise ValidationFailed(
+            code="ISSUE_DATE_INVALID",
+            message=f"The application was given to the bank on {given_on}. The LC cannot be older.",
+        )
     # The date.
     return issued
 
 
 def record_lc(trade, body: dict, user) -> str:
     """Purpose:  Command recordLc: store the LC number and issue date; close Step 5 when all are issued.
-    Inputs:   trade; body {"bank", "lcNo", "issuedOn"}; user - who records it.
+    Inputs:   trade; body {"line", "lcNo", "issuedOn"}; user - who records it.
     Output:   the audit sentence.
-    Errors:   ValidationFailed; InvalidTransition when the pack is not approved or sent.
+    Errors:   ValidationFailed; InvalidTransition when the application was not given to the bank.
     Security: OWASP A09 - audited; the step closes through the step engine only.
     Scope:    BRD S5-A09, S5-X04 (manual submission after download is allowed); default Q12
     """
     # The pack.
     app = open_pack(trade, body)
-    # After approval.
-    require_state(app, {Status.APPROVED, Status.SENT}, "Approve the pack before recording its LC number.")
+    # After the application went to the bank.
+    require_state(app, {Status.GIVEN}, "Record first that the application was given to the bank.")
     # Typed values.
-    app.lc_number, app.issued_on, app.status = lc_number_of(body, app), issue_date_of(body), Status.ISSUED
+    app.lc_number, app.issued_on, app.status = (
+        lc_number_of(body, app),
+        issue_date_of(body, app.line.given_on),
+        Status.ISSUED,
+    )
     # Save.
     app.save(update_fields=["lc_number", "issued_on", "status", "updated_at"])
     # Audit sentence, plus the step approval when it closes.
-    return f"Recorded LC {app.lc_number} issued on {app.issued_on} by {app.bank}{finish(trade, user)}"
-
-
-def finish(trade, user) -> str:
-    """Purpose:  Approve Step 5 through the step engine once every live LC is issued.
-    Inputs:   trade; user - who recorded the last LC.
-    Output:   "" or the step engine's sentence, to add to the audit sentence.
-    Errors:   none of its own.
-    Security: none.
-    Scope:    BRD S5-A09
-    """
-    # Not done yet.
-    if drafts.ready(trade):
-        # Nothing to add.
-        return ""
-    # The one way to move a trade.
-    return ". " + steps.approve(trade, {"step": 5, "note": "All LCs issued"}, user)
+    return f"Recorded LC {app.lc_number} issued on {app.issued_on} by {app.bank}{drafts.finish(trade, user)}"

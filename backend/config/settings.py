@@ -47,6 +47,7 @@ INSTALLED_APPS = [
     "apps.extraction",
     "apps.trades",
     "apps.vessels",
+    "apps.plan",
     "apps.financing",
     "apps.lc",
     "apps.reports",

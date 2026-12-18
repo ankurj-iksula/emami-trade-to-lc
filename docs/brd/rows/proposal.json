@@ -4,7 +4,7 @@
   "step": 0,
   "step_name": "9 June proposal",
   "scope_column": "Proposal assumption",
-  "scope_line": "Please refer \u201cIksula_Emami Trade to LC POC Scope of work 09 June 2026.xlsx\u201d for POC development",
+  "scope_line": "Please refer “Iksula_Emami Trade to LC POC Scope of work 09 June 2026.xlsx” for POC development",
   "kind": "Project term",
   "in_build": "Not a build item",
   "priority": "",
@@ -90,8 +90,8 @@
     "source": "S5-M03"
    },
    {
-    "rule": "One LC draft per Treasury bank allocation.",
-    "source": "PM R10"
+    "rule": "One LC draft for each LC line; it exists as soon as the line has a trade and a bank.",
+    "source": "D31"
    }
   ],
   "exceptions": [],
@@ -384,7 +384,7 @@
   "step": 0,
   "step_name": "9 June proposal",
   "scope_column": "Proposal assumption",
-  "scope_line": "As suppliers may have the different terminologies for the documents, hence this needs to be made standardized to make the document readable, e.g. such mails can be tagged with standard terms like \u201cTrade contract\u201d",
+  "scope_line": "As suppliers may have the different terminologies for the documents, hence this needs to be made standardized to make the document readable, e.g. such mails can be tagged with standard terms like “Trade contract”",
   "kind": "Assumption",
   "in_build": "Yes",
   "priority": "",
@@ -557,7 +557,7 @@
   "kind": "Assumption",
   "in_build": "Yes",
   "priority": "P0",
-  "requirement": "The system shall use the Bank Master (RFQ email templates, bank contact emails, document templates per bank, SWIFT code) for RFQ emails, LC documents and LC pack emails. Emami provides the bank data; it is maintained in the build's admin screens (D19, D20).",
+  "requirement": "The system shall use the Bank Master (contact emails, document templates per bank, SWIFT code and the RFQ text) for LC documents, for copies of the LC pack, and for requests to banks while that option is on. Emami provides the bank data; it is maintained in the build's admin screens (D19, D20).",
   "business_rules": [
    {
     "rule": "Bank Master (with RFQ email templates, contact emails, document templates 10-12 per bank) is pre-configured by client.",
@@ -568,12 +568,12 @@
     "source": "D12"
    },
    {
-    "rule": "SWIFT code comes from the Bank Master.",
+    "rule": "Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance.",
     "source": "PM R12"
    },
    {
-    "rule": "System generates and sends RFQ emails to nominated banks using configured templates.",
-    "source": "S4-A03"
+    "rule": "No email goes to a bank by itself: finance sees it and sends it. Asking banks is on from the start, and an administrator can switch it off.",
+    "source": "D34, D35"
    },
    {
     "rule": "Django admin for master data; fresh admin screens are designed.",
@@ -582,7 +582,7 @@
   ],
   "exceptions": [
    {
-    "case": "A bank in the allocation has no RFQ template, contact email or document templates in the Bank Master.",
+    "case": "The bank of an LC line has no contact email or document templates in the Bank Master.",
     "handling": "Open question Q-P-M14-1"
    },
    {
@@ -591,13 +591,13 @@
    }
   ],
   "acceptance_criteria": [
-   "Given a bank in the Bank Master with an RFQ template and contact email, when Treasury sends the RFQ for that bank's allocation, then the email uses that bank's own template, else the shared one, and goes to that bank's contact email.",
+   "Given the option to ask banks is on and a bank in the Bank Master with a contact email, when finance asks that bank, then the email uses that bank's own text, else the shared one, and goes to that bank's contact email.",
    "Given a bank in the Bank Master with a SWIFT code, when an LC draft is created for that bank's tranche, then the SWIFT code on the draft is the one in the Bank Master."
   ],
   "exclusions": [],
   "assumptions": [
    "Bank Master is pre-configured by client (P-M14, S4-M01, S6-M02).",
-   "Default for Q-P-M14-1: Treasury may allocate to the bank, but its RFQ cannot be sent and its LC draft cannot be made until the admin completes the Bank Master. The screen names what is missing.",
+   "Default for Q-P-M14-1: An LC line can still name the bank, but its LC documents cannot be made until the admin completes the Bank Master. The screen names what is missing.",
    "Default for Q-P-X01-1: The admin loads a new template in the Bank Master through the admin screens, with no code change. Whether help from the build team with it is excluded work is for the owner to decide."
   ],
   "open_questions": [
@@ -644,7 +644,7 @@
     "source": "D13"
    },
    {
-    "rule": "Supplier clauses come from the Supplier Master.",
+    "rule": "Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance.",
     "source": "PM R12"
    },
    {
@@ -679,30 +679,22 @@
   "kind": "Assumption",
   "in_build": "Yes",
   "priority": "P0",
-  "requirement": "The system shall let Treasury approve the bank-wise allocation in the UI, and shall not create any LC draft for a contract until Treasury has approved its allocation.",
+  "requirement": "The system shall let finance give the go-ahead for each LC line, and shall not make any final LC document for a line before it.",
   "business_rules": [
    {
-    "rule": "Treasury approves the final allocation before any LC is created.",
-    "source": "PM R9"
-   },
-   {
-    "rule": "Treasury reviews, edits if required, and approves the final allocation.",
-    "source": "S4-A06"
-   },
-   {
-    "rule": "Treasury allocation is finalized and approved before LC creation.",
-    "source": "S5-M06"
+    "rule": "Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made.",
+    "source": "D34"
    }
   ],
   "exceptions": [],
   "acceptance_criteria": [
-   "Given a contract whose bank allocation Treasury has not approved, when the user selects Create LC, then the system creates no LC draft and tells the user the allocation is not approved.",
-   "Given Treasury approves the allocation, when the user selects Create LC, then the system creates one LC draft per approved bank allocation (PM R10).",
-   "Given Treasury approves an allocation, then the approval, the user and the time are in the audit trail (PM R17)."
+   "Given an LC line without the go-ahead, when a user asks for its final documents, then the system makes none and says that the go-ahead is missing.",
+   "Given finance gives the go-ahead for a line, when Steps 2 and 3 are approved and the total is right, then the documents of that line can be made.",
+   "Given finance gives the go-ahead, then the go-ahead, the user and the time are in the audit trail (PM R17)."
   ],
   "exclusions": [],
   "assumptions": [
-   "Treasury approves bank-wise allocation in the UI before LC creation (P-M16)."
+   "Finance gives the go-ahead for each LC line before its final documents (P-M16, D34)."
   ],
   "open_questions": [],
   "covered_by": [
@@ -711,7 +703,7 @@
    "S5-A02",
    "S5-A03"
   ],
-  "conflicts": "",
+  "conflicts": "The scope says Treasury approves a bank-wise allocation in the UI. Decision D34 (Final, meeting of 18 December 2026) changed this. D34 wins for the build.",
   "client_doc_notes": ""
  },
  {
@@ -723,19 +715,19 @@
   "kind": "Assumption",
   "in_build": "Yes",
   "priority": "P0",
-  "requirement": "The system shall read bank replies to RFQs from the shared mailbox and extract the quote terms; there is no bank API. Treasury can edit the extracted values before approval.",
+  "requirement": "The system shall read quote emails from the shared mailbox and extract their values; there is no bank API. Finance can correct the values before the go-ahead.",
   "business_rules": [
    {
     "rule": "Bank replies to RFQs arrive via email in a recognizable format (no live bank API integration).",
     "source": "P-M17"
    },
    {
-    "rule": "Banks reply via email; the system extracts funding code, confirmation cost, tenor, margin.",
-    "source": "S4-A04"
+    "rule": "The quote has up to three parts (confirmation, interim funding, RA funding), each possibly from a different bank.",
+    "source": "D34"
    },
    {
-    "rule": "Treasury reviews, edits if required, and approves the final allocation.",
-    "source": "S4-A06"
+    "rule": "Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made.",
+    "source": "D34"
    },
    {
     "rule": "Direct bank API integration for live financing quotes is excluded.",
@@ -752,22 +744,22 @@
     "handling": "Open question Q-P-M17-1"
    },
    {
-    "case": "A bank declines or quotes only part of its allocation.",
-    "handling": "Treasury edits the allocation before approval (S4-A06)."
+    "case": "A bank declines or quotes only part of a line.",
+    "handling": "A user changes the line before it is given to the bank (S4-A06)."
    }
   ],
   "acceptance_criteria": [
-   "Given a bank replies to an RFQ by email to the shared mailbox, when the system processes the reply, then it shows the funding code, confirmation cost, tenor and margin against that bank's allocation.",
+   "Given finance sends its quote by email to the shared mailbox, when the system reads it, then bank and rate of each part, the last valid day and the funding code are shown on the LC line.",
    "Given a value was extracted wrongly from a bank reply, when Treasury corrects it before approval, then the corrected value is saved and the change is in the audit trail.",
-   "Given the first live RFQ rounds, when Treasury compares the extracted quotes with the bank emails, then the share of values Treasury had to edit is recorded (PM section 10) to show whether the format was recognizable."
+   "Given the first live quotes, when finance compares the extracted values with the emails, then the share of values that had to be corrected is recorded (PM section 10) to show whether the format was recognizable."
   ],
   "exclusions": [
    "Direct bank API integration for live financing quotes (P-X03, S4-X01)."
   ],
   "assumptions": [
    "Banks respond via email in a recognisable format (P-M17, S4-M02).",
-   "Default for Q-P-M17-1: Nothing happens on its own. The RFQ shows as having no reply, and Treasury decides what to do. A quote whose validity date has passed is stored, flagged as expired, and cannot be approved (Q-S4-F08-1).",
-   "Default for Q17: Not built as fields. A handling charge or a minimum charge may be noted in the quote's remarks text."
+   "Default for Q-P-M17-1: A quote whose last valid day has passed cannot get the go-ahead (Q-S4-F08-1). When banks are asked from the system, a request without a reply shows as waiting, and finance decides what to do.",
+   "Default for Q17: Not built as fields. The rate text of a quote part can hold such a charge as the bank wrote it."
   ],
   "open_questions": [
    {
@@ -802,7 +794,7 @@
   "step": 0,
   "step_name": "9 June proposal",
   "scope_column": "Proposal assumption",
-  "scope_line": "Vessel name appears consistently in subject/body of follow-up emails \u2014 used as the unique identifier for auto-linking discharge / ETA / quantity emails",
+  "scope_line": "Vessel name appears consistently in subject/body of follow-up emails — used as the unique identifier for auto-linking discharge / ETA / quantity emails",
   "kind": "Assumption",
   "in_build": "Yes",
   "priority": "P0",
@@ -926,39 +918,35 @@
   "kind": "Assumption",
   "in_build": "Yes",
   "priority": "P0",
-  "requirement": "The system shall create exactly one financing request for each contract and vessel combination, when the vessel is approved.",
+  "requirement": "The system shall keep one LC for each line of finance's LC plan. A contract can have several lines, also on several vessels, and no financing request is created.",
   "business_rules": [
    {
-    "rule": "One financing request per contract and vessel combination, created when the vessel is approved.",
-    "source": "PM R7"
+    "rule": "Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself.",
+    "source": "D31"
    },
    {
-    "rule": "On vessel nomination approval, system auto-creates a Financing Request linked to contract and vessel.",
-    "source": "S4-A01"
-   },
-   {
-    "rule": "One financing request per contract / vessel combination.",
-    "source": "S4-M04"
+    "rule": "Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3.",
+    "source": "D33"
    }
   ],
   "exceptions": [
    {
-    "case": "The seller substitutes the vessel after a financing request exists.",
+    "case": "The seller substitutes the vessel after the LC lines have their quotes.",
     "handling": "Open question Q-P-M20-1"
    },
    {
-    "case": "A revised contract replaces an earlier one after a financing request exists.",
+    "case": "A revised contract replaces an earlier one after the LC lines have their quotes.",
     "handling": "Open question Q5"
    }
   ],
   "acceptance_criteria": [
-   "Given a contract and a nominated vessel, when the user approves the vessel, then the system creates one financing request linked to that contract and vessel.",
-   "Given a financing request already exists for a contract and vessel, when the vessel approval is saved again, then the system does not create a second request."
+   "Given a contract with two LC lines, when the trade is opened, then both lines are shown, each with its own bank, quantity, quote and LC draft.",
+   "Given a new version of the plan has the same lines, when it is read, then no line is added twice."
   ],
   "exclusions": [],
   "assumptions": [
-   "One financing request per contract / vessel combination (P-M20, S4-M04).",
-   "Default for Q-P-M20-1: As for Q-S4-M04-1: the first request is closed as 'vessel substituted' and kept with its RFQs and quotes; a new request is created when the substitute vessel is approved.",
+   "One LC for each line of finance's LC plan (P-M20, S4-M04, D31).",
+   "Default for Q-P-M20-1: As for Q-S4-M04-1: the LC line stays with its quote, and its LC documents are made again with the new vessel.",
    "Default for Q5: A revised contract is held as a possible revision and never replaces the current one on its own; when a user accepts it, Step 2 and every later step for that trade are reopened."
   ],
   "open_questions": [
@@ -979,7 +967,7 @@
    "S4-A01",
    "S4-F10"
   ],
-  "conflicts": "",
+  "conflicts": "The scope says there is one financing request for each contract and vessel. Decision D31 (Final, meeting of 18 December 2026) changed this. D31 wins for the build.",
   "client_doc_notes": ""
  },
  {
@@ -1255,7 +1243,7 @@
   "step": 0,
   "step_name": "9 June proposal",
   "scope_column": "Proposal assumption",
-  "scope_line": "Workflow stops at LC generation\" \u2192 change to: \"Workflow ends at MIS reporting",
+  "scope_line": "Workflow stops at LC generation\" → change to: \"Workflow ends at MIS reporting",
   "kind": "Assumption",
   "in_build": "Yes",
   "priority": "",
@@ -1304,7 +1292,7 @@
   "requirement": "D17 wins for the build: the system shall send the approved LC pack to the issuing bank by email from the shared trade mailbox through Microsoft Graph. Changes to the LC that follow bank feedback stay manual.",
   "business_rules": [
    {
-    "rule": "Outbound email from the system (RFQ emails to banks, LC pack email to the bank) is sent through Microsoft Graph Mail.Send from the shared mailbox.",
+    "rule": "Outbound email from the system (quote requests to finance, requests and pack copies to banks) is sent through Microsoft Graph Mail.Send from the shared mailbox.",
     "source": "D17"
    },
    {
@@ -1339,8 +1327,8 @@
    "Changes in the LC following bank feedback (P-M28)."
   ],
   "assumptions": [
-   "Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it.",
-   "Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Sent to bank and Issued."
+   "Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it. An administrator can switch this check off; it is on at the start.",
+   "Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Given to bank and Issued."
   ],
   "open_questions": [
    {
@@ -1368,7 +1356,7 @@
   "step": 0,
   "step_name": "9 June proposal",
   "scope_column": "Proposal assumption",
-  "scope_line": "Start of the development : Development will commence only once Iksula has received all prerequisites \u2014 IMAP access, sample PDFs, supplier master data and LC templates and Open AI license",
+  "scope_line": "Start of the development : Development will commence only once Iksula has received all prerequisites — IMAP access, sample PDFs, supplier master data and LC templates and Open AI license",
   "kind": "Project term",
   "in_build": "Not a build item",
   "priority": "",
@@ -1810,7 +1798,7 @@
   "kind": "Exclusion",
   "in_build": "No",
   "priority": "",
-  "requirement": "The system shall not connect to bank APIs for live financing quotes; RFQs go by email only.",
+  "requirement": "The system shall not connect to bank APIs for live financing quotes; quotes come by email or are typed by finance.",
   "business_rules": [
    {
     "rule": "Bank API stays out.",
@@ -1821,13 +1809,13 @@
     "source": "S4-X01"
    },
    {
-    "rule": "System generates and sends RFQ emails to nominated banks.",
-    "source": "S4-A03"
+    "rule": "No email goes to a bank by itself: finance sees it and sends it. Asking banks is on from the start, and an administrator can switch it off.",
+    "source": "D34, D35"
    }
   ],
   "exceptions": [],
   "acceptance_criteria": [
-   "Given a financing request, then the system offers no live quote from any bank API and takes quotes only from bank reply emails."
+   "Given an LC line, then the system offers no live quote from any bank API."
   ],
   "exclusions": [
    "Direct bank API integration for live financing quotes (P-X03, S4-X01, D21)."
@@ -2176,7 +2164,7 @@
   ],
   "exceptions": [],
   "acceptance_criteria": [
-   "Given an admin user, when they add or change a bank's RFQ template, contact email, document templates or SWIFT code, then the change is saved and used by the next RFQ or LC draft for that bank.",
+   "Given an admin user, when they add or change a bank's RFQ text, contact email, document templates or SWIFT code, then the change is saved and used by the next request or the next LC documents for that bank.",
    "Given an admin user, when they add or change a supplier's standard clauses, then the next LC draft for that supplier uses the changed clauses.",
    "Given a master data change, then the user, the time and the change are in the audit trail (PM R17)."
   ],
@@ -2204,12 +2192,12 @@
   "requirement": "The system shall not validate funding codes or confirmation costs against bank statements; these values come from bank emails and Treasury review only.",
   "business_rules": [
    {
-    "rule": "Banks reply via email; the system extracts funding code, confirmation cost, tenor, margin.",
-    "source": "S4-A04"
+    "rule": "The quote has up to three parts (confirmation, interim funding, RA funding), each possibly from a different bank.",
+    "source": "D34"
    },
    {
-    "rule": "Treasury reviews, edits if required, and approves.",
-    "source": "S4-A06"
+    "rule": "Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made.",
+    "source": "D34"
    }
   ],
   "exceptions": [],
@@ -2435,15 +2423,15 @@
   "kind": "Exclusion",
   "in_build": "Yes",
   "priority": "P0",
-  "requirement": "D17 wins: the system shall send RFQ emails to banks and the approved LC pack email to the issuing bank through Microsoft Graph Mail.Send from the shared trade mailbox.",
+  "requirement": "D17, D34 and D35 win: the system shall send, only when a user of finance presses send after seeing it, a request to a bank or a copy of the LC pack, through Microsoft Graph Mail.Send from the shared trade mailbox.",
   "business_rules": [
    {
-    "rule": "Outbound email from the system (RFQ emails to banks, LC pack email to the bank) through Microsoft Graph Mail.Send from the shared mailbox.",
+    "rule": "Outbound email from the system (quote requests to finance, requests and pack copies to banks) through Microsoft Graph Mail.Send from the shared mailbox.",
     "source": "D17"
    },
    {
-    "rule": "System generates and sends RFQ emails to nominated banks using configured templates.",
-    "source": "S4-A03"
+    "rule": "No email goes to a bank by itself: finance sees it and sends it. Asking banks is on from the start, and an administrator can switch it off.",
+    "source": "D34, D35"
    },
    {
     "rule": "Every action is in the audit trail.",
@@ -2457,14 +2445,14 @@
    }
   ],
   "acceptance_criteria": [
-   "Given Treasury has entered the bank-wise allocation, when Treasury sends the RFQs, then the system sends one email to each allocated bank from the shared trade mailbox using that bank's template, and records each send in the audit trail.",
+   "Given an LC line is complete, when the system asks for its quote, then the email goes to the finance address only, from the shared trade mailbox, and is recorded in the audit trail.",
    "Given an LC pack approved by the approval authority, when the user sends it, then the system emails the pack to the issuing bank from the shared trade mailbox and records the send in the audit trail.",
    "Given an LC pack that is not approved, then the system does not offer to send it."
   ],
   "exclusions": [],
   "assumptions": [
-   "Default for Q-P-X20-1: No. Only the RFQ emails and the LC pack email are sent by the system (D17), each only when a user presses send. All other emails are sent by hand outside the system.",
-   "Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it."
+   "Default for Q-P-X20-1: No. The system sends only these emails: the request for the go-ahead to finance, and, when a user presses send after seeing it, a request to a bank and a copy of the LC pack. While asking banks is switched off, the quote request goes to finance by itself. All other emails are sent by hand outside the system.",
+   "Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it. An administrator can switch this check off; it is on at the start."
   ],
   "open_questions": [
    {

@@ -19,13 +19,10 @@ from apps.core.errors import UpstreamFailed
 from apps.core.models import AuditEntry
 from apps.core.roles import Role
 from apps.extraction.models import Extraction
-from apps.financing.models import BankAllocation, FinancingRequest
-from apps.lc.models import LCApplication
 from apps.mailbox.mails import all_mails
 from apps.mailbox.models import Attachment, InboundEmail
 from apps.masters.models import Commodity, Supplier
 from apps.reports.facts import discharged_of, trade_parts
-from apps.trades import steps
 from apps.trades.apply import apply_values
 from apps.trades.models import SalesContract, Stage, Trade, TradeConfirmation
 from apps.vessels.models import VesselEvent, VesselNomination
@@ -135,8 +132,6 @@ def test_two_users_approve_each_others_pack(world):
     """Who prepared one bank's pack may approve another bank's pack, never the own one."""
     # Users, trade and banks.
     (first, second), trade, (alpha, beta) = world["users"], world["trade"], world["banks"]
-    # Drafts.
-    done(first, trade, {"type": "createLc"})
     # One each.
     complete(first, trade, alpha)
     # The other.
@@ -153,8 +148,6 @@ def test_long_clause_is_audited_to_its_end(world):
     """A 46A text of 6,500 characters can be edited, and a change of its last letter is visible."""
     # User, trade and bank.
     user, trade, bank = world["users"][0], world["trade"], world["banks"][0]
-    # Drafts.
-    done(user, trade, {"type": "createLc"})
     # Two texts that differ at the end.
     for text in ("D" * 6500, "D" * 6499 + "E"):
         # Typed.
@@ -165,54 +158,14 @@ def test_long_clause_is_audited_to_its_end(world):
     assert (row.old_value[-1], row.new_value[-1], len(row.new_value)) == ("D", "E", 6500)
 
 
-def test_remake_after_a_bank_was_taken_off(world):
-    """The draft of a removed bank is cancelled although no new draft is needed."""
-    # User, trade and banks.
-    user, trade, (alpha, beta) = world["users"][0], world["trade"], world["banks"]
-    # Drafts.
-    done(user, trade, {"type": "createLc"})
-    # On hold.
-    steps.undo_from(trade, 4, user)
-    # Bank Beta taken off, approved again.
-    BankAllocation.objects.filter(bank=beta).update(active=False)
-    # Allocation approved.
-    FinancingRequest.objects.update(status="approved")
-    # Step 5 open.
-    Trade.objects.filter(pk=trade.pk).update(stage="lc")
-    # Alpha's draft is with the bank already and Beta's is not.
-    done(user, trade, {"type": "remakeLc", "reason": "Beta declined"})
-    # Alpha has one live draft, Beta none.
-    live = LCApplication.objects.exclude(status="cancelled").values_list("bank", flat=True)
-    # Checked.
-    assert list(live) == [alpha.pk]
-
-
-def test_remake_with_no_draft_to_make(world, monkeypatch):
-    """When only a removed bank's draft is on hold, remakeLc cancels it and makes nothing."""
-    # User, trade and the bank that goes.
-    user, trade, beta = world["users"][0], world["trade"], world["banks"][1]
-    # Drafts.
-    done(user, trade, {"type": "createLc"})
-    # Beta's is on hold, Alpha's goes on.
-    LCApplication.objects.filter(bank=beta).update(status="onHold")
-    # Beta taken off.
-    BankAllocation.objects.filter(bank=beta).update(active=False)
-    # Made again.
-    done(user, trade, {"type": "remakeLc", "reason": "Beta declined"})
-    # Cancelled, and nothing new.
-    assert sorted(LCApplication.objects.values_list("status", flat=True)) == ["cancelled", "draft"]
-
-
-def test_treasury_sees_no_lc_pack(world, make_user):
-    """The trade screen follows the rule of the LC list."""
-    # Drafts.
-    done(world["users"][0], world["trade"], {"type": "createLc"})
+def test_treasury_sees_the_lc_packs(world, make_user):
+    """The trade screen follows the rule of the LC list: finance may look at both (D34)."""
     # Treasury.
     client = client_for(make_user(Role.TREASURY))
-    # Refused on the list, empty on the trade.
-    assert client.get("/api/lcs").status_code == 403
-    # No pack.
-    assert client.get(f"/api/trades/{world['trade'].pk}").json()["packs"] == []
+    # Shown on the list and on the trade.
+    assert len(client.get("/api/lcs").json()) == 2
+    # Both packs.
+    assert len(client.get(f"/api/trades/{world['trade'].pk}").json()["packs"]) == 2
 
 
 def email_at(day: datetime, **columns) -> InboundEmail:
@@ -385,31 +338,6 @@ def test_older_clauses_go_to_their_own_list(db):
     assert (copied.documents_46a, copied.conditions_47a) == ("Invoice", "Charges outside\nUnmarked")
     # As it was.
     assert (changed.documents_46a, changed.conditions_47a) == ("Own", "")
-
-
-def test_older_sent_packs_get_their_date_and_editors(world):
-    """A pack sent before the date column existed gets its date, its sender and its editors."""
-    # User, trade and the banks.
-    user, trade, (alpha, beta) = world["users"][0], world["trade"], world["banks"]
-    # Drafts.
-    done(user, trade, {"type": "createLc"})
-    # An edit.
-    done(user, trade, {"type": "editSwift", "bank": str(alpha.pk), "key": "documents", "value": "D"})
-    # Sent, as the older records were.
-    LCApplication.objects.filter(bank=alpha).update(status="sent", editors=[], sent_at=None)
-    # Its history row.
-    row = AuditEntry.objects.create(
-        actor=user, action="CMD_emailPack", record_type="trades.Trade", record_id=str(trade.pk),
-        note=f"Emailed the LC pack for {alpha} to bank@example.com",
-    )  # fmt: skip
-    # The step.
-    step_of("lc", "0008_fill_sent_and_editors_auto").fill_packs(registry, None)
-    # Both packs.
-    sent, draft = (LCApplication.objects.get(bank=bank) for bank in (alpha, beta))
-    # Date, sender and editor.
-    assert (sent.sent_at, sent.sent_by, sent.editors) == (row.created_at, user, [user.pk])
-    # The draft was never sent.
-    assert draft.sent_at is None
 
 
 def test_older_vessel_events_get_their_reading(world):

@@ -150,7 +150,7 @@
 - **Business rules:**
   - Internal stakeholders are informed after Step 1. (PM section 4)
   - Sign-in is through Microsoft Entra ID. (D16)
-  - Outbound email from the system covers only RFQ emails to banks and the LC pack email to the bank. (D17)
+  - Outbound email from the system goes to finance for quotes, and to a bank only when a user of finance sends it. (D17)
 - **Exceptions:**
   - A stakeholder has no user account in the system. - Open question Q-S1-W07-1
 - **Acceptance criteria:**
@@ -255,7 +255,7 @@
   - Given a TC email whose subject carries the broker's TC number, when the system processes it, then that number is captured and shown on the review screen.
   - Given the TC number is not found in the email or the PDF, when the review screen opens, then the field is shown as not found and is not filled with a guessed value.
 - **Assumptions:**
-  - Default for Q-S1-F01-1: The 'Contract Reference' field holds the broker's TC number as written in the TC, and the system also gives every trade its own Trade ID. A missing or repeated TC number therefore never breaks a record. Both numbers are shown on every screen and report.
+  - Default for Q-S1-F01-1: The 'Contract Reference' field holds the broker's TC number as written in the TC, and the system also gives every trade its own Trade ID. A missing or repeated TC number therefore never breaks a record. The seller's contract number is the common key of all documents, and the same number with or without the seller's prefix is one number (decision D30). All numbers are shown on every screen and report.
   - Default for Q1: A repeated TC number never creates a second trade and never replaces the first TC on its own. If it arrives with identical content, the email is stored and linked to the existing trade as a duplicate. If any field is different, it is held as a possible revision next to the first TC, and a user chooses to accept it (its values replace the earlier ones and the step is reopened) or to ignore it.
   - Default for Q3: A contract is linked by its contract number, else by the TC number found in the email subject or body, else a user links it by hand from an 'unlinked' list.
 - **Open questions:**
@@ -537,7 +537,7 @@
 - **Requirement:** The system shall not send automatic messages to the broker or any other outside party in Step 1, for example to ask for a corrected TC. The user writes such messages from their own mail.
 - **Business rules:**
   - External messaging automation is excluded. (S1-X02)
-  - Outbound email from the system covers only RFQ emails to banks and the LC pack email to the bank. (D17)
+  - Outbound email from the system goes to finance for quotes, and to a bank only when a user of finance sends it. (D17)
   - WhatsApp Business API integration is excluded. (P-X19)
 - **Exceptions:**
   - The TC does not match the deal. - The user asks the broker for a corrected TC outside the system (PM section 5).
@@ -730,7 +730,7 @@
 - **Business rules:**
   - The Finance team is informed after Step 2. (PM section 4)
   - The confirmed contract is available for further processing. (S2-A05)
-  - Outbound email from the system covers only RFQ emails to banks and the LC pack email to the bank. (D17)
+  - Outbound email from the system goes to finance for quotes, and to a bank only when a user of finance sends it. (D17)
 - **Exceptions:**
   - The split of work between the Trade team and the Finance team is not stated. - Open question Q14
 - **Acceptance criteria:**
@@ -748,11 +748,12 @@
 - **Business rules:**
   - Once confirmed, the contract information is available for further processing. (S2-A05)
   - Step 5 takes contract number, commodity, price, beneficiary name and address, shipment date, expiry date, tolerance, load port, discharge port and shipment terms 'From Contract'. (S5-F01)
-  - Contract record and approved Treasury financing allocation must be available before LC creation. (S5-A01)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
+  - Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3. (D33)
 - **Exceptions:**
   - The contract is revised after LC preparation has started. - Open question Q5
 - **Acceptance criteria:**
-  - Given a confirmed contract and an approved Treasury allocation, when the user selects 'Create LC', then the LC drafts are filled from the confirmed contract values.
+  - Given a confirmed contract and an LC line with the go-ahead, when the user makes its LC documents, then they are filled from the confirmed contract values.
   - Given a contract that is not confirmed, when the user looks for contracts to create an LC from, then it is not offered.
 - **Assumptions:**
   - Contract data is available (S5-M07)
@@ -873,7 +874,7 @@
   - The 'Quantity' key field is noted as Tolerance plus or minus percent. (S2-F05)
   - TC and contract are compared on quantity, among other terms. (PM R4)
   - Tolerance is taken 'From Contract' for the LC. (S5-F13)
-  - Bank-wise allocated quantity must total the contract quantity. (PM R8)
+  - The LC lines of a contract together are within the contract quantity plus or minus its tolerance. (PM R8)
 - **Exceptions:**
   - The bank split and the contract tolerance. - Open question Q9
   - The TC quantity and the contract quantity differ. - Open question Q4
@@ -882,7 +883,7 @@
   - Given the contract quantity differs from the TC quantity, when the comparison runs, then the difference and its size are shown to the user.
 - **Assumptions:**
   - Default for Q4: No difference blocks on its own, but Step 2 cannot be approved until a user has accepted (with a reason) or rejected every difference. There is no numeric tolerance.
-  - Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.
+  - Default for Q9: The LC lines of a contract together must be within the contract quantity plus or minus the contract tolerance.
 - **Open questions:**
   - Q4: Which TC and contract differences block approval, and which only need a reason? Is there a tolerance for price or quantity differences?
   - Q9: Does the bank split have to equal the contract quantity exactly, or may it use the 2% tolerance?
@@ -1007,7 +1008,7 @@
   - Countersigning and returning the contract. - Stays manual (PM section 6 Step 2).
 - **Acceptance criteria:**
   - Given a reviewed contract, when the user confirms it, then the contract shows as confirmed and the audit trail records the user and the time.
-  - Given a contract that is not confirmed, when the user selects 'Create LC', then that contract is not offered.
+  - Given a contract that is not confirmed, when a user asks for the final LC documents of its trade, then the system refuses and names Step 2.
   - Given a confirmed contract, when a revised contract for the same trade arrives, then the system does not replace the confirmed contract on its own while Q5 is open.
   - Given a revised contract from another seller, when it is approved, then the supplier link and the terms of the earlier contract are not kept, and a term that only the TC gives comes from the TC.
 - **Exclusions:**
@@ -1025,7 +1026,7 @@
 - **Requirement:** The system shall not negotiate contract terms with the seller, for example by proposing changes or sending revision requests.
 - **Business rules:**
   - Contract negotiation automation is excluded. (S2-X01)
-  - Outbound email from the system covers only RFQ emails to banks and the LC pack email to the bank. (D17)
+  - Outbound email from the system goes to finance for quotes, and to a bank only when a user of finance sends it. (D17)
 - **Exceptions:**
   - A variance the user does not accept. - The user asks the seller for a revised contract outside the system (PM section 5).
 - **Acceptance criteria:**
@@ -1097,13 +1098,14 @@
 - **Business rules:**
   - The compliance checklist flags mismatched and expired items; the user approves the vessel. (PM R6)
   - Vessel name is the unique key that links follow-up emails to the vessel record. (PM R5)
-  - One financing request per contract and vessel combination is created when the vessel is approved. (PM R7)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
+  - Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3. (D33)
 - **Exceptions:**
   - The vessel is already loading when it is nominated, so the LC is already urgent. - Open question Q16
   - The seller substitutes another vessel ('obn or sub'). - The substitute is a new nomination (PM section 6 Step 3).
 - **Acceptance criteria:**
-  - Given a nomination email with a Q88 for a confirmed contract, when the user reviews the checklist and approves the vessel, then the vessel is approved for that contract and a financing request is created (S4-A01).
-  - Given a vessel that the user does not approve, when the user records that, then no financing request is created for it.
+  - Given a nomination email with a Q88 for a confirmed contract, when the user reviews the checklist and approves the vessel, then the vessel is approved for that contract and can be named on its LC lines.
+  - Given a vessel that the user does not approve, when the user records that, then the final LC documents of the trade cannot be made with it.
 - **Exclusions:**
   - External vessel tracking API (S3-X01)
   - AIS or live position tracking (S3-X02)
@@ -1240,7 +1242,8 @@
 - **Requirement:** The system shall let the user approve the vessel, or record that it is not accepted, and shall record the decision in the audit trail. Approval starts the financing step.
 - **Business rules:**
   - User approves vessel. (S3-A05)
-  - On vessel nomination approval, the system creates a financing request linked to contract and vessel. (S4-A01)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
+  - Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3. (D33)
   - If the vessel fails the checklist, the Trade team asks for a substitute vessel. (PM section 5)
   - Every action is in the audit trail. (PM R17)
 - **Exceptions:**
@@ -1248,7 +1251,7 @@
   - The user wants to approve a vessel with flagged items. - Open question Q-S3-A05-1
 - **Acceptance criteria:**
   - Given a vessel whose checklist has no flagged items, when the user approves it, then the vessel is approved and the audit trail records the user and the time.
-  - Given a vessel that the user does not accept, when the user records that, then no financing request is created for it.
+  - Given a vessel that the user does not accept, when the user records that, then the final LC documents of the trade cannot be made with it.
 - **Assumptions:**
   - Default for Q-S3-A05-1: A user may approve a vessel with flagged or 'check by hand' lines, but only after giving a reason for each such line. The reasons are kept in the audit trail. No second approval is needed.
 - **Open questions:**
@@ -1498,11 +1501,11 @@
 ### S3-F09 | Key field | Field | in build: Yes P0
 > Linked Trade ID / Contract Ref [Foreign keys]
 
-- **Requirement:** The system shall link the vessel record to its trade and contract (Linked Trade ID and Contract Ref), so that the vessel, the financing request and the LC point to the same contract.
+- **Requirement:** The system shall link the vessel record to its trade and contract (Linked Trade ID and Contract Ref), so that the vessel, the LC lines and the LC point to the same contract.
 - **Business rules:**
   - Linked Trade ID and Contract Ref are foreign keys. (S3-F09)
-  - One financing request per contract and vessel combination. (PM R7)
-  - The financing request is linked to contract and vessel. (S4-A01)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
+  - Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3. (D33)
 - **Exceptions:**
   - The nomination arrives before the contract. - Open question Q6
   - The nomination carries no contract reference. - Open question Q-S3-F09-1
@@ -1618,18 +1621,19 @@
 ### S3-A05 | Expected automation | Requirement | in build: Yes P0
 > User approves vessel.
 
-- **Requirement:** The system shall let the user approve the vessel, or record that it is not accepted, and record who decided and when. On approval the financing request for that contract and vessel is created.
+- **Requirement:** The system shall let the user approve the vessel, or record that it is not accepted, and record who decided and when. The final LC documents wait for this approval.
 - **Business rules:**
   - User approves vessel. (S3-A05)
-  - One financing request per contract and vessel combination, created when the vessel is approved. (PM R7)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
+  - Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3. (D33)
   - Every action is in the audit trail. (PM R17)
   - The time from vessel approval to LC pack approved is measured from audit trail timestamps. (PM section 10)
 - **Exceptions:**
   - The checklist has flagged items. - Open question Q-S3-A05-1
   - The vessel is rejected. - The user asks the seller for a substitute vessel outside the system (PM section 5).
 - **Acceptance criteria:**
-  - Given a vessel with a clean checklist, when the user approves it, then the vessel is approved, the audit trail records the user and the time, and one financing request is created for the contract and vessel.
-  - Given an approved vessel, when the user approves it again, then no second financing request is created for the same contract and vessel.
+  - Given a vessel with a clean checklist, when the user approves it, then the vessel is approved and the audit trail records the user and the time.
+  - Given a vessel that is not approved yet, when a user asks for the final LC documents, then the system refuses and names Step 3.
 - **Assumptions:**
   - Default for Q-S3-A05-1: A user may approve a vessel with flagged or 'check by hand' lines, but only after giving a reason for each such line. The reasons are kept in the audit trail. No second approval is needed.
   - Default for Q6: A nomination that arrives first is stored, linked when possible and may be reviewed, but Step 3 can only be approved after Step 2 is approved.
@@ -1787,21 +1791,21 @@
 ### S4-O01 | Business objective | Objective | in build: Yes P0
 > Capture treasury team's bank-wise allocation decisions and obtain financing quotations from multiple banks BEFORE initiating LC application. Generates funding codes and confirmation cost data required by the LC step.
 
-- **Requirement:** The system shall capture Treasury's bank-wise allocation for each contract and vessel, obtain financing quotations from the banks by email, and hold the approved funding codes and confirmation costs for the LC step. No LC draft shall be created before Treasury approves.
+- **Requirement:** The system shall read finance's LC plan, link its lines to the trades, get the funding quote of each line by email, and hold the bank, quantity, rates and funding code for the LC step. No final LC document shall be made before finance gives the go-ahead.
 - **Business rules:**
-  - Treasury approves the final allocation before any LC is created. (PM R9)
-  - Funding code and confirmation cost for the LC come from the approved financing quote. (PM R12)
-  - Step 4 is part of the build: Treasury bank allocation, RFQ email to banks, bank replies parsed, side-by-side quote comparison and approval. (D21)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
+  - Step 4 is part of the build; its content was changed by decisions D31 to D35 and D40 to D43. (D21)
 - **Exceptions:**
-  - A bank declines or quotes only part of its allocation, so the split must change. - Treasury edits the allocation before approval (S4-A06). Whether a new RFQ is sent is Open question Q-S4-A06-2.
+  - A bank declines or quotes only part of a line. - A user changes the line until it is given to the bank (S4-A06). Its go-ahead is removed (Q-S4-A06-2).
 - **Acceptance criteria:**
-  - Given a contract and a vessel approved in Steps 2 and 3, when Treasury enters the allocation, receives the bank quotes and approves, then the approved bank, quantity, funding code and confirmation cost for each bank are available to the LC step for that contract.
-  - Given a Financing Request that Treasury has not approved, when a user selects 'Create LC' for the contract, then the system creates no LC draft.
+  - Given finance emails its LC plan as Excel, when the email arrives, then every line of it is on the LC plan screen with its bank, quantity, value, LC date and payment type, and nobody typed it.
+  - Given an LC line without the go-ahead of finance, when a user asks for its LC documents, then the system refuses and says that the go-ahead is missing.
 - **Assumptions:**
   - Bank list and RFQ templates are pre-configured by the client (S4-M01, P-M14).
-  - Default for Q-S4-A03-1: One RFQ goes to each bank on the allocation, and that bank is the one that will issue the LC for the tranche, as Step 5 uses it (S5-F07). The system does not request quotes from other banks (for example a confirming or reimbursing bank); Treasury may note such a quote in the remarks text of that line's quote.
-  - Default for Q-S4-F03-1: The funding code is recorded as the bank writes it and is never created by the system, and a bank line without one cannot be approved. It is read from the quote email or typed by Treasury, as free text with no fixed format.
-  - Default for Q-S4-A06-2: No RFQ is sent on its own. The quotes of banks whose quantity changed are marked 'quantity changed', and Treasury chooses whether to send a new RFQ. Like every RFQ, it is sent only when a user presses send after seeing it.
+  - Default for Q-S4-A03-1: Finance asks the banks from the system: it chooses the LC lines, the bank and the parts, sees the email and sends it (decision D35). A quote has up to three parts (confirmation, interim funding and RA funding), each possibly from a different bank (decision D34). An administrator can switch this off; then the system asks the finance address for the quote, and finance gets it outside the system.
+  - Default for Q-S4-F03-1: The funding code is recorded as finance or the bank writes it and is never created by the system. It is read from the quote email or typed, as free text with no fixed format. A line can get the go-ahead without one, because the three-part quote of 18 December 2026 does not name it.
+  - Default for Q-S4-A06-2: Nothing is sent to a bank by itself. When the terms of a line change, its go-ahead is removed, the open requests to banks are closed, and finance can ask again for the new terms.
 - **Open questions:**
   - Q-S4-A03-1: Which banks receive an RFQ? The scope sends one RFQ to each bank in Treasury's allocation. In the real sample, the confirmation quote came from the seller's nominated confirming bank and the funding quote from a London reimbursing bank (process map section 7, A1). Is the bank in the allocation the issuing bank, the confirming bank or the reimbursing bank, and does one allocation line need more than one quote?
   - Q-S4-F03-1: What is the funding code in Emami's process, which document carries it (the quote email, a separate Funding Code Confirmation, or another letter), and what does a real one look like? The scope shows only the example 'FC-XXXX'.
@@ -1811,74 +1815,76 @@
 ### S4-W01 | Current workflow | Manual step replaced | in build: Yes P0
 > Trade team forwards approved contract & vessel nomination to Treasury team
 
-- **Requirement:** Instead of the Trade team forwarding the approved contract and vessel nomination to Treasury by email, the system shall create a Financing Request linked to the contract and the vessel when the vessel nomination is approved, and show it to Treasury.
+- **Requirement:** Instead of the Trade team forwarding the approved contract and vessel nomination by email, the system shall show finance every trade with its LC lines at any time, also while Steps 1 to 3 are open.
 - **Business rules:**
-  - On vessel nomination approval, the system creates a Financing Request linked to contract and vessel. (S4-A01)
-  - One financing request per contract and vessel combination. (PM R7)
-  - The trigger for Step 4 is that the contract and the vessel nomination are approved. (PM section 6 Step 4)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
+  - Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3. (D33)
 - **Exceptions:**
   - The vessel nomination arrives, and is approved, before the contract is confirmed (sample: nomination 14 Aug, signed contract 18 Aug). - Open question Q-S4-A01-1
 - **Acceptance criteria:**
-  - Given a confirmed contract, when the user approves the vessel nominated against it, then a Financing Request linked to that contract and that vessel is shown to Treasury, with no email needed from the Trade team.
-  - Given a Financing Request already exists for a contract and vessel, when the vessel approval for the same combination is saved again, then the system does not create a second Financing Request.
+  - Given a trade whose Step 1, 2 or 3 is still open, when finance opens it, then finance can link LC lines, record the quote and give the go-ahead.
+  - Given the same trade, when a user asks for the final LC documents, then the system refuses and names the step that is still open.
 - **Assumptions:**
-  - Default for Q-S4-A01-1: The Financing Request is created only when both the contract (Step 2) and the vessel (Step 3) are approved. Because Step 3 can only be approved after Step 2 (Q6), this is the moment the vessel is approved.
+  - Default for Q-S4-A01-1: No Financing Request is created. The financing of a trade is its LC lines, and finance works on them at any time, also while Steps 1 to 3 are open (decisions D31 and D33). Only the final LC documents wait for Steps 2 and 3.
   - Default for Q6: A nomination that arrives first is stored, linked when possible and may be reviewed, but Step 3 can only be approved after Step 2 is approved.
 - **Open questions:**
   - Q-S4-A01-1: The scope creates the Financing Request when the vessel is approved (S4-A01), but the current workflow sends the approved contract and vessel together (S4-W01), and a nomination can arrive before the contract. If the vessel is approved before the contract is confirmed, should the Financing Request be created at once, or only when both are approved?
   - Q6: A nomination may arrive before the contract. Should it wait and link when the contract arrives?
+- **Conflicts:** The scope says the approved contract and vessel are passed on before financing starts. Decision D33 (Final, meeting of 18 December 2026) changed this. D33 wins for the build.
 
 ### S4-W02 | Current workflow | Manual step replaced | in build: Yes P0
 > Treasury reviews and decides bank-wise quantity allocation (e.g., 3,000 / 4,000 / 3,000 MT split across three banks)
 
-- **Requirement:** Treasury shall still decide the bank-wise split. The system shall let Treasury enter the split on the Financing Request and shall check that the total equals the contract quantity.
+- **Requirement:** Finance shall still decide which bank opens which LC, in its own Excel plan. The system shall read the plan, link its lines to trades, and check that the lines of a trade are within the contract quantity plus or minus its tolerance.
 - **Business rules:**
-  - Treasury enters the bank-wise allocation in the UI, validated to total = contract quantity. (S4-A02)
-  - Bank-wise allocated quantity must total the contract quantity. (PM R8)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
+  - A line can change in every value until the application is given to the bank; then it is locked. Every change is in the history. (D32)
+  - The LC lines of a contract together are within the contract quantity plus or minus its tolerance. (PM R8)
   - Banks are taken from the Bank Master pre-configured by the client. (P-M14)
 - **Exceptions:**
   - The contract has a 2% more-or-less tolerance, so the split could be above or below the contract quantity. - Open question Q9
   - The contract is shipped on more than one vessel. - Open question Q-S4-A02-1
 - **Acceptance criteria:**
-  - Given a Financing Request for the sample contract of 5,000 MT, when Treasury enters a split across banks that totals 5,000 MT, then the system accepts the split.
-  - Given the same Financing Request, when Treasury enters a split whose total is not 5,000 MT, then the system shows that the total does not equal the contract quantity and does not accept the split for approval.
+  - Given the sample contract of 5,000 MT with 2% tolerance, when its LC lines total between 4,900 and 5,100 MT, then the trade screen shows the total as right.
+  - Given the same contract, when its lines total less or more than that, then the trade screen names the total and the allowed range, and the final LC documents cannot be made.
 - **Assumptions:**
-  - Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.
-  - Default for Q-S4-A02-1: For a contract shipped on more than one vessel, Treasury enters the quantity for each vessel's Financing Request, and the requests together must stay within the contract quantity plus tolerance. With one vessel, the bank split totals the contract quantity within its tolerance (Q9).
+  - Default for Q9: The LC lines of a contract together must be within the contract quantity plus or minus the contract tolerance.
+  - Default for Q-S4-A02-1: Each LC line can name its own vessel. The LC lines of a contract together must be within the contract quantity plus or minus its tolerance, on whatever vessels they are (decision D31).
 - **Open questions:**
   - Q9: Does the bank split have to equal the contract quantity exactly, or may it use the 2% tolerance?
   - Q-S4-A02-1: When one contract is shipped on more than one vessel (the sample contract allows part shipment), must the bank split of each Financing Request total the full contract quantity, or only the quantity on that vessel?
+- **Conflicts:** The scope says Treasury splits each contract across banks inside the system. Decision D31 (Final, meeting of 18 December 2026) changed this. D31 wins for the build.
 
 ### S4-W03 | Current workflow | Manual step replaced | in build: Yes P0
 > Treasury manually drafts RFQ emails to each nominated bank
 
-- **Requirement:** Instead of Treasury drafting each RFQ email by hand, the system shall generate one RFQ email for each bank in the allocation from that bank's configured template and send it from the shared trade mailbox.
+- **Requirement:** Instead of finance drafting each email by hand, the system shall ask the finance address once by email for the quote of a line as soon as its trade, vessel, bank and quantity are known. Finance gets the quote from the banks and emails it back.
 - **Business rules:**
-  - The system generates and sends RFQ emails to the nominated banks using configured templates. (S4-A03)
+  - No email goes to a bank by itself: finance sees it and sends it. Asking banks is on from the start, and an administrator can switch it off. (D34, D35)
   - Outbound RFQ email is sent through Microsoft Graph Mail.Send from the shared mailbox. (D17)
   - The Bank Master holds the RFQ email templates and contact emails, pre-configured by the client. (P-M14)
 - **Exceptions:**
-  - A bank in the allocation has no RFQ template or contact address in the Bank Master. - Open question Q-S4-M01-1
+  - The address of finance is not in the company settings. - Nothing is sent, and the trade screen says where to enter it.
 - **Acceptance criteria:**
-  - Given an approved split across three banks, each with a template and contact address in the Bank Master, when Treasury sends the RFQs, then one RFQ email per bank goes from the shared trade mailbox to that bank's contact address, built from that bank's own template or, when it has none, from the shared RFQ template, with its own reference in the subject.
-  - Given an RFQ has been sent, when Treasury opens the Financing Request, then the sent email is shown against that bank and is recorded in the audit trail.
+  - Given an LC line whose trade, vessel, bank and quantity are known, when the last of them is filled, then one email asks the finance address for the quote, names the line, bank, quantity and value, and is recorded in the audit trail.
+  - Given the request was sent, when nothing in the line changes, then no second request is sent by itself.
 - **Assumptions:**
   - Bank list and RFQ templates are pre-configured by the client (S4-M01, P-M14).
-  - Default for Q-S4-W03-1: A user with change rights on the financing area (Treasury and Finance, as in the current role matrix, Q14) prepares and sends the RFQs and approves the quotes.
-  - Default for Q-S4-A03-1: One RFQ goes to each bank on the allocation, and that bank is the one that will issue the LC for the tranche, as Step 5 uses it (S5-F07). The system does not request quotes from other banks (for example a confirming or reimbursing bank); Treasury may note such a quote in the remarks text of that line's quote.
-  - Default for Q-S4-M01-1: Each bank's RFQ email template and contact addresses are kept in the Bank Master, and no RFQ can be sent to a bank until both are there. The data comes from Emami and is maintained by Finance as admin (Q14). No template is invented by the build, and the screen says what is missing.
+  - Default for Q-S4-W03-1: Only Treasury or Finance can send a request to a bank, after seeing the email (decision D35). While asking banks is switched off, the system asks the finance address once by email for the quote of a complete line (decision D34).
+  - Default for Q-S4-A03-1: Finance asks the banks from the system: it chooses the LC lines, the bank and the parts, sees the email and sends it (decision D35). A quote has up to three parts (confirmation, interim funding and RA funding), each possibly from a different bank (decision D34). An administrator can switch this off; then the system asks the finance address for the quote, and finance gets it outside the system.
+  - Default for Q-S4-M01-1: Each bank's contact address and its own RFQ text, if it has one, are kept in the Bank Master, beside one shared text. A new installation has a first wording for the shared text, which an administrator can change. No email can be sent to a bank without an address and a text, and the screen says what is missing.
 - **Open questions:**
   - Q-S4-W03-1: The scope says Treasury drafts and sends the RFQs (S4-W03). In the real sample, Emami Finance asked the banks for the quotes (process map section 7, A1). In the build, who sends the RFQs and who may approve the quotes: Treasury, Finance, or both?
   - Q-S4-A03-1: Which banks receive an RFQ? The scope sends one RFQ to each bank in Treasury's allocation. In the real sample, the confirmation quote came from the seller's nominated confirming bank and the funding quote from a London reimbursing bank (process map section 7, A1). Is the bank in the allocation the issuing bank, the confirming bank or the reimbursing bank, and does one allocation line need more than one quote?
   - Q-S4-M01-1: Which RFQ email template and which contact addresses does each bank use, what does each template contain, and who in Emami keeps them up to date in the Bank Master?
-- **Conflicts:** Proposal exclusion P-X20 lists outbound email as out of scope. Decision D17 (Final) puts outbound RFQ email in the build, sent through Microsoft Graph from the shared mailbox. D17 wins for the build.
+- **Conflicts:** Proposal exclusion P-X20 lists outbound email as out of scope. Decision D17 (Final) puts outbound RFQ email in the build, sent through Microsoft Graph from the shared mailbox. D17 wins for the build. The scope says an RFQ email goes to each nominated bank. Decision D34 (Final, meeting of 18 December 2026) changed this. D34 wins for the build. Finance sends the request from the system after seeing it (D35).
 
 ### S4-W04 | Current workflow | Manual step replaced | in build: Yes P0
 > Banks respond with financing quotations (funding code, confirmation cost %, tenor, margin)
 
-- **Requirement:** Banks shall still reply by email. The system shall read each bank's reply from the trade mailbox, extract the funding code, confirmation cost, tenor and margin, and show them against that bank on the Financing Request.
+- **Requirement:** The system shall read the quote email of finance from the trade mailbox and show the bank and rate of each of its three parts, the last valid day and the funding code on the LC line.
 - **Business rules:**
-  - Banks reply via email; the system extracts funding code, confirmation cost, tenor and margin and posts them to the UI. (S4-A04)
+  - The quote has up to three parts (confirmation, interim funding, RA funding), each possibly from a different bank. (D34)
   - The trade mailbox is the single entry point for bank quote emails. (PM R1)
   - Bank replies to RFQs arrive by email in a recognisable format. (P-M17)
 - **Exceptions:**
@@ -1886,13 +1892,13 @@
   - A bank replies after the quote validity date. - Open question Q-S4-F08-1
   - Quote terms come in a format the parser has not seen. - Treasury reviews and edits the values before approval (S4-A06). Hand entry of a whole quote is Open question Q-S4-A04-3.
 - **Acceptance criteria:**
-  - Given an RFQ sent to a bank, when that bank's reply arrives in the trade mailbox, then the funding code, confirmation cost, tenor and margin from the reply are shown against that bank on the Financing Request.
-  - Given a bank reply in which one of these values cannot be read, when Treasury opens the Financing Request, then that field is shown empty for Treasury to fill, and no value is guessed.
+  - Given a quote email of finance that names an LC line, when it arrives in the trade mailbox, then the bank and rate of the confirmation, interim funding and RA funding are shown on that line with the last valid day.
+  - Given a part whose bank or rate was not read clearly, when finance opens the line, then the part is marked to be checked, and no value is guessed.
 - **Assumptions:**
-  - Default for Q-S4-A04-1: A bank reply is matched by the email thread of the RFQ, else by the RFQ reference in the subject, else Treasury links it or types the quote by hand.
-  - Default for Q-S4-A04-3: Yes, Treasury may enter a quote by hand, and the record shows that it was entered by hand. No reminder is sent. The RFQ list shows, for each bank, the send date and whether a reply has arrived.
-  - Default for Q17: Not built as fields. A handling charge or a minimum charge may be noted in the quote's remarks text.
-  - Default for Q-S4-F08-1: An allocation that uses an expired quote cannot be approved. Treasury must obtain a new quote, or a validity extension from the bank, and record it first.
+  - Default for Q-S4-A04-1: The quote email of finance is matched by the LC line number in it, else by the contract number, else by the email thread of the request, else by LC bank, supplier, vessel, amount and quantity when exactly one line fits. A value in the email that does not fit the line must be checked by finance. Anything else waits in the mailbox for a user. A bank's reply is matched by the reference in the subject or the email thread, and only when it comes from that bank's own email domain.
+  - Default for Q-S4-A04-3: Yes, finance may type or correct a quote, and the record shows that it was typed. No reminder is sent by itself. The Trade team can ask finance for the go-ahead by email.
+  - Default for Q17: Not built as fields. The rate text of a quote part can hold such a charge as the bank wrote it.
+  - Default for Q-S4-F08-1: Finance cannot give the go-ahead on a quote that has ended or that ends before the LC date. A new quote or a new last day must be recorded first. A quote without a last day has no end date (decision D43).
 - **Open questions:**
   - Q-S4-A04-1: How should a bank's reply be matched to its Financing Request: by the reply thread to the RFQ email, by a reference in the subject, or in another way? A bank may have RFQs open for more than one trade at the same time.
   - Q-S4-A04-3: When a bank does not reply, replies outside the trade mailbox, or replies in a form the system cannot read, may Treasury enter the quote by hand? Should the system remind Treasury about banks that have not replied, and after how long?
@@ -1902,18 +1908,18 @@
 ### S4-W05 | Current workflow | Manual step replaced | in build: Yes P0
 > Treasury manually consolidates quotes in Excel for comparison
 
-- **Requirement:** Instead of Treasury consolidating the quotes in Excel, the system shall show all quotes for one Financing Request side by side across the banks.
+- **Requirement:** Instead of finance consolidating quotes in Excel, the system shall show the three parts of the quote of every LC line in one place, and, while banks are asked from the system, the replies of the banks side by side.
 - **Business rules:**
-  - UI shows side-by-side quote comparison across banks. (S4-A05)
+  - No email goes to a bank by itself: finance sees it and sends it. Asking banks is on from the start, and an administrator can switch it off. (D34, D35)
 - **Exceptions:**
   - A bank has not replied when Treasury opens the comparison. - Open question Q-S4-A04-3
 - **Acceptance criteria:**
-  - Given quotes received from three banks for one Financing Request, when Treasury opens the comparison, then funding code, confirmation cost, tenor, margin, reference rate and quote validity of all three banks are shown side by side.
-  - Given one of the three banks has not replied, when Treasury opens the comparison, then that bank is still listed with its quote values empty.
+  - Given a line with a quote, when finance opens it, then bank and rate of each part, the last valid day and the funding code are shown together.
+  - Given the option to ask banks is on and one of three banks has not replied, when finance opens the line, then that bank is listed as waiting beside the replies of the others.
 - **Assumptions:**
-  - Default for Q-S4-A05-1: No total is calculated, because no source gives the formula. The comparison shows each quoted value side by side, and Treasury decides.
-  - Default for Q17: Not built as fields. A handling charge or a minimum charge may be noted in the quote's remarks text.
-  - Default for Q-S4-A04-3: Yes, Treasury may enter a quote by hand, and the record shows that it was entered by hand. No reminder is sent. The RFQ list shows, for each bank, the send date and whether a reply has arrived.
+  - Default for Q-S4-A05-1: No total is calculated, because no source gives the formula. When banks are asked from the system, their rates are shown side by side for each part, and finance chooses.
+  - Default for Q17: Not built as fields. The rate text of a quote part can hold such a charge as the bank wrote it.
+  - Default for Q-S4-A04-3: Yes, finance may type or correct a quote, and the record shows that it was typed. No reminder is sent by itself. The Trade team can ask finance for the go-ahead by email.
 - **Open questions:**
   - Q-S4-A05-1: Should the quote comparison show a total financing cost per bank? If yes, which formula does Treasury use to combine confirmation cost, margin, reference rate and tenor?
   - Q17: Should the financing quote capture handling charge per claim and minimum confirmation charge, which the real bank quotes carry but the scope fields do not?
@@ -1922,21 +1928,20 @@
 ### S4-W06 | Current workflow | Manual step replaced | in build: Yes P0
 > Treasury approves final allocation + funding codes
 
-- **Requirement:** Treasury shall approve the final allocation and funding codes in the system. The system shall record the approval and shall not allow any LC to be created before it.
+- **Requirement:** Finance shall give the go-ahead for each LC line in the system. The system shall record who gave it and when, and shall not make any final LC document before it.
 - **Business rules:**
-  - Treasury reviews, edits if required, and approves the final allocation. (S4-A06)
-  - Treasury approves the final allocation before any LC is created. (PM R9)
-  - Treasury manually approves the bank-wise allocation in the UI before LC creation. (P-M16)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
   - Every action is in the audit trail. (PM R17)
 - **Exceptions:**
-  - A bank declines or quotes for only part of its allocation. - Treasury edits the allocation before approval (S4-A06). A new RFQ is Open question Q-S4-A06-2.
+  - A bank declines or quotes for only part of a line. - A user changes the line (S4-A06); see Q-S4-A06-2.
 - **Acceptance criteria:**
-  - Given a valid allocation with quotes from every bank, when Treasury approves it, then the approval is saved with the user and the time, and the allocation becomes available to the LC step.
-  - Given an allocation whose total does not equal the contract quantity, when Treasury tries to approve it, then the system does not allow the approval.
+  - Given a line with bank, quantity, rate, LC date, payment type and a valid quote, when finance gives the go-ahead, then it is saved with the user and the time, and the line shows as ready.
+  - Given a line whose quote has an unchecked value, has ended, or ends before the LC date, when finance tries to give the go-ahead, then the system refuses and says why.
+  - Given Step 4 was completed, when a change of a line breaks the total or removes a go-ahead, then Step 4 is open again and the history says why.
 - **Assumptions:**
-  - Default for Q-S4-A06-1: One approval level: a user with change rights on the financing area enters the allocation, and a different user with the same rights approves it, as for the LC pack (Q10).
-  - Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.
-  - Default for Q-S4-A06-2: No RFQ is sent on its own. The quotes of banks whose quantity changed are marked 'quantity changed', and Treasury chooses whether to send a new RFQ. Like every RFQ, it is sent only when a user presses send after seeing it.
+  - Default for Q-S4-A06-1: One level: a user of Treasury or Finance gives the go-ahead for each LC line (decision D34). The final quote email of such a user is the go-ahead itself (decision D41). No second person is asked for.
+  - Default for Q9: The LC lines of a contract together must be within the contract quantity plus or minus the contract tolerance.
+  - Default for Q-S4-A06-2: Nothing is sent to a bank by itself. When the terms of a line change, its go-ahead is removed, the open requests to banks are closed, and finance can ask again for the new terms.
 - **Open questions:**
   - Q-S4-A06-1: Is Treasury approval given by one person, or does a second person have to check it? Which Treasury users may enter the allocation, and which may approve it?
   - Q9: Does the bank split have to equal the contract quantity exactly, or may it use the 2% tolerance?
@@ -1945,64 +1950,71 @@
 ### S4-W07 | Current workflow | Manual step replaced | in build: Yes P0
 > Approved allocation, funding codes and confirmation costs shared with Trade team via email
 
-- **Requirement:** Instead of Treasury emailing the approved allocation, funding codes and confirmation costs to the Trade team, the system shall save them against the contract, where the Trade team sees them in the LC step.
+- **Requirement:** Instead of finance emailing the result to the Trade team, the system shall show on the trade which LC lines have the go-ahead. Rates and funding codes are shown only to users with the financing right.
 - **Business rules:**
-  - Approved allocation, funding codes and confirmation costs are saved against the contract and flow into LC Application Preparation. (S4-A07)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
+  - One LC draft for each LC line; it exists as soon as the line has a trade and a bank. (D31)
   - The Trade team is informed of the Step 4 result. (PM section 4)
 - **Acceptance criteria:**
-  - Given Treasury has approved an allocation, when a Trade team user opens the contract, then the approved banks, quantities, funding codes and confirmation costs are shown, with no email from Treasury needed.
-  - Given an allocation is not yet approved, when a Trade team user opens the contract, then no funding code or confirmation cost is shown as approved.
+  - Given finance has given the go-ahead for a line, when a Trade team user opens the trade, then the line shows as ready, with no email from finance needed.
+  - Given the same line, when a Trade team user opens it, its history or the LC plan, then no rate, funding code or cost statement is shown.
 - **Assumptions:**
-  - Default for Q-S4-W07-1: No email is sent. Once the allocation is approved, the trade shows in the system as ready for the LC step.
+  - Default for Q-S4-W07-1: No email is sent. After the go-ahead the line shows as ready for the LC documents.
 - **Open questions:**
   - Q-S4-W07-1: Should the system notify the Trade team when Treasury approves an allocation (today Treasury sends an email), and if so, how?
 
 ### S4-W08 | Current workflow | Manual step replaced | in build: Yes P0
 > Trade team uses these inputs in LC Application Preparation
 
-- **Requirement:** The system shall pass the approved allocation, funding codes and confirmation costs into LC Application Preparation, where one LC draft is created for each approved bank allocation.
+- **Requirement:** The system shall pass the bank, quantity, funding code and confirmation cost of each LC line into LC Application Preparation, where every line has its own LC draft.
 - **Business rules:**
-  - Approved allocation, funding codes and confirmation costs auto-flow into the LC Application Preparation step. (S4-A07)
-  - One LC draft per Treasury bank allocation. (PM R10)
-  - Funding code and confirmation cost come from the approved financing quote. (PM R12)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
+  - One LC draft for each LC line; it exists as soon as the line has a trade and a bank. (D31)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
 - **Acceptance criteria:**
-  - Given an approved allocation across three banks, when the user selects 'Create LC' for the contract, then three LC drafts are created, each holding its own bank, quantity, funding code and confirmation cost.
-  - Given the allocation is not approved, when the user selects 'Create LC', then no LC draft is created.
+  - Given a trade with three LC lines, when the user opens Step 5, then there are three LC drafts, each with its own bank, quantity and amount.
+  - Given a line without the go-ahead, when the user asks for its final documents, then the system refuses and names the reason.
 
 ### S4-D01 | Documents used | Document | in build: Yes P0
 > Treasury Allocation Sheet (Excel)
 
-- **Requirement:** The system shall hold what the Treasury Allocation Sheet holds today (bank, allocated quantity, total) on the Financing Request, so the separate Excel sheet is no longer needed for the allocation.
+- **Requirement:** The system shall read finance's own Excel sheet as it is. Finance tells the system once which column is which. A version that does not fit waits until a user says which column is which.
 - **Business rules:**
-  - Treasury enters the bank-wise allocation in the UI. (S4-A02)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
+  - A line can change in every value until the application is given to the bank; then it is locked. Every change is in the history. (D32)
   - Excel export of any view, full or filtered. (S6-A06)
 - **Acceptance criteria:**
-  - Given Treasury has entered an allocation, when they open the Financing Request, then the bank names, allocated quantities and total allocated quantity are shown.
-  - Given an approved allocation is shown, when a user exports the view to Excel, then the file holds the same banks and quantities as the screen.
+  - Given the columns were chosen once, when finance emails a new version with the same titles, then it is read without any help, and the new version replaces the old one.
+  - Given a version whose titles changed, when it arrives, then nothing is changed, the version waits, and the screen names the titles that are missing.
+  - Given the LC plan is shown, when a user exports the report to Excel, then the file holds the same banks and quantities as the screen.
+  - Given a file whose titles repeat under different group names, when finance chooses the columns, then each title is shown with its group name and a first choice is filled in.
+  - Given a file from a colleague outside finance, when it arrives by email, then it is kept and not used until finance puts it in use.
 - **Assumptions:**
-  - Default for Q-S4-D01-1: The allocation screen holds the Step 4 scope fields only. No other columns are added.
+  - Default for Q-S4-D01-1: The LC plan screen shows the columns named in the meeting: LC date, LC bank, supplier, vessel, quantity, value and payment type. Finance tells the system once which column of its Excel is which, and a first choice is filled in. The reading is built and tested on the layout of Emami's 'LC details file' (decision D43).
 - **Open questions:**
   - Q-S4-D01-1: Can Emami share a current Treasury Allocation Sheet, so the allocation screen holds the same columns Treasury uses today?
+- **Conflicts:** The scope says the Treasury Allocation Sheet is replaced by entry in the system. Decision D31 (Final, meeting of 18 December 2026) changed this. D31 wins for the build.
 
 ### S4-D02 | Documents used | Document | in build: Yes P0
 > Bank Quotation Emails
 
-- **Requirement:** The system shall read bank quotation emails from the trade mailbox, including quotes sent as attached letters, link each one to its Financing Request and bank, and extract the quote terms.
+- **Requirement:** The system shall read quote emails from the trade mailbox, including quotes in attached files, and link each one to its LC line. An email from outside the company's domain is used only when a user links or uploads it.
 - **Business rules:**
   - The trade mailbox is the single entry point for bank quote emails. (PM R1)
-  - Banks reply via email; the system extracts the quote terms. (S4-A04)
+  - The quote has up to three parts (confirmation, interim funding, RA funding), each possibly from a different bank. (D34)
   - Scanned documents are extracted with Azure AI Document Intelligence. (D17)
   - Extraction uses Azure OpenAI with JSON-schema output; pdfplumber reads digital PDFs. (D19)
 - **Exceptions:**
   - The quote is in an attached bank offer letter, not in the email body. - The system reads the attachment, including a scanned one (D17, D19).
   - Quote terms come in a format the parser has not seen. - Treasury reviews and edits before approval (S4-A06). Hand entry is Open question Q-S4-A04-3.
 - **Acceptance criteria:**
-  - Given a bank reply with the quote terms in the email body, when it arrives in the trade mailbox, then the system links it to the Financing Request it answers and shows the extracted terms against that bank.
-  - Given a bank reply whose terms are only in an attached scanned letter, when it arrives, then the system extracts the terms from the attachment and shows them for Treasury review.
-  - Given two Financing Requests with open RFQs to the same bank, when the bank replies to one of them, then the quote is linked only to the request it answers.
+  - Given a quote email of finance with the LC line number, when it arrives, then it is stored on that line.
+  - Given one email with quotes for two LC lines, when it arrives, then each line gets its own quote, also when the lines are on two trades.
+  - Given a quote email that names no line and fits more than one, when it arrives, then it is not stored on any line and waits in the mailbox.
+  - Given a quote email from outside the company's domain, when it arrives, then it is not used until a user links it to a trade.
 - **Assumptions:**
-  - Default for Q-S4-A04-1: A bank reply is matched by the email thread of the RFQ, else by the RFQ reference in the subject, else Treasury links it or types the quote by hand.
-  - Default for Q-S4-A04-3: Yes, Treasury may enter a quote by hand, and the record shows that it was entered by hand. No reminder is sent. The RFQ list shows, for each bank, the send date and whether a reply has arrived.
+  - Default for Q-S4-A04-1: The quote email of finance is matched by the LC line number in it, else by the contract number, else by the email thread of the request, else by LC bank, supplier, vessel, amount and quantity when exactly one line fits. A value in the email that does not fit the line must be checked by finance. Anything else waits in the mailbox for a user. A bank's reply is matched by the reference in the subject or the email thread, and only when it comes from that bank's own email domain.
+  - Default for Q-S4-A04-3: Yes, finance may type or correct a quote, and the record shows that it was typed. No reminder is sent by itself. The Trade team can ask finance for the go-ahead by email.
 - **Open questions:**
   - Q-S4-A04-1: How should a bank's reply be matched to its Financing Request: by the reply thread to the RFQ email, by a reference in the subject, or in another way? A bank may have RFQs open for more than one trade at the same time.
   - Q-S4-A04-3: When a bank does not reply, replies outside the trade mailbox, or replies in a form the system cannot read, may Treasury enter the quote by hand? Should the system remind Treasury about banks that have not replied, and after how long?
@@ -2011,41 +2023,41 @@
 ### S4-D03 | Documents used | Document | in build: Yes P0
 > Funding Code Confirmation
 
-- **Requirement:** The system shall capture the funding code each bank confirms and store it against that bank's line of the allocation.
+- **Requirement:** The system shall capture the funding code and store it with the quote of the LC line.
 - **Business rules:**
   - The funding code is a bank-issued code. (S4-F03)
-  - Funding code comes from the approved financing quote. (PM R12)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
 - **Exceptions:**
   - The bank reply carries no funding code. - Treasury edits the value before approval (S4-A06). Which document carries the code is Open question Q-S4-F03-1.
 - **Acceptance criteria:**
-  - Given a bank reply that states a funding code, when the reply is read, then the funding code is stored against that bank's allocation line exactly as the bank wrote it.
+  - Given a quote email that states a funding code, when it is read, then the code is stored with the quote of the LC line exactly as it was written.
   - Given Treasury corrects a funding code before approval, when the change is saved, then the audit trail records the change with the user and the time.
 - **Exclusions:**
   - Funding-code validation against bank statements is not done; the code is taken from the email only (P-X13).
 - **Assumptions:**
-  - Default for Q-S4-F03-1: The funding code is recorded as the bank writes it and is never created by the system, and a bank line without one cannot be approved. It is read from the quote email or typed by Treasury, as free text with no fixed format.
+  - Default for Q-S4-F03-1: The funding code is recorded as finance or the bank writes it and is never created by the system. It is read from the quote email or typed, as free text with no fixed format. A line can get the go-ahead without one, because the three-part quote of 18 December 2026 does not name it.
 - **Open questions:**
   - Q-S4-F03-1: What is the funding code in Emami's process, which document carries it (the quote email, a separate Funding Code Confirmation, or another letter), and what does a real one look like? The scope shows only the example 'FC-XXXX'.
 
 ### S4-D04 | Documents used | Document | in build: Yes P0
 > Confirmation Cost Statement
 
-- **Requirement:** The system shall capture the confirmation cost each bank quotes and store it against that bank's line of the allocation.
+- **Requirement:** The system shall keep the confirmation cost as the rate of the confirmation part of the quote, and shall let finance attach the bank's cost statement to it.
 - **Business rules:**
-  - Confirmation cost comes from the approved financing quote. (PM R12)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
   - Confirmation cost currency is the same as the LC currency. (PM R15)
 - **Exceptions:**
   - The confirmation charge is later billed in more than one slab (sample: after an LC enhancement). - Out of the build: charges after the LC are not tracked (process map section 7). No handling in Step 4.
 - **Acceptance criteria:**
-  - Given a bank reply that states a confirmation cost, when the reply is read, then the value is stored against that bank's allocation line and shown in the comparison.
-  - Given Treasury edits the confirmation cost before approval, when the allocation is approved, then the edited value, not the extracted one, flows to the LC step.
-  - Given a bank's cost statement that came outside its reply, when Treasury uploads it for the trade and attaches it to that bank, then it is shown beside the bank's quote, it is the same after submission, and a user without the financing view right neither sees nor opens it.
+  - Given a quote email that states a confirmation rate, when it is read, then the rate is stored on the LC line as it was written, and its percent per year goes to the LC draft and MIS.
+  - Given finance corrects the rate before the go-ahead, when the go-ahead is given, then the corrected value, not the extracted one, flows to the LC step.
+  - Given a bank's cost statement, when finance uploads it for the trade and attaches it to the LC line, then it is shown beside the quote, and a user without the financing view right neither sees nor opens it.
 - **Exclusions:**
   - Confirmation-cost validation against bank statements is not done (P-X13).
   - Multi-currency financing computations are not done (P-X11).
 - **Assumptions:**
-  - Default for Q-S4-D04-1: It is treated as a document the bank sends with or as its quote. It is stored with the quote, and its values are read into, or typed into, the quote fields. The system does not produce one.
-  - Default for Q-S4-F04-1: The confirmation cost is stored as a percent per year, as the real bank quotes give it, and is also shown in basis points. If a bank quotes it another way, Treasury records the per-year figure and notes the original wording in the quote's remarks text.
+  - Default for Q-S4-D04-1: It is treated as a document the bank sends with or as its quote. Finance attaches it to the quote of the LC line, where only finance can open it. The system does not read or produce one.
+  - Default for Q-S4-F04-1: The rate of each part is stored as it was written, for example 'SOFR + 0.90%'. The confirmation cost in percent per year is taken from the rate of the confirmation part; basis points are turned into percent.
 - **Open questions:**
   - Q-S4-D04-1: What is the Confirmation Cost Statement: a document the bank sends, or a sheet Treasury prepares? Can Emami share a sample?
   - Q-S4-F04-1: How is the confirmation cost expressed and stored: as a percent or in basis points, per year or for the full tenor? The real quotes give a confirmation rate per year with a minimum charge.
@@ -2053,15 +2065,15 @@
 ### S4-D05 | Documents used | Document | in build: Yes P0
 > Sample: Bank A - 3000 MT @ 0.45% confirmation, Funding Code FC-XXXX, Tenor 180 days
 
-- **Requirement:** The system shall read a bank quote of the shape shown in the scope sample (bank, quantity, confirmation percentage, funding code, tenor in days) into the matching fields.
+- **Requirement:** The system shall read a quote with the values of the scope sample (bank, confirmation percentage, funding code) into the matching fields of the LC line. Quantity and tenor come from the line.
 - **Business rules:**
   - Sample quote: Bank A, 3000 MT at 0.45% confirmation, Funding Code FC-XXXX, Tenor 180 days. (S4-D05)
 - **Acceptance criteria:**
-  - Given a test reply with the scope sample terms, when it is read, then Bank Name shows Bank A, allocated quantity 3000 MT, confirmation cost 0.45%, funding code FC-XXXX and tenor 180 days.
-  - Given the same test reply, when the confirmation cost is shown in the comparison and passed to the LC step, then it keeps the same value and scale as the bank wrote it.
+  - Given a quote email with a confirmation bank, the rate 0.45% and the funding code FC-XXXX for an LC line of 3,000 MT, when it is read, then the line shows that bank, 0.45% and FC-XXXX, and keeps its 3,000 MT and its 180 days from the LC plan.
+  - Given the same quote, when the confirmation cost is shown and passed to the LC step, then it keeps the value as it was written.
 - **Assumptions:**
-  - Default for Q-S4-F04-1: The confirmation cost is stored as a percent per year, as the real bank quotes give it, and is also shown in basis points. If a bank quotes it another way, Treasury records the per-year figure and notes the original wording in the quote's remarks text.
-  - Default for Q-S4-F03-1: The funding code is recorded as the bank writes it and is never created by the system, and a bank line without one cannot be approved. It is read from the quote email or typed by Treasury, as free text with no fixed format.
+  - Default for Q-S4-F04-1: The rate of each part is stored as it was written, for example 'SOFR + 0.90%'. The confirmation cost in percent per year is taken from the rate of the confirmation part; basis points are turned into percent.
+  - Default for Q-S4-F03-1: The funding code is recorded as finance or the bank writes it and is never created by the system. It is read from the quote email or typed, as free text with no fixed format. A line can get the go-ahead without one, because the three-part quote of 18 December 2026 does not name it.
 - **Open questions:**
   - Q-S4-F04-1: How is the confirmation cost expressed and stored: as a percent or in basis points, per year or for the full tenor? The real quotes give a confirmation rate per year with a minimum charge.
   - Q-S4-F03-1: What is the funding code in Emami's process, which document carries it (the quote email, a separate Funding Code Confirmation, or another letter), and what does a real one look like? The scope shows only the example 'FC-XXXX'.
@@ -2069,36 +2081,35 @@
 ### S4-F01 | Key field | Field | in build: Yes P0
 > Bank Name [Per nominated bank]
 
-- **Requirement:** The system shall record the bank for each line of the allocation, chosen from the Bank Master.
+- **Requirement:** The system shall record the LC bank of each LC line as a bank of the Bank Master. A name in the plan that is not clearly one bank of the master is kept as written until a user chooses the bank.
 - **Business rules:**
   - Bank Name is captured per nominated bank. (S4-F01)
   - The bank list is pre-configured by the client. (S4-M01)
   - The Bank Master holds RFQ templates, contact emails and document templates per bank. (P-M14)
 - **Acceptance criteria:**
-  - Given the Bank Master holds the client's banks, when Treasury adds a line to the allocation, then the bank is chosen from that list.
-  - Given a bank that is not in the Bank Master, when Treasury tries to add it to an allocation, then the system does not accept it as free text.
+  - Given the plan names a bank that is in the Bank Master, when the version is read, then the line is linked to that bank.
+  - Given the plan names a bank that is not in the Bank Master, when the version is read, then the line shows the name as written and waits for the bank.
 - **Assumptions:**
   - Bank list pre-configured by the client (S4-M01, P-M14).
-  - Default for Q-S4-A03-1: One RFQ goes to each bank on the allocation, and that bank is the one that will issue the LC for the tranche, as Step 5 uses it (S5-F07). The system does not request quotes from other banks (for example a confirming or reimbursing bank); Treasury may note such a quote in the remarks text of that line's quote.
+  - Default for Q-S4-A03-1: Finance asks the banks from the system: it chooses the LC lines, the bank and the parts, sees the email and sends it (decision D35). A quote has up to three parts (confirmation, interim funding and RA funding), each possibly from a different bank (decision D34). An administrator can switch this off; then the system asks the finance address for the quote, and finance gets it outside the system.
 - **Open questions:**
   - Q-S4-A03-1: Which banks receive an RFQ? The scope sends one RFQ to each bank in Treasury's allocation. In the real sample, the confirmation quote came from the seller's nominated confirming bank and the funding quote from a London reimbursing bank (process map section 7, A1). Is the bank in the allocation the issuing bank, the confirming bank or the reimbursing bank, and does one allocation line need more than one quote?
 
 ### S4-F02 | Key field | Field | in build: Yes P0
 > Allocated Quantity [MT (must equal contract qty)]
 
-- **Requirement:** The system shall record the allocated quantity in MT for each bank line, and the bank lines together shall equal the contract quantity.
+- **Requirement:** The system shall record the quantity in MT of each LC line, and the LC lines of a contract together shall be within the contract quantity plus or minus its tolerance.
 - **Business rules:**
-  - Allocated Quantity is in MT and must equal the contract quantity. (S4-F02)
-  - Bank-wise allocated quantity must total the contract quantity. (PM R8)
+  - The LC lines of a contract together are within the contract quantity plus or minus its tolerance. (PM R8)
 - **Exceptions:**
   - The contract allows 2% more or less at the seller's option. - Open question Q9
   - The contract ships on more than one vessel. - Open question Q-S4-A02-1
 - **Acceptance criteria:**
-  - Given a 5,000 MT contract, when Treasury enters 1,000 MT for one bank and 4,000 MT across the others, then each line shows its quantity in MT and the allocation is accepted.
-  - Given the same contract, when the lines total less or more than 5,000 MT, then the system does not accept the allocation for approval.
+  - Given a 5,000 MT contract, when one LC line has 1,000 MT and another 4,000 MT, then each line shows its quantity and the total is right.
+  - Given the same contract, when the lines total 4,000 MT, then the trade screen names the total and the allowed range, and the final LC documents cannot be made.
 - **Assumptions:**
-  - Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.
-  - Default for Q-S4-A02-1: For a contract shipped on more than one vessel, Treasury enters the quantity for each vessel's Financing Request, and the requests together must stay within the contract quantity plus tolerance. With one vessel, the bank split totals the contract quantity within its tolerance (Q9).
+  - Default for Q9: The LC lines of a contract together must be within the contract quantity plus or minus the contract tolerance.
+  - Default for Q-S4-A02-1: Each LC line can name its own vessel. The LC lines of a contract together must be within the contract quantity plus or minus its tolerance, on whatever vessels they are (decision D31).
 - **Open questions:**
   - Q9: Does the bank split have to equal the contract quantity exactly, or may it use the 2% tolerance?
   - Q-S4-A02-1: When one contract is shipped on more than one vessel (the sample contract allows part shipment), must the bank split of each Financing Request total the full contract quantity, or only the quantity on that vessel?
@@ -2106,19 +2117,19 @@
 ### S4-F03 | Key field | Field | in build: Yes P0
 > Funding Code [Bank-issued code]
 
-- **Requirement:** The system shall record the funding code the bank issues for each bank line, as the bank wrote it, and shall not create funding codes itself.
+- **Requirement:** The system shall record the funding code of each LC line as finance or the bank wrote it, and shall not create funding codes itself.
 - **Business rules:**
   - The funding code is a bank-issued code. (S4-F03)
-  - Funding code comes from the approved financing quote and flows to the LC. (PM R12)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
 - **Exceptions:**
   - The bank's reply carries no funding code. - Treasury edits before approval (S4-A06); Open question Q-S4-F03-1.
 - **Acceptance criteria:**
-  - Given a bank reply with a funding code, when it is read, then the funding code is stored as the bank wrote it against that bank's line.
-  - Given an approved allocation, when the LC draft for that bank is created, then the LC draft shows the same funding code.
+  - Given a quote email with a funding code, when it is read, then the code is stored on the LC line as it was written.
+  - Given a line with a funding code and the go-ahead, when its LC documents are made, then the LC draft shows the same funding code.
 - **Exclusions:**
   - No validation of the funding code against bank statements (P-X13).
 - **Assumptions:**
-  - Default for Q-S4-F03-1: The funding code is recorded as the bank writes it and is never created by the system, and a bank line without one cannot be approved. It is read from the quote email or typed by Treasury, as free text with no fixed format.
+  - Default for Q-S4-F03-1: The funding code is recorded as finance or the bank writes it and is never created by the system. It is read from the quote email or typed, as free text with no fixed format. A line can get the go-ahead without one, because the three-part quote of 18 December 2026 does not name it.
 - **Open questions:**
   - Q-S4-F03-1: What is the funding code in Emami's process, which document carries it (the quote email, a separate Funding Code Confirmation, or another letter), and what does a real one look like? The scope shows only the example 'FC-XXXX'.
 - **Conflicts:** The objective S4-O01 says this step "generates funding codes"; field S4-F03 says the funding code is bank-issued. For the build, S4-F03 wins: the system captures the funding code from the bank and never creates one.
@@ -2126,7 +2137,7 @@
 ### S4-F04 | Key field | Field | in build: Yes P0
 > Confirmation Cost [% (basis points)]
 
-- **Requirement:** The system shall record the confirmation cost quoted by each bank and keep it in the same currency as the LC.
+- **Requirement:** The system shall record the confirmation cost of each LC line as the rate of the confirmation part, as it was written, and work out its percent per year.
 - **Business rules:**
   - Confirmation Cost is captured as % (basis points). (S4-F04)
   - Confirmation cost currency is the same as the LC currency; no multi-currency LC. (PM R15)
@@ -2134,14 +2145,14 @@
 - **Exceptions:**
   - The bank quotes a rate per year with a minimum charge. - Open questions Q-S4-F04-1 and Q17
 - **Acceptance criteria:**
-  - Given the scope sample '0.45% confirmation', when it is captured, then the stored value reads 0.45 percent and keeps that scale on the comparison, on the LC draft and in MIS.
-  - Given a quote is captured, then the confirmation cost has no currency of its own different from the LC currency.
+  - Given the rate '0.45% p.a.', when it is captured, then the line shows it as written, and the LC draft and MIS show 0.45 percent.
+  - Given the rate '45 bps', when it is captured, then the LC draft and MIS show 0.45 percent.
 - **Exclusions:**
   - Multi-currency LC or multi-currency financing computations (P-X11).
   - No validation of confirmation cost against bank statements (P-X13).
 - **Assumptions:**
-  - Default for Q-S4-F04-1: The confirmation cost is stored as a percent per year, as the real bank quotes give it, and is also shown in basis points. If a bank quotes it another way, Treasury records the per-year figure and notes the original wording in the quote's remarks text.
-  - Default for Q17: Not built as fields. A handling charge or a minimum charge may be noted in the quote's remarks text.
+  - Default for Q-S4-F04-1: The rate of each part is stored as it was written, for example 'SOFR + 0.90%'. The confirmation cost in percent per year is taken from the rate of the confirmation part; basis points are turned into percent.
+  - Default for Q17: Not built as fields. The rate text of a quote part can hold such a charge as the bank wrote it.
 - **Open questions:**
   - Q-S4-F04-1: How is the confirmation cost expressed and stored: as a percent or in basis points, per year or for the full tenor? The real quotes give a confirmation rate per year with a minimum charge.
   - Q17: Should the financing quote capture handling charge per claim and minimum confirmation charge, which the real bank quotes carry but the scope fields do not?
@@ -2149,41 +2160,41 @@
 ### S4-F05 | Key field | Field | in build: Yes P0
 > Tenor [Days]
 
-- **Requirement:** The system shall record the tenor in days for each bank's quote and pass it to the LC step.
+- **Requirement:** The system shall take the tenor in days of each LC from the payment type of its LC line and pass it to the LC step.
 - **Business rules:**
   - Tenor is captured in days. (S4-F05)
   - The SWIFT LC draft field 42C (draft at) takes the tenor from the financing terms. (PM section 6 Step 5)
 - **Acceptance criteria:**
-  - Given a bank quote for a tenor of 180 days, when it is read, then the tenor is stored as 180 days against that bank.
-  - Given Treasury edits the tenor before approval, when the LC draft is created, then it carries the edited tenor.
+  - Given an LC line with the payment type 180 days, when its LC draft is shown, then the tenor is 180 days.
+  - Given a line with the payment type CAD, when the trade is opened, then the line has no LC draft and needs no go-ahead.
 
 ### S4-F06 | Key field | Field | in build: Yes P0
 > Margin / Spread [%]
 
-- **Requirement:** The system shall record the margin or spread in percent for each bank's quote.
+- **Requirement:** The system shall record the margin or spread as part of the rate text of each quote part, as it was written.
 - **Business rules:**
   - Margin / Spread is captured in %. (S4-F06)
-  - Margin is one of the values extracted from the bank reply. (S4-A04)
+  - The quote has up to three parts (confirmation, interim funding, RA funding), each possibly from a different bank. (D34)
 - **Acceptance criteria:**
-  - Given a bank reply that states a spread, when it is read, then the spread is stored in percent against that bank and shown in the comparison.
-  - Given a bank reply with no spread, when Treasury opens the comparison, then the spread is empty for that bank and no value is filled in.
+  - Given the rate 'SOFR + 0.90%', when it is read, then the part shows that text unchanged.
+  - Given a quote without one of the three parts, when finance opens the line, then that part is empty and no value is filled in.
 
 ### S4-F07 | Key field | Field | in build: Yes P0
 > Reference Rate [LIBOR / SOFR / Term-SOFR]
 
-- **Requirement:** The system shall record the reference rate each quote is based on, as one of LIBOR, SOFR or Term-SOFR, as the bank quoted it.
+- **Requirement:** The system shall record the reference rate as part of the rate text of each quote part, as the bank quoted it.
 - **Business rules:**
   - Reference Rate values: LIBOR / SOFR / Term-SOFR. (S4-F07)
 - **Exceptions:**
   - A bank quotes against a reference rate not in the list. - Open question Q-S4-F07-1
 - **Acceptance criteria:**
-  - Given a bank quotes a spread over SOFR, when the quote is captured, then the reference rate shows SOFR for that bank.
+  - Given a rate over SOFR, when the quote is captured, then the rate text of that part names SOFR.
   - Given any quote, then the system does not fetch the value of the reference rate from any outside feed.
 - **Exclusions:**
   - Real-time interest rate feeds (S4-X04, P-X05).
 - **Assumptions:**
-  - Default for Q-S4-F07-1: Yes. Besides LIBOR, SOFR and Term-SOFR, Treasury may choose 'Other' and type the rate's name as the bank wrote it.
-  - Default for Q-S4-A04-2: Yes, when the reply states them; both are scope fields (S4-F07, S4-F08). Like every extracted value, they are a proposal that Treasury confirms or edits before approval. A missing value is entered by Treasury.
+  - Default for Q-S4-F07-1: Yes. The reference rate is part of the rate text of each quote part, as the bank wrote it. No list limits it.
+  - Default for Q-S4-A04-2: Yes. The rate of each part and the last valid day are read, and from the rate text also the base rate, the margin, a minimum charge and the number of days. A value that was not read clearly must be checked by finance before the go-ahead.
 - **Open questions:**
   - Q-S4-F07-1: If a bank quotes against a reference rate other than LIBOR, SOFR or Term-SOFR, may Treasury record it, and how?
   - Q-S4-A04-2: S4-A04 names four values to extract from a bank reply (funding code, confirmation cost, tenor, margin). Should the system also read the reference rate and the quote validity date from the reply, or does Treasury enter them?
@@ -2191,17 +2202,18 @@
 ### S4-F08 | Key field | Field | in build: Yes P0
 > Quote Validity [Date]
 
-- **Requirement:** The system shall record the quote validity date for each bank's quote and show it in the comparison.
+- **Requirement:** The system shall record the last valid day of each quote and compare it with today and with the LC date.
 - **Business rules:**
   - Quote Validity is a date. (S4-F08)
 - **Exceptions:**
   - A bank replies after the quote validity date, or the date passes before approval. - Open question Q-S4-F08-1
 - **Acceptance criteria:**
-  - Given a bank quote with a validity date, when it is captured, then the date is shown against that bank in the comparison.
-  - Given a quote whose validity date has passed, when Treasury opens the comparison, then the validity date is shown so Treasury can see it has passed.
+  - Given a quote with a last valid day, when it is captured, then the day is shown on the LC line.
+  - Given a quote that has ended or ends before the LC date, when finance opens the line, then this is shown and the go-ahead is refused.
+  - Given a quote without a last day, when every other value is clear, then finance can give the go-ahead.
 - **Assumptions:**
-  - Default for Q-S4-F08-1: An allocation that uses an expired quote cannot be approved. Treasury must obtain a new quote, or a validity extension from the bank, and record it first.
-  - Default for Q-S4-A04-2: Yes, when the reply states them; both are scope fields (S4-F07, S4-F08). Like every extracted value, they are a proposal that Treasury confirms or edits before approval. A missing value is entered by Treasury.
+  - Default for Q-S4-F08-1: Finance cannot give the go-ahead on a quote that has ended or that ends before the LC date. A new quote or a new last day must be recorded first. A quote without a last day has no end date (decision D43).
+  - Default for Q-S4-A04-2: Yes. The rate of each part and the last valid day are read, and from the rate text also the base rate, the margin, a minimum charge and the number of days. A value that was not read clearly must be checked by finance before the go-ahead.
 - **Open questions:**
   - Q-S4-F08-1: What should happen when a quote's validity date has passed before Treasury approves it: may Treasury still approve it, or must a new quote be requested?
   - Q-S4-A04-2: S4-A04 names four values to extract from a bank reply (funding code, confirmation cost, tenor, margin). Should the system also read the reference rate and the quote validity date from the reply, or does Treasury enter them?
@@ -2209,37 +2221,39 @@
 ### S4-F09 | Key field | Field | in build: Yes P0
 > Total Allocated Quantity [MT]
 
-- **Requirement:** The system shall show the total allocated quantity in MT as the sum of the bank lines, and compare it with the contract quantity.
+- **Requirement:** The system shall show the total quantity in MT of the LC lines of a trade and compare it with the contract quantity and its tolerance.
 - **Business rules:**
   - Total Allocated Quantity is in MT. (S4-F09)
-  - Bank-wise allocated quantity must total the contract quantity. (PM R8)
+  - The LC lines of a contract together are within the contract quantity plus or minus its tolerance. (PM R8)
 - **Exceptions:**
   - The contract tolerance would allow a total above or below the contract quantity. - Open question Q9
 - **Acceptance criteria:**
-  - Given bank lines of 3,000, 4,000 and 3,000 MT, when Treasury views the allocation, then the total allocated quantity shows the sum of the three lines.
-  - Given Treasury changes one bank line, when the change is made, then the total allocated quantity updates to the new sum.
+  - Given LC lines of 3,000, 4,000 and 3,000 MT, when a user opens the trade, then the total shows 10,000 MT.
+  - Given a user changes the quantity of one line, when the change is saved, then the total shows the new sum.
 - **Assumptions:**
-  - Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.
+  - Default for Q9: The LC lines of a contract together must be within the contract quantity plus or minus the contract tolerance.
 - **Open questions:**
   - Q9: Does the bank split have to equal the contract quantity exactly, or may it use the 2% tolerance?
 
 ### S4-F10 | Key field | Field | in build: Yes P0
 > Linked Contract Ref / Vessel [Foreign keys]
 
-- **Requirement:** The system shall link each Financing Request to exactly one contract and one vessel.
+- **Requirement:** The system shall link each LC line to at most one trade and one vessel of that trade.
 - **Business rules:**
   - Linked Contract Ref / Vessel are foreign keys. (S4-F10)
-  - One financing request per contract and vessel combination. (PM R7)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
+  - Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3. (D33)
 - **Exceptions:**
-  - The seller substitutes another vessel after the Financing Request exists. - Open question Q-S4-M04-1
-  - A revised contract arrives after the Financing Request exists. - Open question Q5
+  - The seller substitutes another vessel after the LC lines have their quotes. - Open question Q-S4-M04-1
+  - A revised contract arrives after the LC lines have their quotes. - Open question Q5
 - **Acceptance criteria:**
-  - Given a Financing Request, when Treasury opens it, then the linked contract reference and vessel name are shown and open their records.
-  - Given one contract with two approved vessels, when both vessels are approved, then there are two Financing Requests, one for each contract and vessel combination.
+  - Given an LC line of a trade, when a user opens it, then the trade and the vessel are shown.
+  - Given a contract with two vessels, when a user chooses the vessel of a line, then only the vessels of that trade can be chosen.
+  - Given a line is moved to another trade, when the change is saved, then its quote goes with it, and its old LC draft is kept as cancelled.
 - **Assumptions:**
-  - Default for Q-S4-M04-1: The first request is closed as 'vessel substituted' and kept with its RFQs and quotes for the record. A new request is created when the substitute vessel is approved, and Treasury decides whether to send new RFQs.
+  - Default for Q-S4-M04-1: The LC line stays and keeps its quote and go-ahead. Only the LC documents are removed, and they are made again with the new vessel.
   - Default for Q5: A revised contract is held as a possible revision and never replaces the current one on its own; when a user accepts it, Step 2 and every later step for that trade are reopened.
-  - Default for Q-S4-A02-1: For a contract shipped on more than one vessel, Treasury enters the quantity for each vessel's Financing Request, and the requests together must stay within the contract quantity plus tolerance. With one vessel, the bank split totals the contract quantity within its tolerance (Q9).
+  - Default for Q-S4-A02-1: Each LC line can name its own vessel. The LC lines of a contract together must be within the contract quantity plus or minus its tolerance, on whatever vessels they are (decision D31).
 - **Open questions:**
   - Q-S4-M04-1: If the seller substitutes another vessel ('obn or sub') after a Financing Request exists for the first vessel, what happens to that request, its RFQs and its quotes: are they moved to the new vessel, closed, or kept?
   - Q5: When a revised contract arrives, does it replace the earlier one, and what happens to approvals already given?
@@ -2248,88 +2262,95 @@
 ### S4-A01 | Expected automation | Requirement | in build: Yes P0
 > On vessel nomination approval, system auto-creates a Financing Request linked to contract & vessel.
 
-- **Requirement:** The system shall create a Financing Request linked to the contract and the vessel when the vessel nomination is approved.
+- **Requirement:** The system shall make the LC lines from finance's LC plan and offer each free line on the trades of its supplier and commodity. No Financing Request is created.
 - **Business rules:**
-  - On vessel nomination approval, the system auto-creates a Financing Request linked to contract and vessel. (S4-A01)
-  - One financing request per contract and vessel combination. (PM R7)
-  - One financing request per contract / vessel combination. (P-M20)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
+  - Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3. (D33)
 - **Exceptions:**
-  - The nomination is approved before the contract is confirmed. - Open question Q-S4-A01-1
   - The seller substitutes another vessel ('obn or sub'). - Open question Q-S4-M04-1
 - **Acceptance criteria:**
-  - Given a confirmed contract and a nominated vessel, when the user approves the vessel, then one Financing Request linked to that contract and vessel is created and recorded in the audit trail.
-  - Given a Financing Request exists for a contract and vessel, when the same vessel is approved again for that contract, then no second Financing Request is created.
+  - Given a free LC line of a supplier, when a user opens a trade of that supplier, then the line is offered there and can be linked with one action.
+  - Given a line is already linked to a trade, when another trade of the same supplier is opened, then the line is not offered there.
 - **Assumptions:**
-  - One financing request per contract / vessel combination (S4-M04, P-M20).
-  - Default for Q-S4-A01-1: The Financing Request is created only when both the contract (Step 2) and the vessel (Step 3) are approved. Because Step 3 can only be approved after Step 2 (Q6), this is the moment the vessel is approved.
+  - One LC for each line of finance's LC plan (S4-M04, P-M20, D31).
+  - Default for Q-S4-A01-1: No Financing Request is created. The financing of a trade is its LC lines, and finance works on them at any time, also while Steps 1 to 3 are open (decisions D31 and D33). Only the final LC documents wait for Steps 2 and 3.
   - Default for Q6: A nomination that arrives first is stored, linked when possible and may be reviewed, but Step 3 can only be approved after Step 2 is approved.
-  - Default for Q-S4-M04-1: The first request is closed as 'vessel substituted' and kept with its RFQs and quotes for the record. A new request is created when the substitute vessel is approved, and Treasury decides whether to send new RFQs.
+  - Default for Q-S4-M04-1: The LC line stays and keeps its quote and go-ahead. Only the LC documents are removed, and they are made again with the new vessel.
 - **Open questions:**
   - Q-S4-A01-1: The scope creates the Financing Request when the vessel is approved (S4-A01), but the current workflow sends the approved contract and vessel together (S4-W01), and a nomination can arrive before the contract. If the vessel is approved before the contract is confirmed, should the Financing Request be created at once, or only when both are approved?
   - Q6: A nomination may arrive before the contract. Should it wait and link when the contract arrives?
   - Q-S4-M04-1: If the seller substitutes another vessel ('obn or sub') after a Financing Request exists for the first vessel, what happens to that request, its RFQs and its quotes: are they moved to the new vessel, closed, or kept?
+- **Conflicts:** The scope says the approval of the vessel creates a Financing Request. Decision D31 (Final, meeting of 18 December 2026) changed this. D31 wins for the build.
 
 ### S4-A02 | Expected automation | Requirement | in build: Yes P0
 > Treasury user enters bank-wise allocation in UI (validated to total = contract qty).
 
-- **Requirement:** The system shall let a Treasury user enter the bank-wise allocation on the Financing Request and shall check that the total equals the contract quantity.
+- **Requirement:** The system shall read each new version of finance's LC plan by itself, apply what changed, and ask a user when it must not decide. A user of Trade, Treasury or Finance can correct a line until it is given to the bank.
 - **Business rules:**
-  - Treasury user enters bank-wise allocation in UI, validated to total = contract quantity. (S4-A02)
-  - Bank-wise allocated quantity must total the contract quantity. (PM R8)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
+  - A line can change in every value until the application is given to the bank; then it is locked. Every change is in the history. (D32)
+  - The LC lines of a contract together are within the contract quantity plus or minus its tolerance. (PM R8)
   - Banks come from the Bank Master pre-configured by the client. (P-M14)
 - **Exceptions:**
   - The contract has a 2% tolerance. - Open question Q9
   - The contract ships on more than one vessel. - Open question Q-S4-A02-1
 - **Acceptance criteria:**
-  - Given a Financing Request for a 5,000 MT contract, when Treasury enters bank lines that total 5,000 MT, then the allocation is saved as valid.
-  - Given the same request with a contract tolerance of 2%, when the bank lines total less than 4,900 MT or more than 5,100 MT, then the system names the allowed range and the allocation cannot be submitted or approved.
-  - Given a user who is not a Treasury user, when they open the Financing Request, then they cannot enter or change the allocation.
-  - Given a contract with two approved vessels, when Treasury submits the allocation, then each vessel's Financing Request has its own quantity, its bank lines total that quantity, and the vessels together are not above the contract quantity plus tolerance; otherwise the system refuses and names the vessel and the numbers.
-  - Given two vessels that together carry less than the contract quantity, when Treasury submits the allocation, then it is accepted, because the rest may ship on a later vessel.
-  - Given a contract with one approved vessel, when Treasury enters a quantity for that vessel, then the system refuses it, because the bank split of one vessel totals the contract quantity.
+  - Given a new version of the plan with another quantity for a line, when it is read, then the line has the new quantity, and the change list shows the old and the new one.
+  - Given a person changed a value of a line, when a new version says something else, then the line keeps the person's value and the system asks which one to use.
+  - Given a value that was read with a low confidence, when the version is read, then the line is not changed and the system asks.
+  - Given a line is missing in a new version, when the version is read, then the line stays and the system asks if it should be removed.
+  - Given a line was given to the bank, when a new version has other values for it, then the line does not change and the change list says why.
+  - Given a user of Audit or Import-Export, when they try to change a line, then the system refuses.
+  - Given a user of the Trade team, when they try to change the LC date, then the system refuses, because only finance sets it.
+  - Given notes, totals or a hidden sheet in the file, when it is read, then none of them becomes an LC line, and the rows that were not read are named.
+  - Given two people change the plan at the same moment, when both save, then one waits for the other and no change is lost.
 - **Assumptions:**
-  - Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.
-  - Default for Q-S4-A02-1: For a contract shipped on more than one vessel, Treasury enters the quantity for each vessel's Financing Request, and the requests together must stay within the contract quantity plus tolerance. With one vessel, the bank split totals the contract quantity within its tolerance (Q9).
-  - Default for Q-S4-A06-1: One approval level: a user with change rights on the financing area enters the allocation, and a different user with the same rights approves it, as for the LC pack (Q10).
+  - Default for Q9: The LC lines of a contract together must be within the contract quantity plus or minus the contract tolerance.
+  - Default for Q-S4-A02-1: Each LC line can name its own vessel. The LC lines of a contract together must be within the contract quantity plus or minus its tolerance, on whatever vessels they are (decision D31).
+  - Default for Q-S4-A06-1: One level: a user of Treasury or Finance gives the go-ahead for each LC line (decision D34). The final quote email of such a user is the go-ahead itself (decision D41). No second person is asked for.
 - **Open questions:**
   - Q9: Does the bank split have to equal the contract quantity exactly, or may it use the 2% tolerance?
   - Q-S4-A02-1: When one contract is shipped on more than one vessel (the sample contract allows part shipment), must the bank split of each Financing Request total the full contract quantity, or only the quantity on that vessel?
   - Q-S4-A06-1: Is Treasury approval given by one person, or does a second person have to check it? Which Treasury users may enter the allocation, and which may approve it?
+- **Conflicts:** The scope says a Treasury user enters the allocation in the UI. Decision D31 (Final, meeting of 18 December 2026) changed this. D31 wins for the build.
 
 ### S4-A03 | Expected automation | Requirement | in build: Yes P0
 > System generates and sends RFQ emails to nominated banks using configured templates.
 
-- **Requirement:** The system shall generate an RFQ email for each bank in the allocation from that bank's configured template and send it from the shared trade mailbox.
+- **Requirement:** The system shall never email a bank by itself. Finance chooses the LC lines, the bank and the parts, sees the email, and sends it from the shared trade mailbox.
 - **Business rules:**
-  - The system generates and sends RFQ emails to nominated banks using configured templates. (S4-A03)
+  - No email goes to a bank by itself: finance sees it and sends it. Asking banks is on from the start, and an administrator can switch it off. (D34, D35)
   - Outbound RFQ email is sent through Microsoft Graph Mail.Send from the shared mailbox. (D17)
   - Mail is read and sent through Microsoft Graph on the shared trade mailbox; no IMAP. (D19)
   - The Bank Master holds the RFQ email templates and contact emails. (P-M14)
 - **Exceptions:**
-  - A bank in the allocation has no RFQ template or contact address in the Bank Master. - Open question Q-S4-M01-1
+  - A bank has no RFQ text or contact address in the Bank Master while the option to ask banks is on. - Open question Q-S4-M01-1
 - **Acceptance criteria:**
-  - Given an allocation across three banks, each with a template and contact address in the Bank Master, when Treasury sends the RFQs, then three emails leave the shared trade mailbox, one to each bank, each filled from that bank's own template, else the shared one, with its allocated quantity and the contract and vessel.
-  - Given the mailbox fails to send the RFQ to one bank, when Treasury views the Financing Request, then that RFQ is not shown as sent.
-  - Given RFQs have been sent, when the audit trail is opened, then each sent RFQ is listed with the bank and the time.
+  - Given the option to ask banks is off, when anyone tries to send a request to a bank, then the server refuses.
+  - Given the option is on, when a user who is not of Treasury or Finance tries to ask a bank, then the system refuses.
+  - Given the option is on, when finance sends the email it has seen, then it goes to the address of that bank in the Bank Master only, with its own reference in the subject.
+  - Given the mailbox fails to send the email, when finance opens the line, then the request shows as failed with the reason.
+  - Given two complete LC lines of a trade, when finance asks a bank for both, then one email goes out and each line has its request.
+  - Given a text with a field that was not filled, when finance presses send, then nothing is sent and the field is named.
 - **Exclusions:**
   - Direct bank API integration for live financing quotes; RFQs go by email only (S4-X01, P-X03).
 - **Assumptions:**
   - Bank list and RFQ templates pre-configured by the client (S4-M01, P-M14).
-  - Default for Q-S4-A03-1: One RFQ goes to each bank on the allocation, and that bank is the one that will issue the LC for the tranche, as Step 5 uses it (S5-F07). The system does not request quotes from other banks (for example a confirming or reimbursing bank); Treasury may note such a quote in the remarks text of that line's quote.
-  - Default for Q-S4-W03-1: A user with change rights on the financing area (Treasury and Finance, as in the current role matrix, Q14) prepares and sends the RFQs and approves the quotes.
-  - Default for Q-S4-M01-1: Each bank's RFQ email template and contact addresses are kept in the Bank Master, and no RFQ can be sent to a bank until both are there. The data comes from Emami and is maintained by Finance as admin (Q14). No template is invented by the build, and the screen says what is missing.
+  - Default for Q-S4-A03-1: Finance asks the banks from the system: it chooses the LC lines, the bank and the parts, sees the email and sends it (decision D35). A quote has up to three parts (confirmation, interim funding and RA funding), each possibly from a different bank (decision D34). An administrator can switch this off; then the system asks the finance address for the quote, and finance gets it outside the system.
+  - Default for Q-S4-W03-1: Only Treasury or Finance can send a request to a bank, after seeing the email (decision D35). While asking banks is switched off, the system asks the finance address once by email for the quote of a complete line (decision D34).
+  - Default for Q-S4-M01-1: Each bank's contact address and its own RFQ text, if it has one, are kept in the Bank Master, beside one shared text. A new installation has a first wording for the shared text, which an administrator can change. No email can be sent to a bank without an address and a text, and the screen says what is missing.
 - **Open questions:**
   - Q-S4-A03-1: Which banks receive an RFQ? The scope sends one RFQ to each bank in Treasury's allocation. In the real sample, the confirmation quote came from the seller's nominated confirming bank and the funding quote from a London reimbursing bank (process map section 7, A1). Is the bank in the allocation the issuing bank, the confirming bank or the reimbursing bank, and does one allocation line need more than one quote?
   - Q-S4-W03-1: The scope says Treasury drafts and sends the RFQs (S4-W03). In the real sample, Emami Finance asked the banks for the quotes (process map section 7, A1). In the build, who sends the RFQs and who may approve the quotes: Treasury, Finance, or both?
   - Q-S4-M01-1: Which RFQ email template and which contact addresses does each bank use, what does each template contain, and who in Emami keeps them up to date in the Bank Master?
-- **Conflicts:** Proposal exclusion P-X20 lists outbound email as out of scope. Decision D17 (Final) puts outbound RFQ email in the build, sent through Microsoft Graph from the shared mailbox. D17 wins for the build.
+- **Conflicts:** Proposal exclusion P-X20 lists outbound email as out of scope. Decision D17 (Final) puts outbound RFQ email in the build, sent through Microsoft Graph from the shared mailbox. D17 wins for the build. The scope says the system sends RFQ emails to the nominated banks. Decision D34 (Final, meeting of 18 December 2026) changed this. D34 wins for the build. Finance sends the request from the system after seeing it (D35).
 
 ### S4-A04 | Expected automation | Requirement | in build: Yes P0
 > Banks reply via email; system OCR/parser extracts funding code, confirmation cost, tenor, margin and posts to UI.
 
-- **Requirement:** The system shall read each bank's reply from the trade mailbox, link it to the Financing Request and bank it answers, extract the funding code, confirmation cost, tenor and margin, and show them on the Financing Request.
+- **Requirement:** The system shall read the quote email of finance, or a bank's reply to a request of the system, find its LC line, and fill the three parts, the last valid day and the funding code.
 - **Business rules:**
-  - Banks reply via email; the system OCR/parser extracts funding code, confirmation cost, tenor and margin and posts them to the UI. (S4-A04)
+  - The quote has up to three parts (confirmation, interim funding, RA funding), each possibly from a different bank. (D34)
   - The trade mailbox is the single entry point for bank quote emails. (PM R1)
   - Extraction uses Azure OpenAI with JSON-schema output; Azure AI Document Intelligence for scanned files; pdfplumber for digital PDFs. (D19)
   - Scanned-document extraction is in the build. (D17)
@@ -2337,26 +2358,29 @@
   - A bank does not reply, or replies outside the trade mailbox. - Open question Q-S4-A04-3
   - A bank replies after the quote validity date. - Open question Q-S4-F08-1
   - Quote terms come in a format the parser has not seen. - Treasury reviews and edits before approval (S4-A06, S4-M03).
-  - A bank declines or quotes only part of its allocation. - Treasury edits the allocation (S4-A06); Open question Q-S4-A06-2.
+  - A bank declines or quotes only part of a line. - A user changes the line (S4-A06); Open question Q-S4-A06-2.
 - **Acceptance criteria:**
-  - Given an RFQ was sent to a bank, when the bank's reply with the terms in the body arrives, then the funding code, confirmation cost, tenor and margin are shown against that bank on the right Financing Request.
-  - Given a bank reply whose terms are in an attached scanned letter, when it arrives, then the terms are extracted from the attachment.
-  - Given two Financing Requests with open RFQs to the same bank, when the bank replies to one, then the quote is linked only to the request it answers.
-  - Given a value cannot be read from the reply, when Treasury opens the request, then that field is empty and no value is guessed.
-  - Given a bank reply linked to the wrong trade, when Treasury links the email to another trade, then its quote moves with it, unless the allocation is already submitted.
-  - Given a bank line with a quantity whose quote has no funding code, confirmation cost, reference rate or validity date, when Treasury submits the allocation, then the system refuses it and names the bank and the missing terms.
-  - Given a later reply of the same bank that names only some terms, when it arrives, then the terms it does not name stay as they were.
+  - Given a quote email of finance that names an LC line, when it arrives, then the parts, the last valid day and the funding code are stored on that line.
+  - Given an answer in the email thread of the request that names no line, when the request was about one line, then the quote is stored on that line.
+  - Given the older email is quoted below the answer, when the answer is read, then only the new values are used.
+  - Given a value that was not read clearly, when finance opens the line, then it is marked to be checked, and the go-ahead waits for it.
+  - Given finance gave the go-ahead or corrected the quote, when a later email of a colleague without the go-ahead right arrives, then the stored quote does not change and the newer email is named beside it.
+  - Given a quote email is taken off its trade, when nobody corrected the quote, then the quote is removed with it.
+  - Given finance asked two banks, when a bank replies to one of two requests, then the reply is stored on the request it answers only.
+  - Given one email with rates that name no LC and several LCs named below them, when it is read, then each of these lines gets the rates.
+  - Given a quote that names a line but another bank, amount or quantity, when it is read, then each difference is shown and the go-ahead waits for a check.
+  - Given a quote that was sent earlier than the stored one, when it arrives later, then nothing changes.
 - **Exclusions:**
   - Direct bank API integration (S4-X01, P-X03).
   - Funding-code and confirmation-cost validation against bank statements (P-X13).
 - **Assumptions:**
   - Banks respond by email in a recognisable format (S4-M02, P-M17).
-  - Default for Q-S4-A04-1: A bank reply is matched by the email thread of the RFQ, else by the RFQ reference in the subject, else Treasury links it or types the quote by hand.
-  - Default for Q-S4-A04-2: Yes, when the reply states them; both are scope fields (S4-F07, S4-F08). Like every extracted value, they are a proposal that Treasury confirms or edits before approval. A missing value is entered by Treasury.
-  - Default for Q-S4-A04-3: Yes, Treasury may enter a quote by hand, and the record shows that it was entered by hand. No reminder is sent. The RFQ list shows, for each bank, the send date and whether a reply has arrived.
-  - Default for Q17: Not built as fields. A handling charge or a minimum charge may be noted in the quote's remarks text.
-  - Default for Q-S4-A06-2: No RFQ is sent on its own. The quotes of banks whose quantity changed are marked 'quantity changed', and Treasury chooses whether to send a new RFQ. Like every RFQ, it is sent only when a user presses send after seeing it.
-  - Default for Q-S4-F08-1: An allocation that uses an expired quote cannot be approved. Treasury must obtain a new quote, or a validity extension from the bank, and record it first.
+  - Default for Q-S4-A04-1: The quote email of finance is matched by the LC line number in it, else by the contract number, else by the email thread of the request, else by LC bank, supplier, vessel, amount and quantity when exactly one line fits. A value in the email that does not fit the line must be checked by finance. Anything else waits in the mailbox for a user. A bank's reply is matched by the reference in the subject or the email thread, and only when it comes from that bank's own email domain.
+  - Default for Q-S4-A04-2: Yes. The rate of each part and the last valid day are read, and from the rate text also the base rate, the margin, a minimum charge and the number of days. A value that was not read clearly must be checked by finance before the go-ahead.
+  - Default for Q-S4-A04-3: Yes, finance may type or correct a quote, and the record shows that it was typed. No reminder is sent by itself. The Trade team can ask finance for the go-ahead by email.
+  - Default for Q17: Not built as fields. The rate text of a quote part can hold such a charge as the bank wrote it.
+  - Default for Q-S4-A06-2: Nothing is sent to a bank by itself. When the terms of a line change, its go-ahead is removed, the open requests to banks are closed, and finance can ask again for the new terms.
+  - Default for Q-S4-F08-1: Finance cannot give the go-ahead on a quote that has ended or that ends before the LC date. A new quote or a new last day must be recorded first. A quote without a last day has no end date (decision D43).
 - **Open questions:**
   - Q-S4-A04-1: How should a bank's reply be matched to its Financing Request: by the reply thread to the RFQ email, by a reference in the subject, or in another way? A bank may have RFQs open for more than one trade at the same time.
   - Q-S4-A04-2: S4-A04 names four values to extract from a bank reply (funding code, confirmation cost, tenor, margin). Should the system also read the reference rate and the quote validity date from the reply, or does Treasury enter them?
@@ -2369,20 +2393,20 @@
 ### S4-A05 | Expected automation | Requirement | in build: Yes P0
 > UI shows side-by-side quote comparison across banks.
 
-- **Requirement:** The system shall show the quotes of all banks for one Financing Request side by side, and shall leave the choice to Treasury.
+- **Requirement:** The system shall show the three parts of the quote together on each LC line. While banks are asked from the system, it shall show their replies side by side for each part and leave the choice to finance.
 - **Business rules:**
-  - UI shows side-by-side quote comparison across banks. (S4-A05)
-  - Treasury reviews, edits if required, and approves the final allocation. (S4-A06)
+  - No email goes to a bank by itself: finance sees it and sends it. Asking banks is on from the start, and an administrator can switch it off. (D34, D35)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
 - **Exceptions:**
   - A bank has not replied yet. - Open question Q-S4-A04-3
 - **Acceptance criteria:**
-  - Given quotes from three banks, when Treasury opens the comparison, then bank, allocated quantity, funding code, confirmation cost, tenor, margin, reference rate and quote validity are shown side by side for all three.
-  - Given Treasury edits a value in one bank's quote, when the comparison is shown again, then it shows the edited value.
-  - Given the comparison is shown, then the system does not pick or rank a bank on its own.
+  - Given two banks replied to the request of a line, when finance opens the line, then the rate of both banks is shown for each part, with the last valid day.
+  - Given finance chooses the reply of one bank for a part, when the choice is saved, then the quote names that bank and rate, and still waits for the go-ahead.
+  - Given the replies are shown, then the system does not pick or rank a bank on its own.
 - **Assumptions:**
-  - Default for Q-S4-A05-1: No total is calculated, because no source gives the formula. The comparison shows each quoted value side by side, and Treasury decides.
-  - Default for Q17: Not built as fields. A handling charge or a minimum charge may be noted in the quote's remarks text.
-  - Default for Q-S4-A04-3: Yes, Treasury may enter a quote by hand, and the record shows that it was entered by hand. No reminder is sent. The RFQ list shows, for each bank, the send date and whether a reply has arrived.
+  - Default for Q-S4-A05-1: No total is calculated, because no source gives the formula. When banks are asked from the system, their rates are shown side by side for each part, and finance chooses.
+  - Default for Q17: Not built as fields. The rate text of a quote part can hold such a charge as the bank wrote it.
+  - Default for Q-S4-A04-3: Yes, finance may type or correct a quote, and the record shows that it was typed. No reminder is sent by itself. The Trade team can ask finance for the go-ahead by email.
 - **Open questions:**
   - Q-S4-A05-1: Should the quote comparison show a total financing cost per bank? If yes, which formula does Treasury use to combine confirmation cost, margin, reference rate and tenor?
   - Q17: Should the financing quote capture handling charge per claim and minimum confirmation charge, which the real bank quotes carry but the scope fields do not?
@@ -2391,25 +2415,27 @@
 ### S4-A06 | Expected automation | Requirement | in build: Yes P0
 > Treasury reviews, edits if required, and approves the final allocation.
 
-- **Requirement:** The system shall let Treasury review and edit the allocation and the quote values, and approve the final allocation. Every edit and the approval shall be recorded.
+- **Requirement:** The system shall let finance check and correct the quote and give the go-ahead for each LC line. Every change and the go-ahead shall be recorded.
 - **Business rules:**
-  - Treasury reviews, edits if required, and approves the final allocation. (S4-A06)
-  - Treasury approves the final allocation before any LC is created. (PM R9)
-  - Bank-wise allocated quantity must total the contract quantity. (PM R8)
-  - Treasury performs final validation before approval. (S4-M03)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
+  - The LC lines of a contract together are within the contract quantity plus or minus its tolerance. (PM R8)
   - Every action is in the audit trail. (PM R17)
 - **Exceptions:**
-  - A bank declines or quotes for only part of its allocation. - Treasury edits the split before approval (S4-A06). A new RFQ is Open question Q-S4-A06-2.
-  - A quote's validity date has passed before approval. - Open question Q-S4-F08-1
+  - A bank declines or quotes for only part of a line. - A user changes the line; see Q-S4-A06-2.
+  - The last valid day of a quote has passed before the go-ahead. - Open question Q-S4-F08-1
 - **Acceptance criteria:**
-  - Given a valid allocation with quotes, when Treasury approves it, then the allocation, funding codes and confirmation costs are saved as approved with the user and the time.
-  - Given Treasury edits an extracted value, when the edit is saved, then the audit trail shows the edit with the user and the time.
-  - Given an allocation whose total does not equal the contract quantity, when Treasury tries to approve, then the approval is refused.
+  - Given a complete line with a valid quote, when finance gives the go-ahead, then it is saved with the user, the time and the LC value it was given for.
+  - Given finance corrects a value that was read from the email, when the change is saved, then the history shows the old and the new value, the user and the time.
+  - Given a line has the go-ahead, when its bank, quantity, rate or payment type changes, then the go-ahead is removed and finance must give it again.
+  - Given a user of Trade, Import-Export or Audit, when they try to give the go-ahead, then the system refuses.
+  - Given a final quote email of a user with the go-ahead right, when every value is clear and fits the line, then the line has the go-ahead, and the screen says that it came by email.
+  - Given the same email from a bank, or from a colleague without the right, when it is read, then no go-ahead is given.
+  - Given a reply of finance that only has the rates of the bank below it, when it is read, then the go-ahead waits for a check.
 - **Assumptions:**
-  - Default for Q-S4-A06-1: One approval level: a user with change rights on the financing area enters the allocation, and a different user with the same rights approves it, as for the LC pack (Q10).
-  - Default for Q-S4-A06-2: No RFQ is sent on its own. The quotes of banks whose quantity changed are marked 'quantity changed', and Treasury chooses whether to send a new RFQ. Like every RFQ, it is sent only when a user presses send after seeing it.
-  - Default for Q-S4-F08-1: An allocation that uses an expired quote cannot be approved. Treasury must obtain a new quote, or a validity extension from the bank, and record it first.
-  - Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.
+  - Default for Q-S4-A06-1: One level: a user of Treasury or Finance gives the go-ahead for each LC line (decision D34). The final quote email of such a user is the go-ahead itself (decision D41). No second person is asked for.
+  - Default for Q-S4-A06-2: Nothing is sent to a bank by itself. When the terms of a line change, its go-ahead is removed, the open requests to banks are closed, and finance can ask again for the new terms.
+  - Default for Q-S4-F08-1: Finance cannot give the go-ahead on a quote that has ended or that ends before the LC date. A new quote or a new last day must be recorded first. A quote without a last day has no end date (decision D43).
+  - Default for Q9: The LC lines of a contract together must be within the contract quantity plus or minus the contract tolerance.
 - **Open questions:**
   - Q-S4-A06-1: Is Treasury approval given by one person, or does a second person have to check it? Which Treasury users may enter the allocation, and which may approve it?
   - Q-S4-A06-2: When a bank declines or quotes for only part of its allocation, Treasury changes the split. Should the system then send a new RFQ to any bank whose quantity was added or changed?
@@ -2419,20 +2445,22 @@
 ### S4-A07 | Expected automation | Requirement | in build: Yes P0
 > Approved allocation, funding codes and confirmation costs are saved against the contract and auto-flow into the LC Application Preparation step.
 
-- **Requirement:** The system shall save the approved allocation, funding codes and confirmation costs against the contract and make them the input for LC Application Preparation.
+- **Requirement:** The system shall use the bank, quantity, funding code and confirmation cost of an LC line with the go-ahead as the input of its LC application.
 - **Business rules:**
-  - Approved allocation, funding codes and confirmation costs are saved against the contract and auto-flow into LC Application Preparation. (S4-A07)
-  - One LC draft per Treasury bank allocation. (PM R10)
-  - Funding code and confirmation cost come from the approved financing quote. (PM R12)
-  - Treasury approves the final allocation before any LC is created. (PM R9)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
+  - One LC draft for each LC line; it exists as soon as the line has a trade and a bank. (D31)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
 - **Exceptions:**
-  - A revised contract arrives after the allocation is approved. - Open question Q5
-  - Treasury needs to change an approved allocation. - Open question Q-S4-A07-1
+  - A revised contract arrives after the go-ahead. - Open question Q5
+  - A line must change after the go-ahead. - Open question Q-S4-A07-1
 - **Acceptance criteria:**
-  - Given an approved allocation, when the user selects 'Create LC' for the contract, then each LC draft is pre-filled with its bank, its tranche quantity, the funding code and the confirmation cost from the approval.
-  - Given an allocation that is saved but not approved, when the user opens LC preparation for the contract, then none of its values are offered to the LC step.
+  - Given a line with the go-ahead, when its LC documents are made, then they carry its bank, quantity, funding code and confirmation cost.
+  - Given a line without the go-ahead, when its final documents are asked for, then the system refuses.
+  - Given an approved quote, when a user moves it to a line of another trade with the same terms, then it stays approved there and the first line has no quote.
+  - Given the other line has another supplier, bank, amount, payment or commodity, when a user moves the quote, then each difference is shown, and the quote stays approved only when finance confirms.
+  - Given the application of one of the two lines was given to the bank, when a user moves the quote, then the system refuses.
 - **Assumptions:**
-  - Default for Q-S4-A07-1: Yes. A user with change rights on the financing area can reopen it, with a reason. Every LC draft made from it is put on hold (it cannot be submitted or sent) and kept, not deleted. After the allocation is approved again, the user remakes the affected drafts.
+  - Default for Q-S4-A07-1: There is no allocation to reopen. An LC line can be changed until the application is given to the bank (decision D32). A change of bank, quantity, rate, currency or payment removes the go-ahead and the LC documents, and Step 4 opens again when it was completed. An approved quote can move to another trade until then and stays approved when finance confirms what is different there (decision D42). Finance can also take the go-ahead back until then.
   - Default for Q5: A revised contract is held as a possible revision and never replaces the current one on its own; when a user accepts it, Step 2 and every later step for that trade are reopened.
 - **Open questions:**
   - Q-S4-A07-1: After Treasury approves the allocation, can it be reopened and changed? If yes, what happens to LC drafts already created from it?
@@ -2441,25 +2469,25 @@
 ### S4-A08 | Expected automation | Requirement | in build: Yes P0
 > Audit trail of allocation, quotes received, and approval captured.
 
-- **Requirement:** The system shall record in the audit trail every allocation entry and change, every RFQ sent, every quote received, every edit and the approval, each with the user and the time.
+- **Requirement:** The system shall record in the audit trail every version of the LC plan, every change of a line, every request and quote, every correction and the go-ahead, each with the user or the system and the time.
 - **Business rules:**
-  - Audit trail of allocation, quotes received and approval is captured. (S4-A08)
+  - Audit trail of the LC plan, quotes received and the go-ahead is captured. (S4-A08)
   - Every action is in the audit trail. (PM R17)
   - Time from vessel approval to LC pack approved is measured from audit trail timestamps. (PM section 10)
 - **Acceptance criteria:**
-  - Given Treasury enters an allocation, sends RFQs, receives two quotes and approves, when the audit trail of the Financing Request is opened, then each of these actions is listed with the user (or the system) and the time.
-  - Given Treasury edits an extracted quote value, when the audit trail is opened, then the edit is listed separately from the extraction.
+  - Given a plan version, a change by a user, a quote email and the go-ahead, when the history of the LC line is opened, then each of these is listed with the user (or the system) and the time.
+  - Given finance corrects a value of the quote, when the audit trail is opened, then the correction is listed separately from the quote that arrived.
 
 ### S4-X01 | Exclusion | Exclusion | in build: No P2
 > Direct bank API integration for live financing quotes
 
-- **Requirement:** The system shall not connect to any bank API for live financing quotes. RFQs and quotes go by email only.
+- **Requirement:** The system shall not connect to any bank API for live financing quotes. Quotes come by email or are typed by finance.
 - **Business rules:**
   - Direct bank API integration for live financing quotes is excluded. (S4-X01)
   - Direct bank API integration is excluded; RFQs go via email only. (P-X03)
   - Only bank API, SWIFT, FX hedging and live rate feeds stay out of Step 4. (D21)
 - **Acceptance criteria:**
-  - Given a Financing Request, then the system offers no connection to a bank system for quotes, and quotes enter only from the trade mailbox or by Treasury's edits.
+  - Given an LC line, then the system offers no connection to a bank system for quotes, and quotes enter only from an email, an uploaded file or by finance typing them.
 - **Exclusions:**
   - Direct bank API integration for live financing quotes (S4-X01, P-X03, P-X19, D21).
 - **Assumptions:**
@@ -2474,7 +2502,7 @@
   - Automatic SWIFT messaging is excluded. (P-X04)
   - SWIFT stays out of the build. (D21)
 - **Acceptance criteria:**
-  - Given a Financing Request at any stage, then the system offers no option to create, send or read a SWIFT message.
+  - Given an LC line at any stage, then the system offers no option to create, send or read a SWIFT message.
 - **Exclusions:**
   - Automatic SWIFT messaging (S4-X02, P-X04, D21).
 
@@ -2487,7 +2515,7 @@
   - FX hedging automation is excluded. (P-X05)
   - FX hedging stays out of the build. (D21)
 - **Acceptance criteria:**
-  - Given a Financing Request or an approved allocation, then the system offers no FX hedging or forward contract function.
+  - Given an LC line or its quote, then the system offers no FX hedging or forward contract function.
 - **Exclusions:**
   - FX hedging automation (S4-X03, P-X05, D21).
 
@@ -2507,16 +2535,16 @@
 ### S4-M01 | Assumption | Assumption | in build: Yes 
 > Bank list and RFQ templates pre-configured by client
 
-- **Requirement:** The build relies on Emami providing, before RFQs can be sent, the bank list with each bank's contact addresses and RFQ email template in the Bank Master. No source says what happens if a template is missing; this is Open question Q-S4-M01-1.
+- **Requirement:** The build relies on Emami providing the bank list. Contact addresses and RFQ texts are needed only while the option to ask banks is on. What happens when one is missing is Open question Q-S4-M01-1.
 - **Business rules:**
   - Bank Master with RFQ email templates, contact emails and document templates per bank is pre-configured by the client. (P-M14)
   - Bank master data is provided by Emami. (D12)
   - Master data is kept in Django admin. (D19)
   - Fresh production admin screens are in the build. (D20)
 - **Acceptance criteria:**
-  - Given Emami has loaded the bank list and RFQ templates, when the team generates a test RFQ for every bank in UAT, then every bank has a contact address and its own or the shared template, and each RFQ is produced with no manual drafting; with no template saved, sending is refused and the message names what is missing.
+  - Given the option to ask banks is on and a bank has no address or no text, when finance asks that bank, then sending is refused and the message names what is missing.
 - **Assumptions:**
-  - Default for Q-S4-M01-1: Each bank's RFQ email template and contact addresses are kept in the Bank Master, and no RFQ can be sent to a bank until both are there. The data comes from Emami and is maintained by Finance as admin (Q14). No template is invented by the build, and the screen says what is missing.
+  - Default for Q-S4-M01-1: Each bank's contact address and its own RFQ text, if it has one, are kept in the Bank Master, beside one shared text. A new installation has a first wording for the shared text, which an administrator can change. No email can be sent to a bank without an address and a text, and the screen says what is missing.
 - **Open questions:**
   - Q-S4-M01-1: Which RFQ email template and which contact addresses does each bank use, what does each template contain, and who in Emami keeps them up to date in the Bank Master?
 - **Conflicts:** Proposal exclusion P-X12 says there is no master data maintenance UI and the client keeps the masters in its source system. Decisions D19 (Django admin for master data), D20 (fresh admin screens) and D13 (admin enters supplier clauses in the Supplier Master) are Final and put master maintenance screens in the build. The decisions win.
@@ -2524,59 +2552,59 @@
 ### S4-M02 | Assumption | Assumption | in build: Yes 
 > Banks respond via email in a recognisable format
 
-- **Requirement:** The build relies on banks replying by email in a format the parser can read. If a reply cannot be read, Treasury reviews and edits the values before approval; whether Treasury may enter a whole quote by hand is Open question Q-S4-A04-3.
+- **Requirement:** The build relies on finance sending its quote emails in a form the system can read. If a value cannot be read, finance checks or types it before the go-ahead.
 - **Business rules:**
   - Bank replies to RFQs arrive by email in a recognizable format (no live bank API). (P-M17)
-  - Treasury reviews, edits if required, and approves. (S4-A06)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
 - **Acceptance criteria:**
-  - Given real replies from each bank in the Bank Master are run in UAT, when the share of extracted fields that Treasury had to edit is measured per bank, then the team can see for which banks the format held.
+  - Given real quote emails of finance are run in UAT, when the share of values that finance had to correct is measured, then the team can see how well the format held.
 - **Assumptions:**
-  - Default for Q-S4-A04-3: Yes, Treasury may enter a quote by hand, and the record shows that it was entered by hand. No reminder is sent. The RFQ list shows, for each bank, the send date and whether a reply has arrived.
+  - Default for Q-S4-A04-3: Yes, finance may type or correct a quote, and the record shows that it was typed. No reminder is sent by itself. The Trade team can ask finance for the go-ahead by email.
 - **Open questions:**
   - Q-S4-A04-3: When a bank does not reply, replies outside the trade mailbox, or replies in a form the system cannot read, may Treasury enter the quote by hand? Should the system remind Treasury about banks that have not replied, and after how long?
 
 ### S4-M03 | Assumption | Assumption | in build: Yes 
 > Treasury performs final validation before approval
 
-- **Requirement:** The build relies on Treasury doing the final check of the allocation and quotes. The system shall not approve an allocation on its own.
+- **Requirement:** The build relies on finance doing the final check of each LC line and its quote. The system shall not give the go-ahead on its own.
 - **Business rules:**
-  - Treasury manually approves bank-wise allocation in the UI before LC creation. (P-M16)
-  - Treasury reviews, edits if required, and approves the final allocation. (S4-A06)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
   - The user confirms every extracted record before it is used downstream (human-in-command). (PM R3)
 - **Acceptance criteria:**
-  - Given any approved allocation, when its audit trail is opened, then the approval was given by a named Treasury user and not by the system.
+  - Given any line with the go-ahead, when its history is opened, then the go-ahead was given by a named user of Treasury or Finance and not by the system.
 - **Assumptions:**
-  - Default for Q-S4-A06-1: One approval level: a user with change rights on the financing area enters the allocation, and a different user with the same rights approves it, as for the LC pack (Q10).
+  - Default for Q-S4-A06-1: One level: a user of Treasury or Finance gives the go-ahead for each LC line (decision D34). The final quote email of such a user is the go-ahead itself (decision D41). No second person is asked for.
 - **Open questions:**
   - Q-S4-A06-1: Is Treasury approval given by one person, or does a second person have to check it? Which Treasury users may enter the allocation, and which may approve it?
 
 ### S4-M04 | Assumption | Assumption | in build: Yes 
 > One financing request per contract / vessel combination
 
-- **Requirement:** The build relies on one Financing Request for each contract and vessel combination. Vessel substitution and contracts on more than one vessel are open questions.
+- **Requirement:** The build relies on one LC for each line of finance's LC plan. A contract can have several lines, also at the same bank or on several vessels.
 - **Business rules:**
-  - One financing request per contract / vessel combination. (P-M20)
-  - One financing request per contract and vessel combination, created when the vessel is approved. (PM R7)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
+  - Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3. (D33)
 - **Exceptions:**
   - The seller substitutes another vessel. - Open question Q-S4-M04-1
   - One contract ships on more than one vessel. - Open question Q-S4-A02-1
 - **Acceptance criteria:**
-  - Given all trades run in UAT, when Financing Requests are listed, then no contract and vessel combination has more than one Financing Request.
+  - Given a contract with two LC lines at the same bank, when Step 5 is opened, then there are two LC drafts, one for each line.
 - **Assumptions:**
-  - Default for Q-S4-M04-1: The first request is closed as 'vessel substituted' and kept with its RFQs and quotes for the record. A new request is created when the substitute vessel is approved, and Treasury decides whether to send new RFQs.
-  - Default for Q-S4-A02-1: For a contract shipped on more than one vessel, Treasury enters the quantity for each vessel's Financing Request, and the requests together must stay within the contract quantity plus tolerance. With one vessel, the bank split totals the contract quantity within its tolerance (Q9).
+  - Default for Q-S4-M04-1: The LC line stays and keeps its quote and go-ahead. Only the LC documents are removed, and they are made again with the new vessel.
+  - Default for Q-S4-A02-1: Each LC line can name its own vessel. The LC lines of a contract together must be within the contract quantity plus or minus its tolerance, on whatever vessels they are (decision D31).
 - **Open questions:**
   - Q-S4-M04-1: If the seller substitutes another vessel ('obn or sub') after a Financing Request exists for the first vessel, what happens to that request, its RFQs and its quotes: are they moved to the new vessel, closed, or kept?
   - Q-S4-A02-1: When one contract is shipped on more than one vessel (the sample contract allows part shipment), must the bank split of each Financing Request total the full contract quantity, or only the quantity on that vessel?
+- **Conflicts:** The scope says there is one financing request for each contract and vessel. Decision D31 (Final, meeting of 18 December 2026) changed this. D31 wins for the build.
 
 ## Step 5: LC Application Preparation (Highest Automation ROI)
 
 ### S5-O01 | Business objective | Objective | in build: Yes P0
 > Prepare the Letter of Credit (LC) application package for bank submission. Converts all trade details into bank-specific LC format with all mandatory declarations. Most effort-heavy step.
 
-- **Requirement:** The system shall prepare the LC application pack for bank submission: one bank-specific pack per Treasury bank tranche, built from the confirmed contract and the approved financing data, with all mandatory declarations. The user reviews each pack and submits it for approval.
+- **Requirement:** The system shall prepare the LC application pack for bank submission: one bank-specific pack for each LC line, built from the confirmed contract and the financing data, with all mandatory declarations. A person checks, prints and gets the documents signed, and gives them to the bank.
 - **Business rules:**
-  - One LC draft is made per Treasury bank allocation. (PM R10)
+  - One LC draft for each LC line; it exists as soon as the line has a trade and a bank. (D31)
   - Each pack follows the issuing bank's own format and document set, which varies by issuing bank. (S5-D09)
   - FEMA declaration, OGL status and insurance value are required on every LC. (PM R13)
   - The user edits only exceptional fields and submits the LC for approval. (PM R14)
@@ -2587,7 +2615,7 @@
   - The LC draft differs from the contract's LC clauses (in the sample: partial shipment and expiry). - Open question Q11
   - The bank's form or template changes. - Open question Q-S5-A05-1
 - **Acceptance criteria:**
-  - Given a confirmed contract and an approved Treasury allocation across three banks (for example 3,000 / 4,000 / 3,000 MT), when the user selects 'Create LC', then the system creates three LC drafts, one per bank, each with that bank's own document set.
+  - Given a confirmed contract with three LC lines at three banks (for example 3,000 / 4,000 / 3,000 MT), when the user opens Step 5, then there are three LC drafts, one for each line, each with that bank's own document set.
   - Given an LC draft with the FEMA declaration, OGL status or insurance value missing, when the user submits it for approval, then the system does not submit it and shows which required item is missing.
   - Given any create, edit or submit action on an LC draft, when it is saved, then the audit trail shows the action, the user and the time.
 - **Exclusions:**
@@ -2595,13 +2623,13 @@
   - Bank API submission (S5-X02)
   - SWIFT generation (S5-X03)
 - **Assumptions:**
-  - Treasury allocation is finalized and approved before LC creation (S5-M06)
+  - Finance gives the go-ahead before the final LC documents (S5-M06, D34)
   - Contract data is available (S5-M07)
   - User performs final validation (S5-M08)
-  - Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it.
+  - Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it. An administrator can switch this check off; it is on at the start.
   - Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything.
   - Default for Q11: Not built. The system does not check the LC draft against the contract's LC terms; the preparer and the approver check them.
-  - Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Drafts already made keep the template they were made with. A draft not yet sent to the bank may be remade by the user with the new template.
+  - Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Documents already made keep the template they were made with. Until the application is given to the bank, the user may make the documents again with the new template.
 - **Open questions:**
   - Q10: Who is the approval authority for the LC pack, and is it one level or more?
   - Q14: Who does what between the Trade team and the Finance team in Step 5?
@@ -2623,7 +2651,7 @@
   - A revised contract replaces an earlier one. - Open question Q5
 - **Acceptance criteria:**
   - Given a contract confirmed in Step 2, when the user opens LC preparation for that contract, then the contract data is shown from the system and no file has to be opened by hand.
-  - Given a contract that has been extracted but not yet confirmed by the user, when the user looks for it in LC preparation, then the system does not offer 'Create LC' for it.
+  - Given a contract that has been extracted but not yet confirmed by the user, when a user asks for the final LC documents, then the system refuses and names Step 2.
 - **Exclusions:**
   - Contract negotiation automation (S2-X01)
 - **Assumptions:**
@@ -2635,22 +2663,22 @@
 ### S5-W02 | Current workflow | Manual step replaced | in build: Yes P0
 > User receives approved bank allocation, funding codes & confirmation costs from Treasury
 
-- **Requirement:** Instead of an email from Treasury, the system shall carry the approved bank-wise allocation, funding codes and confirmation costs saved in Step 4 straight into LC preparation for that contract.
+- **Requirement:** Instead of an email from Treasury, the system shall carry the bank, quantity, funding code and confirmation cost of each LC line straight into its LC draft.
 - **Business rules:**
-  - Approved allocation, funding codes and confirmation costs are saved against the contract and flow into LC Application Preparation. (S4-A07)
-  - Treasury approves the final allocation before any LC is created. (PM R9)
-  - Funding code and confirmation cost come from the approved financing quote. (PM R12)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
+  - One LC draft for each LC line; it exists as soon as the line has a trade and a bank. (D31)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
 - **Exceptions:**
-  - A bank declines or quotes only part of its allocation, so the split must change. - Open question Q-S5-A03-1
+  - A bank declines or quotes only part of a line, so the line must change. - Open question Q-S5-A03-1
 - **Acceptance criteria:**
-  - Given Treasury has approved the allocation for a contract, when the user opens that contract in LC preparation, then each bank's allocated quantity, funding code and confirmation cost is shown as approved by Treasury.
-  - Given the Treasury allocation for a contract is not yet approved, when the user opens LC preparation, then no allocation data is offered for LC creation for that contract.
+  - Given finance gave the go-ahead for an LC line, when a user with the financing right opens its LC draft, then its quantity, funding code and confirmation cost are shown.
+  - Given an LC line without the go-ahead, when a user opens its LC draft, then the draft says that the go-ahead is missing, and its final documents cannot be made.
 - **Exclusions:**
   - Funding-code and confirmation-cost validation against bank statements (P-X13)
 - **Assumptions:**
-  - Treasury allocation is finalized and approved before LC creation (S5-M06)
+  - Finance gives the go-ahead before the final LC documents (S5-M06, D34)
   - Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything.
-  - Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled.
+  - Default for Q-S5-A03-1: The draft follows its LC line. A change of bank, quantity, rate or payment removes the go-ahead, the documents made and the values typed in the draft; the expiry date stays. When a line moves to another trade, the old draft is kept as cancelled and a new one is made. Nothing can be changed after the application is given to the bank (decision D32).
 - **Open questions:**
   - Q14: Who does what between the Trade team and the Finance team in Step 5?
   - Q-S5-A03-1: If Treasury changes an approved allocation after LC drafts exist (for example a bank declines or quotes only part of its share), what happens to the drafts already made?
@@ -2702,26 +2730,26 @@
   - Given an LC draft has been created, when the user opens it, then every field that has a source in the system is already filled and the user does not type it again.
   - Given the user changes a field on the draft, when the change is saved, then the audit trail records the old value, the new value, the user and the time.
 - **Assumptions:**
-  - Default for Q-S5-A08-1: The quantity, price, LC amount, currency, issuing bank, funding code and confirmation cost cannot be edited on the draft; to change them, the earlier step is reopened. Every other field may be edited on the draft, and every edit keeps the old and the new value in the audit trail.
+  - Default for Q-S5-A08-1: The quantity, price, LC amount, currency, issuing bank, funding code and confirmation cost cannot be edited on the draft; they are changed on the LC line or its quote. Every other field may be edited on the draft, and every edit keeps the old and the new value in the audit trail.
 - **Open questions:**
   - Q-S5-A08-1: Which LC draft fields may the user edit, and which must stay as taken from their source (contract, Treasury allocation, financing quote, masters)?
 
 ### S5-W06 | Current workflow | Manual step replaced | in build: Yes P0
 > User identifies issuing bank for each LC tranche (per Treasury allocation)
 
-- **Requirement:** Instead of the user identifying the issuing bank for each tranche, the system shall take the issuing bank of each tranche from the approved Treasury allocation and create one draft for each bank.
+- **Requirement:** Instead of the user identifying the issuing bank for each tranche, the system shall take it from the LC line.
 - **Business rules:**
-  - Issuing Bank Name (per tranche) is taken from the Treasury allocation. (S5-F07)
-  - One LC draft per Treasury bank allocation. (PM R10)
-  - Treasury approves the final allocation before any LC is created. (PM R9)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
+  - One LC draft for each LC line; it exists as soon as the line has a trade and a bank. (D31)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
 - **Exceptions:**
-  - The approved allocation changes after the drafts are made. - Open question Q-S5-A03-1
+  - The LC line changes after its draft is made. - Open question Q-S5-A03-1
 - **Acceptance criteria:**
-  - Given an approved allocation that gives the issuing bank a tranche of 1,000 MT, when the LC drafts are created, then the draft for that tranche names that bank as issuing bank.
-  - Given an approved allocation across two banks, when the drafts are created, then each draft names a different issuing bank and no draft names a bank that is not in the approved allocation.
+  - Given an LC line of 1,000 MT at a bank, when its LC draft is opened, then the draft names that bank as issuing bank.
+  - Given a trade with LC lines at two banks, when Step 5 is opened, then each draft names the bank of its own line and no other bank.
 - **Assumptions:**
-  - Treasury allocation is finalized and approved before LC creation (S5-M06)
-  - Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled.
+  - Finance gives the go-ahead before the final LC documents (S5-M06, D34)
+  - Default for Q-S5-A03-1: The draft follows its LC line. A change of bank, quantity, rate or payment removes the go-ahead, the documents made and the values typed in the draft; the expiry date stays. When a line moves to another trade, the old draft is kept as cancelled and a new one is made. Nothing can be changed after the application is given to the bank (decision D32).
 - **Open questions:**
   - Q-S5-A03-1: If Treasury changes an approved allocation after LC drafts exist (for example a bank declines or quotes only part of its share), what happens to the drafts already made?
 - **Conflicts:** The 9 June proposal Step 5 page says the user selects the issuing bank and the template follows, but the scope says the system splits LC creation per Treasury bank allocation (S5-A03, S5-F07). The scope wins for the build (D21: the build follows the 9 June full scope).
@@ -2739,11 +2767,11 @@
   - The bank's form or template changes. - Open question Q-S5-A05-1
 - **Acceptance criteria:**
   - Given bank A has its templates in the Bank Master, when a draft is created for a tranche with bank A, then every document of that draft uses bank A's templates.
-  - Given the issuing bank of a tranche has no templates in the Bank Master, when 'Create LC' is selected, then the system does not use another bank's templates for that tranche.
+  - Given the issuing bank of a line has no templates in the Bank Master, when its documents are asked for, then the system does not use another bank's templates and names what is missing.
 - **Assumptions:**
   - Number of templates per bank - upto 12 (S5-M04)
-  - Default for Q-S5-A04-1: LC creation stops for that bank's tranche, with a message naming the missing templates. Drafts for the other banks are still made.
-  - Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Drafts already made keep the template they were made with. A draft not yet sent to the bank may be remade by the user with the new template.
+  - Default for Q-S5-A04-1: The documents of that line cannot be made, with a message naming the missing templates. The other lines of the trade are not affected.
+  - Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Documents already made keep the template they were made with. Until the application is given to the bank, the user may make the documents again with the new template.
 - **Open questions:**
   - Q-S5-A04-1: What should the system do when the issuing bank of a tranche has no document templates in the Bank Master: stop LC creation for that bank, or create the draft with the missing documents marked?
   - Q-S5-A05-1: When a bank changes its form or template, who loads the new template, and what happens to drafts already made with the old one?
@@ -2799,7 +2827,7 @@
 - **Requirement:** Instead of the user filling commodity, shipment dates, port, quantity, LC amount, funding code and confirmation cost, the system shall fill each one from its recorded source into the bank documents.
 - **Business rules:**
   - Commodity is taken from the contract. (S5-F02)
-  - Quantity is the bank tranche quantity from the Treasury allocation. (S5-F03)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
   - LC Amount per tranche is calculated. (S5-F09)
   - Shipment Date is taken from the contract. (S5-F11)
   - Load Port and Discharge Port are taken from the contract. (S5-F14)
@@ -2807,11 +2835,11 @@
 - **Exceptions:**
   - The quote validity date of the approved financing has passed when the LC is created. - Open question Q-S5-F20-1
 - **Acceptance criteria:**
-  - Given the sample contract (USD 1,174 per MT, discharge port Kandla) and an approved tranche of 1,000 MT, when the draft is generated, then it shows quantity 1,000 MT, LC amount USD 1,174,000 and discharge port Kandla.
-  - Given two tranches with different banks, when the drafts are generated, then each draft shows the funding code and confirmation cost approved for its own bank.
+  - Given the sample contract (USD 1,174 per MT, discharge port Kandla) and an LC line of 1,000 MT with the go-ahead, when the documents are made, then they show quantity 1,000 MT, LC amount USD 1,174,000 and discharge port Kandla.
+  - Given two LC lines with different quotes, when their documents are made, then each one shows the funding code and confirmation cost of its own line.
 - **Assumptions:**
   - Default for Q-S5-F11-1: The latest shipment date is the last day of the contract shipment period. The extension clause is carried as clause text; the system does not move the date.
-  - Default for Q-S5-F20-1: The draft is flagged, and it cannot be submitted for approval until Treasury records that the bank has confirmed the quote again, or approves a new quote.
+  - Default for Q-S5-F20-1: The final documents need the go-ahead of finance, and the application cannot be recorded as given to the bank after the last valid day of the quote. Finance records a new quote or a new last day first.
 - **Open questions:**
   - Q-S5-F11-1: Which contract date fills the LC 'Shipment Date' (latest shipment date, 44C): the last day of the contract shipment period, or another date? How is the contract's shipment period extension clause handled?
   - Q-S5-F20-1: If the quote validity date of the approved financing has passed when the LC is created, should the system warn, block, or ask Treasury to confirm again?
@@ -2823,7 +2851,7 @@
 - **Business rules:**
   - Supplier-specific standard clauses are taken from the Supplier Master. (S5-F22)
   - Supplier contract details (standard clauses and terms) are entered by hand by the admin in the Supplier Master. (D13)
-  - Supplier clauses come from the Supplier Master. (PM R12)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
 - **Exceptions:**
   - The supplier on the contract has no standard clauses in the Supplier Master. - Open question Q-S5-F22-1
 - **Acceptance criteria:**
@@ -2918,8 +2946,8 @@
   - Given a submitted LC draft, when the approval authority opens it, then they can approve it or return it for changes.
   - Given the approval authority returns a draft, when the preparer opens it, then the draft can be changed and submitted again, and the return is in the audit trail.
 - **Assumptions:**
-  - Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it.
-  - Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Sent to bank and Issued.
+  - Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it. An administrator can switch this check off; it is on at the start.
+  - Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Given to bank and Issued.
   - Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything.
 - **Open questions:**
   - Q10: Who is the approval authority for the LC pack, and is it one level or more?
@@ -2943,7 +2971,7 @@
   - Bank API submission (S5-X02)
 - **Assumptions:**
   - Format for publishing Bank documents - Word/PDF (S5-M05)
-  - Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Drafts already made keep the template they were made with. A draft not yet sent to the bank may be remade by the user with the new template.
+  - Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Documents already made keep the template they were made with. Until the application is given to the bank, the user may make the documents again with the new template.
 - **Open questions:**
   - Q-S5-A05-1: When a bank changes its form or template, who loads the new template, and what happens to drafts already made with the old one?
 
@@ -3005,7 +3033,7 @@
 - **Exclusions:**
   - Digital signature (S5-X01)
 - **Assumptions:**
-  - Default for Q-S5-A04-1: LC creation stops for that bank's tranche, with a message naming the missing templates. Drafts for the other banks are still made.
+  - Default for Q-S5-A04-1: The documents of that line cannot be made, with a message naming the missing templates. The other lines of the trade are not affected.
 - **Open questions:**
   - Q-S5-A04-1: What should the system do when the issuing bank of a tranche has no document templates in the Bank Master: stop LC creation for that bank, or create the draft with the missing documents marked?
 
@@ -3049,6 +3077,7 @@
 - **Acceptance criteria:**
   - Given a policy copy is held in the system and the bank's set needs it, when the pack is generated, then the policy copy is part of the pack.
   - Given no policy copy is held in the system, when the pack is generated, then the pack shows the insurance copy as missing.
+  - Given declarations were typed, when the quantity, bank, rate, currency or payment of the line changes, then they are empty again and only the expiry date stays.
 - **Assumptions:**
   - Default for Q-S5-D08-1: The user attaches the current policy copy to each LC pack. The pack cannot be submitted for approval while it is missing.
 - **Open questions:**
@@ -3074,7 +3103,7 @@
   - Number of banks - 4 (S5-M03)
   - Number of templates per bank - upto 12 (S5-M04)
   - Default for Q-S5-D09-1: Yes. The system produces unsigned documents for wet signature. Digital signature stays excluded (S5-X01).
-  - Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Drafts already made keep the template they were made with. A draft not yet sent to the bank may be remade by the user with the new template.
+  - Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Documents already made keep the template they were made with. Until the application is given to the bank, the user may make the documents again with the new template.
 - **Open questions:**
   - Q-S5-D09-1: For documents that need a signature or self-certification (for example the self-certified copy of the sales contract), does the system produce an unsigned copy for a wet signature?
   - Q-S5-A05-1: When a bank changes its form or template, who loads the new template, and what happens to drafts already made with the old one?
@@ -3134,20 +3163,20 @@
 ### S5-F03 | Key field | Field | in build: Yes P0
 > Quantity (per bank tranche from Treasury allocation) [From Treasury Allocation]
 
-- **Requirement:** The system shall set the quantity of each LC draft to the quantity that Treasury allocated to that draft's bank.
+- **Requirement:** The system shall set the quantity of each LC draft to the quantity of its LC line.
 - **Business rules:**
-  - Source: From Treasury Allocation. (S5-F03)
-  - Bank-wise allocated quantity must total the contract quantity. (PM R8)
-  - One LC draft per Treasury bank allocation. (PM R10)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
+  - The LC lines of a contract together are within the contract quantity plus or minus its tolerance. (PM R8)
+  - One LC draft for each LC line; it exists as soon as the line has a trade and a bank. (D31)
 - **Exceptions:**
-  - The allocation uses the contract's 2% tolerance. - Open question Q9
-  - Treasury changes the allocation after drafts exist. - Open question Q-S5-A03-1
+  - The lines use the contract's 2% tolerance. - Open question Q9
+  - The line changes after its draft exists. - Open question Q-S5-A03-1
 - **Acceptance criteria:**
-  - Given an approved allocation of 3,000 / 4,000 / 3,000 MT across three banks, when the drafts are created, then the drafts show 3,000 MT, 4,000 MT and 3,000 MT for their banks.
-  - Given an approved allocation, when the drafts are created, then the draft quantities add up to the approved allocation total.
+  - Given LC lines of 3,000 / 4,000 / 3,000 MT, when Step 5 is opened, then the drafts show 3,000 MT, 4,000 MT and 3,000 MT for their banks.
+  - Given the quantity of a line changes before it is given to the bank, when the draft is opened, then it shows the new quantity and its documents must be made again.
 - **Assumptions:**
-  - Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.
-  - Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled.
+  - Default for Q9: The LC lines of a contract together must be within the contract quantity plus or minus the contract tolerance.
+  - Default for Q-S5-A03-1: The draft follows its LC line. A change of bank, quantity, rate or payment removes the go-ahead, the documents made and the values typed in the draft; the expiry date stays. When a line moves to another trade, the old draft is kept as cancelled and a new one is made. Nothing can be changed after the application is given to the bank (decision D32).
 - **Open questions:**
   - Q9: Does the bank split have to equal the contract quantity exactly, or may it use the 2% tolerance?
   - Q-S5-A03-1: If Treasury changes an approved allocation after LC drafts exist (for example a bank declines or quotes only part of its share), what happens to the drafts already made?
@@ -3194,17 +3223,17 @@
 ### S5-F07 | Key field | Field | in build: Yes P0
 > Issuing Bank Name (per tranche) [From Treasury Allocation]
 
-- **Requirement:** The system shall take the issuing bank of each tranche from the approved Treasury allocation.
+- **Requirement:** The system shall take the issuing bank of each LC from its LC line.
 - **Business rules:**
-  - Source: From Treasury Allocation. (S5-F07)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
   - The drawee (42A) in the SWIFT LC draft is the issuing bank. (PM section 6 Step 5)
 - **Exceptions:**
   - A bank declines after approval, so the split changes. - Open question Q-S5-A03-1
 - **Acceptance criteria:**
-  - Given an approved allocation with three banks, when drafts are created, then each draft names one of those banks as issuing bank and as drawee (42A).
-  - Given the allocation is not yet approved, when the user opens LC preparation, then no issuing bank is taken from it.
+  - Given three LC lines at three banks, when Step 5 is opened, then each draft names the bank of its line as issuing bank and as drawee (42A).
+  - Given an LC line without a bank, when Step 5 is opened, then there is no draft for it and the line says that the bank is missing.
 - **Assumptions:**
-  - Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled.
+  - Default for Q-S5-A03-1: The draft follows its LC line. A change of bank, quantity, rate or payment removes the go-ahead, the documents made and the values typed in the draft; the expiry date stays. When a line moves to another trade, the old draft is kept as cancelled and a new one is made. Nothing can be changed after the application is given to the bank (decision D32).
 - **Open questions:**
   - Q-S5-A03-1: If Treasury changes an approved allocation after LC drafts exist (for example a bank declines or quotes only part of its share), what happens to the drafts already made?
 - **Conflicts:** The 9 June proposal Step 5 page says the user selects the issuing bank and the template follows, but the scope says the system splits LC creation per Treasury bank allocation (S5-A03, S5-F07). The scope wins for the build (D21: the build follows the 9 June full scope).
@@ -3215,7 +3244,7 @@
 - **Requirement:** The system shall take the SWIFT code from the Bank Master.
 - **Business rules:**
   - Source: From Bank Master. (S5-F08)
-  - SWIFT code comes from the Bank Master. (PM R12)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
 - **Exceptions:**
   - The seller's nominated advising and confirming bank is not in the Bank Master. - Open question Q-S5-F08-1
 - **Acceptance criteria:**
@@ -3415,41 +3444,43 @@
 ### S5-F20 | Key field | Field | in build: Yes P0
 > Funding Code (from Step 4.0) [From Financing Quotation]
 
-- **Requirement:** The system shall take the funding code of each tranche from the financing quotation that Treasury approved for that tranche's bank in Step 4.
+- **Requirement:** The system shall take the funding code of each LC from the quote of its LC line.
 - **Business rules:**
   - Source: From Financing Quotation (Step 4). (S5-F20)
-  - Funding code comes from the approved financing quote. (PM R12)
-  - Approved allocation, funding codes and confirmation costs are saved against the contract and flow into LC preparation. (S4-A07)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
+  - One LC draft for each LC line; it exists as soon as the line has a trade and a bank. (D31)
 - **Exceptions:**
   - The quote validity date has passed when the LC is created. - Open question Q-S5-F20-1
 - **Acceptance criteria:**
-  - Given Treasury approved funding code FC-XXXX for bank A, when the draft for bank A is created, then the draft shows FC-XXXX.
-  - Given two banks with different approved funding codes, when their drafts are created, then each draft shows only its own bank's funding code.
+  - Given a line whose quote has the funding code FC-XXXX and the go-ahead, when its LC draft is opened, then the draft shows FC-XXXX.
+  - Given two lines with different funding codes, when their drafts are opened, then each draft shows only the code of its own line.
+  - Given a line in another currency than its contract, when its documents are asked for, then the system refuses and names both currencies.
 - **Exclusions:**
   - Funding-code and confirmation-cost validation against bank statements (P-X13)
 - **Assumptions:**
-  - Default for Q-S5-F20-1: The draft is flagged, and it cannot be submitted for approval until Treasury records that the bank has confirmed the quote again, or approves a new quote.
+  - Default for Q-S5-F20-1: The final documents need the go-ahead of finance, and the application cannot be recorded as given to the bank after the last valid day of the quote. Finance records a new quote or a new last day first.
 - **Open questions:**
   - Q-S5-F20-1: If the quote validity date of the approved financing has passed when the LC is created, should the system warn, block, or ask Treasury to confirm again?
 
 ### S5-F21 | Key field | Field | in build: Yes P0
 > Confirmation Cost (from Step 4.0) [From Financing Quotation]
 
-- **Requirement:** The system shall take the confirmation cost of each tranche from the financing quotation that Treasury approved for that tranche's bank in Step 4.
+- **Requirement:** The system shall take the confirmation cost of each LC from the confirmation part of the quote of its LC line.
 - **Business rules:**
   - Source: From Financing Quotation (Step 4). (S5-F21)
-  - Confirmation cost comes from the approved financing quote. (PM R12)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
   - Confirmation cost currency is the same as the LC currency. (PM R15)
 - **Exceptions:**
   - The real bank quote also carries a handling charge per claim and a minimum confirmation charge. - Open question Q17
 - **Acceptance criteria:**
-  - Given Treasury approved a confirmation cost of 0.45% for bank A, when the draft for bank A is created, then the draft shows 0.45%.
+  - Given a line whose quote has a confirmation rate of 0.45% and the go-ahead, when its LC draft is opened, then the draft shows 0.45%.
   - Given two banks with different approved confirmation costs, when their drafts are created, then each draft shows only its own bank's confirmation cost.
 - **Exclusions:**
   - Funding-code and confirmation-cost validation against bank statements (P-X13)
 - **Assumptions:**
   - Currency for confirmation cost is consistent with LC currency (P-M21)
-  - Default for Q17: Not built as fields. A handling charge or a minimum charge may be noted in the quote's remarks text.
+  - Default for Q17: Not built as fields. The rate text of a quote part can hold such a charge as the bank wrote it.
   - Default for Q-S5-F21-1: The confirmation cost is kept on the LC record. It is printed in a bank document only where that bank's template has a place for it.
 - **Open questions:**
   - Q17: Should the financing quote capture handling charge per claim and minimum confirmation charge, which the real bank quotes carry but the scope fields do not?
@@ -3462,7 +3493,7 @@
 - **Business rules:**
   - Source: From Supplier Master. (S5-F22)
   - Supplier contract details (standard clauses and terms) are entered by hand by the admin in the Supplier Master. (D13)
-  - Supplier clauses come from the Supplier Master. (PM R12)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
 - **Exceptions:**
   - The supplier has no clauses in the Supplier Master. - Open question Q-S5-F22-1
 - **Acceptance criteria:**
@@ -3479,74 +3510,74 @@
 ### S5-A01 | Expected automation | Requirement | in build: Yes P0
 > Contract record + approved Treasury financing allocation available in system.
 
-- **Requirement:** The system shall offer LC creation for a contract only when the contract record is confirmed and the Treasury financing allocation for it is approved.
+- **Requirement:** The system shall show the LC draft of a line at any time, and shall make the final LC documents only when Steps 2 and 3 are approved, the total of the lines is right, and finance gave the go-ahead.
 - **Business rules:**
-  - Contract record and approved Treasury financing allocation are available in the system before LC creation. (S5-A01)
-  - Treasury approves the final allocation before any LC is created. (PM R9)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
+  - Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3. (D33)
   - The user confirms every extracted record before it is used downstream. (PM R3)
-  - LC preparation starts when the contract, the vessel and the Treasury allocation are all approved. (PM section 6 Step 5)
-  - One financing request per contract and vessel combination, created when the vessel is approved. (PM R7)
+  - LC preparation can start at any time; the final documents wait for the contract, the vessel and the go-ahead (D33). (PM section 6 Step 5)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
 - **Exceptions:**
   - A revised contract arrives after LC drafts exist. - Open question Q5
-  - The approved allocation changes after LC drafts exist. - Open question Q-S5-A03-1
+  - The LC line changes after its draft exists. - Open question Q-S5-A03-1
 - **Acceptance criteria:**
-  - Given a confirmed contract whose Treasury allocation is approved, when the user opens LC preparation, then 'Create LC' is offered for that contract.
-  - Given a confirmed contract whose Treasury allocation is not yet approved, when the user opens LC preparation, then 'Create LC' is not offered for that contract.
-  - Given a contract that is not yet confirmed, when the user opens LC preparation, then 'Create LC' is not offered for that contract.
+  - Given a trade with Steps 2 and 3 approved, the right total and the go-ahead for a line, when the user asks for the documents of that line, then they are made.
+  - Given the same trade without the go-ahead, when the user asks for the documents, then the system refuses and says that the go-ahead of finance is missing.
+  - Given a trade whose contract or vessel is not approved yet, when the user opens Step 5, then the draft is shown, and the documents are refused with the name of the open step.
 - **Assumptions:**
-  - Treasury allocation is finalized and approved before LC creation (S5-M06)
+  - Finance gives the go-ahead before the final LC documents (S5-M06, D34)
   - Contract data is available (S5-M07)
   - Default for Q5: A revised contract is held as a possible revision and never replaces the current one on its own; when a user accepts it, Step 2 and every later step for that trade are reopened.
-  - Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled.
+  - Default for Q-S5-A03-1: The draft follows its LC line. A change of bank, quantity, rate or payment removes the go-ahead, the documents made and the values typed in the draft; the expiry date stays. When a line moves to another trade, the old draft is kept as cancelled and a new one is made. Nothing can be changed after the application is given to the bank (decision D32).
 - **Open questions:**
   - Q5: When a revised contract arrives, does it replace the earlier one, and what happens to approvals already given?
   - Q-S5-A03-1: If Treasury changes an approved allocation after LC drafts exist (for example a bank declines or quotes only part of its share), what happens to the drafts already made?
+- **Conflicts:** The scope says LC creation needs an approved Treasury allocation. Decision D33 (Final, meeting of 18 December 2026) changed this. D33 wins for the build.
 
 ### S5-A02 | Expected automation | Requirement | in build: Yes P0
 > User selects 'Create LC' for the contract.
 
-- **Requirement:** The system shall list the contracts that are ready for LC preparation and let the user start LC creation for a contract with one 'Create LC' action.
+- **Requirement:** The system shall show on each trade which LC lines are ready for their documents, and let the user make the documents of a line with one action. A separate 'Create LC' action is not needed.
 - **Business rules:**
-  - User selects 'Create LC' for the contract. (S5-A02)
-  - The user views the list of pending trade LCs and clicks 'Create LC'; contract, Treasury allocation and funding codes load automatically. (9 June proposal)
+  - One LC draft for each LC line; it exists as soon as the line has a trade and a bank. (D31)
+  - The user opens the LC list, and contract, bank, quantity and funding code are already filled. (9 June proposal)
 - **Exceptions:**
-  - 'Create LC' is selected again for a contract that already has drafts. - Open question Q-S5-A02-1
+  - The documents are asked for again for a line that already has a draft. - Open question Q-S5-A02-1
 - **Acceptance criteria:**
-  - Given two contracts ready for LC preparation and one that is not, when the user opens the list, then only the two ready contracts show 'Create LC'.
-  - Given the user selects 'Create LC' for a ready contract, when the action completes, then the LC drafts for that contract are created and the action is in the audit trail.
+  - Given a trade with one line that is ready and one that is not, when the user opens Step 5, then the first one offers its documents, and the second one says what is missing.
+  - Given the user makes the documents of a line, when the action completes, then the documents are stored on its draft and the action is in the audit trail.
 - **Assumptions:**
-  - Default for Q-S5-A02-1: It is blocked while live drafts exist for the contract; to make new drafts, the user first cancels the existing ones, which are kept as cancelled, not deleted.
+  - Default for Q-S5-A02-1: There is no 'Create LC' action. Every LC line that is linked to a trade and has a bank has one LC draft, which the system makes and keeps up to date, so a second one cannot exist.
   - Default for Q16: Not built. No LC opening deadline is shown.
   - Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything.
 - **Open questions:**
   - Q-S5-A02-1: What should happen when 'Create LC' is selected again for a contract that already has LC drafts: block it, replace the drafts, or add new ones?
   - Q16: Should the build show an LC opening deadline per trade (the contract ties it to the seller's shipment advice and the vessel's ETA at the load port; Emami's vessel tracker has an "LC Opening Deadline" column)?
   - Q14: Who does what between the Trade team and the Finance team in Step 5?
+- **Conflicts:** The scope says the user selects 'Create LC' for a contract. Decision D31 (Final, meeting of 18 December 2026) changed this. D31 wins for the build.
 
 ### S5-A03 | Expected automation | Requirement | in build: Yes P0
 > System auto-splits LC creation into multiple drafts per Treasury bank allocation (e.g., 3 LC drafts for 3,000/4,000/3,000 MT).
 
-- **Requirement:** The system shall create one LC draft for each bank in the approved Treasury allocation, each carrying that bank's allocated quantity, funding code and confirmation cost.
+- **Requirement:** The system shall keep one LC draft for each LC line, carrying the line's bank, quantity, funding code and confirmation cost.
 - **Business rules:**
-  - The system auto-splits LC creation into one draft per Treasury bank allocation (for example 3 LC drafts for 3,000 / 4,000 / 3,000 MT). (S5-A03)
-  - One LC draft per Treasury bank allocation. (PM R10)
-  - Quantity per bank tranche comes from the Treasury allocation. (S5-F03)
-  - Issuing bank per tranche comes from the Treasury allocation. (S5-F07)
+  - One LC draft for each LC line; it exists as soon as the line has a trade and a bank. (D31)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
 - **Exceptions:**
-  - The allocation uses the contract tolerance, so the tranches do not add up exactly to the contract quantity. - Open question Q9
-  - Treasury changes the allocation after drafts exist. - Open question Q-S5-A03-1
+  - The lines use the contract tolerance, so they do not add up exactly to the contract quantity. - Open question Q9
+  - The LC line changes after its draft exists. - Open question Q-S5-A03-1
 - **Acceptance criteria:**
-  - Given an approved allocation of 3,000 / 4,000 / 3,000 MT across three banks, when the user selects 'Create LC', then three drafts are created with those quantities and banks.
-  - Given an approved allocation with a single bank, when the user selects 'Create LC', then one draft is created for that bank.
-  - Given drafts have been created, when the user adds up the draft quantities, then the total equals the approved allocation total.
+  - Given LC lines of 3,000 / 4,000 / 3,000 MT, when Step 5 is opened, then there are three drafts with those quantities and banks.
+  - Given a trade with a single LC line, when Step 5 is opened, then there is one draft.
+  - Given a line is changed, when its draft is opened, then the draft follows the line, and the documents, the go-ahead and the values typed in the draft are removed.
 - **Assumptions:**
-  - Treasury allocation is finalized and approved before LC creation (S5-M06)
-  - Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.
-  - Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled.
+  - Finance gives the go-ahead before the final LC documents (S5-M06, D34)
+  - Default for Q9: The LC lines of a contract together must be within the contract quantity plus or minus the contract tolerance.
+  - Default for Q-S5-A03-1: The draft follows its LC line. A change of bank, quantity, rate or payment removes the go-ahead, the documents made and the values typed in the draft; the expiry date stays. When a line moves to another trade, the old draft is kept as cancelled and a new one is made. Nothing can be changed after the application is given to the bank (decision D32).
 - **Open questions:**
   - Q9: Does the bank split have to equal the contract quantity exactly, or may it use the 2% tolerance?
   - Q-S5-A03-1: If Treasury changes an approved allocation after LC drafts exist (for example a bank declines or quotes only part of its share), what happens to the drafts already made?
-- **Conflicts:** The 9 June proposal Step 5 page says the user selects the issuing bank and the template follows, but the scope says the system splits LC creation per Treasury bank allocation (S5-A03, S5-F07). The scope wins for the build (D21: the build follows the 9 June full scope).
+- **Conflicts:** The 9 June proposal Step 5 page says the user selects the issuing bank and the template follows, but the scope says the system splits LC creation per Treasury bank allocation (S5-A03, S5-F07). The scope wins for the build (D21: the build follows the 9 June full scope). The scope says LC creation is split by the Treasury allocation. Decision D31 (Final, meeting of 18 December 2026) changed this. D31 wins for the build.
 
 ### S5-A04 | Expected automation | Requirement | in build: Yes P0
 > For each LC draft, system retrieves: contract data, vessel data, funding code, confirmation cost, supplier-specific standard clauses, and bank-specific document templates.
@@ -3554,7 +3585,7 @@
 - **Requirement:** For each LC draft, the system shall retrieve the contract data, vessel data, funding code, confirmation cost, supplier-specific standard clauses and the issuing bank's document templates from their recorded sources.
 - **Business rules:**
   - For each LC draft the system retrieves contract data, vessel data, funding code, confirmation cost, supplier-specific standard clauses and bank-specific document templates. (S5-A04)
-  - Funding code and confirmation cost come from the approved financing quote; supplier clauses from the Supplier Master; SWIFT code from the Bank Master. (PM R12)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
   - The SWIFT LC draft also needs the draft tenor (42C, from the financing terms) and the reimbursing bank (53D, from financing), which are not in the Step 5 field list. (PM section 6 Step 5)
   - Vessel particulars come from the Q88 and the nomination. (D12)
 - **Exceptions:**
@@ -3562,14 +3593,14 @@
   - The supplier has no clauses in the Supplier Master. - Open question Q-S5-F22-1
   - The seller substitutes the vessel ('obn or sub') after drafts are made. - Open question Q-S5-A04-3
 - **Acceptance criteria:**
-  - Given a confirmed contract, an approved vessel and an approved allocation, when the drafts are created, then each draft holds the contract data, the vessel data, its own bank's funding code and confirmation cost, the supplier's clauses and its own bank's templates.
-  - Given the issuing bank of a tranche has no templates in the Bank Master, when the drafts are created, then the system does not use another bank's templates for that tranche.
+  - Given a confirmed contract, an approved vessel and an LC line with the go-ahead, when its documents are made, then they hold the contract data, the vessel data, the line's funding code and confirmation cost, the supplier's clauses and its own bank's templates.
+  - Given the issuing bank of a line has no templates in the Bank Master, when its documents are asked for, then the system does not use another bank's templates for it.
 - **Assumptions:**
   - Contract data is available (S5-M07)
   - Supplier-specific standard clauses are maintained as a configurable master (S5-M05)
-  - Default for Q-S5-A04-1: LC creation stops for that bank's tranche, with a message naming the missing templates. Drafts for the other banks are still made.
+  - Default for Q-S5-A04-1: The documents of that line cannot be made, with a message naming the missing templates. The other lines of the trade are not affected.
   - Default for Q-S5-A04-2: Vessel name and IMO number are filled in every document whose bank template has a place for them. No other vessel value is used.
-  - Default for Q-S5-A04-3: The drafts are put on hold and flagged. When the substitute vessel and its financing are approved, the user remakes the drafts, and the old ones are kept as cancelled.
+  - Default for Q-S5-A04-3: The documents made are removed and made again with the new vessel. The quote and the go-ahead stay.
   - Default for Q-S5-F22-1: LC creation is blocked for that supplier until the admin adds its standard clauses in the Supplier Master. The message names what is missing.
 - **Open questions:**
   - Q-S5-A04-1: What should the system do when the issuing bank of a tranche has no document templates in the Bank Master: stop LC creation for that bank, or create the draft with the missing documents marked?
@@ -3595,7 +3626,7 @@
   - SWIFT generation (S5-X03)
 - **Assumptions:**
   - Format for publishing Bank documents - Word/PDF (S5-M05)
-  - Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Drafts already made keep the template they were made with. A draft not yet sent to the bank may be remade by the user with the new template.
+  - Default for Q-S5-A05-1: The admin loads the new template in the Bank Master, and the old one is kept, not overwritten. Documents already made keep the template they were made with. Until the application is given to the bank, the user may make the documents again with the new template.
   - Default for Q-S5-A05-2: Documents required (46A) and additional conditions (47A) come from the Supplier Master clauses, and presentation period (48), charges (71B) and instructions (78) come from the issuing bank's template. The contract's clause text is shown next to each for the user to compare. A field with no text is flagged, and the draft cannot be submitted until the user fills it.
 - **Open questions:**
   - Q-S5-A05-1: When a bank changes its form or template, who loads the new template, and what happens to drafts already made with the old one?
@@ -3662,13 +3693,13 @@
   - The user edits only exceptional fields and submits the LC for approval. (PM R14)
   - Every action is recorded in the audit trail. (PM R17)
 - **Exceptions:**
-  - The user edits a value that came from the contract, the Treasury allocation or the financing quote. - Open question Q-S5-A08-1
+  - The user edits a value that came from the contract, the LC line or its quote. - Open question Q-S5-A08-1
 - **Acceptance criteria:**
   - Given the user edits a field on a draft, when the change is saved, then every document of that draft shows the new value and the audit trail records the old value, the new value, the user and the time.
   - Given the user edits a field on the draft for bank A, when the change is saved, then the drafts for the other banks do not change.
   - Given a 46A or 47A text of 100 lines of 65 characters, when the user changes its last word, then the change is saved and the audit trail shows the whole old and new text.
 - **Assumptions:**
-  - Default for Q-S5-A08-1: The quantity, price, LC amount, currency, issuing bank, funding code and confirmation cost cannot be edited on the draft; to change them, the earlier step is reopened. Every other field may be edited on the draft, and every edit keeps the old and the new value in the audit trail.
+  - Default for Q-S5-A08-1: The quantity, price, LC amount, currency, issuing bank, funding code and confirmation cost cannot be edited on the draft; they are changed on the LC line or its quote. Every other field may be edited on the draft, and every edit keeps the old and the new value in the audit trail.
   - Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything.
 - **Open questions:**
   - Q-S5-A08-1: Which LC draft fields may the user edit, and which must stay as taken from their source (contract, Treasury allocation, financing quote, masters)?
@@ -3683,7 +3714,7 @@
   - The approval authority is accountable for Step 5; Treasury is consulted on funding codes and costs; the issuing bank is informed by receiving the pack. (PM section 4)
   - The approval authority approves or returns the LC draft; a returned draft goes back to LC preparation. (PM section 5)
   - FEMA declaration, OGL status and insurance value are required on every LC. (PM R13)
-  - After approval, the LC pack is sent to the bank by email from the shared mailbox through Microsoft Graph. (D17)
+  - After approval, the pack is printed, signed and given to the bank by hand; an email is an optional copy (D36). (D17)
   - Every action is recorded in the audit trail. (PM R17)
 - **Exceptions:**
   - The approval authority returns the draft for changes. - The draft goes back to LC preparation, is changed and is submitted again (PM section 5).
@@ -3693,13 +3724,15 @@
   - Given two users who each prepared the pack of one bank, when each opens the other's pack, then they can approve it, and neither can approve the pack they prepared or changed.
   - Given the approval authority returns a draft, when the preparer opens it, then they can change it and submit it again, and both the return and the new submission are in the audit trail.
   - Given a draft without the OGL status, when the user submits it, then the system does not submit it and shows the missing item.
+  - Given the LC date has not come or the quote has ended, when the application is given to the bank by hand or by email, then the system refuses.
+  - Given an application was given to the bank, when an LC with an earlier issue date is recorded, then the system refuses.
 - **Exclusions:**
   - Digital signature (S5-X01)
   - Bank API submission (S5-X02)
 - **Assumptions:**
   - User performs final validation (S5-M08)
-  - Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it.
-  - Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Sent to bank and Issued.
+  - Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it. An administrator can switch this check off; it is on at the start.
+  - Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Given to bank and Issued.
   - Default for Q14: As in the current role matrix: the Trade team and Import/Export prepare and approve LC packs; Treasury and Finance own financing (Step 4); Finance maintains the masters; Audit views everything.
   - Default for Q12: The user types the LC number and the issue date after the bank issues the LC. The system does not read them from bank emails.
 - **Open questions:**
@@ -3734,7 +3767,7 @@
   - Bank API integration is excluded. (P-X19)
   - Bank API stays out of the build. (D21)
 - **Acceptance criteria:**
-  - Given an approved LC pack, then the system offers no submission to the bank through a bank API; the pack goes by email or by download (D17, S5-X04).
+  - Given an approved LC pack, then the system offers no submission to the bank through a bank API; the pack is downloaded and given to the bank by hand (D36).
 - **Exclusions:**
   - Bank API submission (S5-X02, P-X19, D21)
 
@@ -3761,7 +3794,7 @@
 ### S5-X04 | Exclusion | Exclusion | in build: Yes P0
 > Automated bank dispatch (LC files exported for manual submission)
 
-- **Requirement:** The system shall send the approved LC pack to the issuing bank by email from the shared trade mailbox through Microsoft Graph (D17), and shall also let the user download the files for manual submission.
+- **Requirement:** The system shall let the user download the approved LC documents, which a person prints, gets signed and gives to the bank, and shall record the date. A copy can also be emailed to the bank from the shared trade mailbox.
 - **Business rules:**
   - Outbound email, including the LC pack email to the bank, is sent through Microsoft Graph Mail.Send from the shared mailbox. (D17)
   - Only the approved pack goes to the issuing bank. (PM section 6 Step 5)
@@ -3771,18 +3804,18 @@
 - **Exceptions:**
   - The approval authority has not approved the pack. - The pack is not sent; it goes to the bank only after approval (PM section 5).
 - **Acceptance criteria:**
-  - Given an approved LC pack, when it is sent, then the email goes from the shared trade mailbox to the issuing bank's contact address in the Bank Master with the pack attached, and the sending is in the audit trail.
-  - Given an LC pack that is not approved, then the system does not send it to the bank.
+  - Given an approved LC pack, when the user records the day it was given to the bank, then the LC line is locked, and the LC register and MIS show 'Given to bank' with that day.
+  - Given the LC date of finance is tomorrow, when a user records today as the day it was given to the bank, then the system refuses, because the LC must not go to the bank before that date.
   - Given an approved LC pack, when the user chooses to download it, then all files of the pack can be downloaded for manual submission.
 - **Exclusions:**
   - Bank API submission (S5-X02)
 - **Assumptions:**
-  - Default for Q-S5-X04-1: The pack is emailed only when a user with change rights on the LC area presses send after seeing the email draft, never automatically on approval.
+  - Default for Q-S5-X04-1: The documents are printed, signed and given to the bank by hand, and a user records the date, which locks the line (decision D36). An email with the pack is an optional copy. Only Treasury or Finance can send it, after seeing the email.
   - Default for Q12: The user types the LC number and the issue date after the bank issues the LC. The system does not read them from bank emails.
 - **Open questions:**
   - Q-S5-X04-1: Is the approved LC pack emailed to the bank automatically on approval, or when a user selects send, and who may send it?
   - Q12: How does the LC number reach the system after the bank issues the LC (typed by the user, or read from a bank email)?
-- **Conflicts:** The scope excludes automated bank dispatch (S5-X04) and the proposal says LC submission to the bank is manual and outbound email is excluded (P-M28, P-X20), but decision D17 (Final) puts the LC pack email to the bank in scope, sent through Microsoft Graph from the shared mailbox. D17 wins for the build. The download for manual submission named in the scope stays as well.
+- **Conflicts:** The scope excludes automated bank dispatch (S5-X04) and the proposal says LC submission to the bank is manual and outbound email is excluded (P-M28, P-X20), but decision D17 (Final) puts the LC pack email to the bank in scope, sent through Microsoft Graph from the shared mailbox. D17 wins for the build. The download for manual submission named in the scope stays as well. The scope says the pack is submitted by download or by hand, and D17 added an email to the bank. Decision D36 (Final, meeting of 18 December 2026) changed this. D36 wins for the build.
 
 ### S5-M01 | Assumption | Assumption | in build: Not a build item 
 > POC assumptions
@@ -3875,27 +3908,26 @@
 ### S5-M06 | Assumption | Assumption | in build: Yes P0
 > Treasury allocation is finalized and approved before LC creation
 
-- **Requirement:** The build relies on Treasury finalizing and approving the allocation before LC creation, and enforces it: 'Create LC' is not offered until the allocation is approved. What happens if the allocation changes after drafts exist is an open question.
+- **Requirement:** The build relies on finance giving the go-ahead before the final LC documents, and enforces it: without the go-ahead no final document is made.
 - **Business rules:**
-  - Treasury allocation is finalized and approved before LC creation. (S5-M06)
-  - Treasury approves the final allocation before any LC is created. (PM R9)
-  - Treasury team will manually approve bank-wise allocation in the UI before LC creation. (P-M16)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
 - **Exceptions:**
-  - The allocation changes after LC drafts exist. - Open question Q-S5-A03-1
+  - The LC line changes after its draft exists. - Open question Q-S5-A03-1
 - **Acceptance criteria:**
-  - Given a contract whose allocation is not approved, when the user opens LC preparation, then 'Create LC' is not offered.
-  - Given a bank was taken off a reopened allocation, when the user makes the drafts again, then the draft of that bank is cancelled, also when no other draft is needed.
-  - Given LC drafts exist, when the team checks the audit trail, then Treasury's approval of the allocation is recorded before the LC creation.
+  - Given an LC line without the go-ahead, when the user asks for its documents, then the system refuses.
+  - Given a line is moved to another trade, when the change is saved, then its old draft is kept as cancelled and cannot be given to the bank.
+  - Given LC documents exist, when the team checks the audit trail, then the go-ahead of finance is recorded before the documents.
 - **Assumptions:**
-  - Treasury allocation is finalized and approved before LC creation (S5-M06, P-M16)
-  - Default for Q-S5-A03-1: The drafts already made are put on hold and flagged; they are not changed or deleted. After the allocation is approved again, the user remakes them, and the old drafts are kept as cancelled.
+  - Finance gives the go-ahead before the final LC documents (S5-M06, P-M16, D34)
+  - Default for Q-S5-A03-1: The draft follows its LC line. A change of bank, quantity, rate or payment removes the go-ahead, the documents made and the values typed in the draft; the expiry date stays. When a line moves to another trade, the old draft is kept as cancelled and a new one is made. Nothing can be changed after the application is given to the bank (decision D32).
 - **Open questions:**
   - Q-S5-A03-1: If Treasury changes an approved allocation after LC drafts exist (for example a bank declines or quotes only part of its share), what happens to the drafts already made?
+- **Conflicts:** The scope says Treasury finalizes the allocation before LC creation. Decision D34 (Final, meeting of 18 December 2026) changed this. D34 wins for the build.
 
 ### S5-M07 | Assumption | Assumption | in build: Yes P0
 > Contract data is available
 
-- **Requirement:** The build relies on a confirmed contract record from Step 2 (by email or by hand upload). Without it, 'Create LC' is not offered.
+- **Requirement:** The build relies on a confirmed contract record from Step 2 (by email or by hand upload). Without it, no final LC document is made.
 - **Business rules:**
   - Contract data is available. (S5-M07)
   - A contract can be uploaded by hand when it does not come by email or there is no TC. (PM R2)
@@ -3904,7 +3936,7 @@
   - The contract arrives after the vessel nomination. - LC creation waits until the contract record is confirmed (S5-A01).
   - A revised contract arrives. - Open question Q5
 - **Acceptance criteria:**
-  - Given an approved allocation but no confirmed contract, when the user opens LC preparation, then 'Create LC' is not offered.
+  - Given an LC line with the go-ahead but no confirmed contract, when the user asks for its documents, then the system refuses and names Step 2.
   - Given LC drafts exist, when the team checks the audit trail, then the contract confirmation is recorded before the LC creation.
 - **Assumptions:**
   - Contract data is available (S5-M07)
@@ -3950,7 +3982,7 @@
 - **Assumptions:**
   - Source data is captured in a standard format across Steps 1 to 5 (S6-M01).
   - Default for Q-S6-A07-2: The build delivers the reports the scope names: the consolidated view, supplier-wise statistics, the bank-wise LC distribution, and the side-by-side supplier and bank comparisons. These are S6-A02 to S6-A05; supplier-wise statistics also serve as the Supplier Performance Report. Columns are the Step 6 scope fields and filters are those in S6-A01. Emami may name further reports, up to the number the proposal includes.
-  - Default for Q-S6-A02-1: One row per bank tranche, as in the scope's sample sheet ('Allocation per Bank'). The trade values repeat on each tranche row. A trade with no allocation yet shows as one row with the financing and LC columns empty.
+  - Default for Q-S6-A02-1: One row for each LC line, as in the scope's sample sheet ('Allocation per Bank'). The trade values repeat on each row. A trade without an LC line that finance released shows as one row with the financing and LC columns empty.
 - **Open questions:**
   - Q-S6-A07-2: Which reports, up to the 10 to 12 included in the proposal, does Emami want, and which columns and filters does each one have?
   - Q-S6-A02-1: Should the consolidated view have one row per trade, or one row per bank tranche (LC)? One trade can have several LCs, and the scope's sample consolidated sheet shows 'Allocation per Bank'.
@@ -3963,7 +3995,7 @@
   - MIS data is sourced from the app's own database; no real-time pull from external sources. (P-M22)
   - MIS uses the system's own data only. (PM R16)
 - **Acceptance criteria:**
-  - Given a trade has been confirmed, its contract confirmed, its vessel approved and its allocation approved in the system, when MIS is opened, then all four are shown for that trade with no Excel upload.
+  - Given a trade has been confirmed, its contract confirmed, its vessel approved and an LC line released by finance, when MIS is opened, then all four are shown for that trade with no Excel upload.
   - Given a team still keeps a value only in its own Excel sheet, when MIS is opened, then that value does not appear, because MIS reads only the system's data.
 
 ### S6-W02 | Current workflow | Manual step replaced | in build: Yes P0
@@ -3977,7 +4009,7 @@
   - Given trades in several steps, when the analyst exports the consolidated view, then one Excel file holds the data of all trades across Steps 1 to 5.
   - Given a filter on one supplier, when the analyst exports, then the Excel file holds only that supplier's trades.
 - **Assumptions:**
-  - Default for Q-S6-A02-1: One row per bank tranche, as in the scope's sample sheet ('Allocation per Bank'). The trade values repeat on each tranche row. A trade with no allocation yet shows as one row with the financing and LC columns empty.
+  - Default for Q-S6-A02-1: One row for each LC line, as in the scope's sample sheet ('Allocation per Bank'). The trade values repeat on each row. A trade without an LC line that finance released shows as one row with the financing and LC columns empty.
 - **Open questions:**
   - Q-S6-A02-1: Should the consolidated view have one row per trade, or one row per bank tranche (LC)? One trade can have several LCs, and the scope's sample consolidated sheet shows 'Allocation per Bank'.
 
@@ -3993,7 +4025,7 @@
   - Given LCs for two suppliers and two banks, when a manager opens the comparison, then the supplier statistics and bank statistics are shown side by side without manual work.
   - Given a supplier with no LC yet, when supplier statistics are shown, then its LC count is zero and no average is shown for it.
 - **Assumptions:**
-  - Default for Q-S6-A03-1: Only LCs with status Approved, Sent to bank or Issued are counted. Drafts and LCs waiting for approval are not counted. The screen states which statuses are counted.
+  - Default for Q-S6-A03-1: Only LCs with status Approved, Given to bank or Issued are counted. Drafts and LCs waiting for approval are not counted. The screen states which statuses are counted.
   - Default for Q-S6-A03-2: A simple average across the counted LCs. The screen labels it as a simple average.
   - Default for Q15: On time means the vessel ETD (or the first load date) is on or before the last day of the contract shipment period. Any later date counts as delayed.
 - **Open questions:**
@@ -4012,7 +4044,7 @@
   - Given an agreed report, when a user runs it on demand, then the system produces it from the current data and offers it as an Excel file.
   - Given a report set on a schedule, when the scheduled time comes, then the system produces it without a user starting it.
 - **Assumptions:**
-  - Default for Q-S6-A07-1: Scheduled reports are saved in the system for download only; they are not emailed (D17 covers only RFQ and LC pack emails). The admin sets which reports run and how often; the schedule list starts empty.
+  - Default for Q-S6-A07-1: Scheduled reports are saved in the system for download only; they are not emailed (reports are not among the emails the system sends, see Q-P-X20-1). The admin sets which reports run and how often; the schedule list starts empty.
   - Default for Q-S6-A07-2: The build delivers the reports the scope names: the consolidated view, supplier-wise statistics, the bank-wise LC distribution, and the side-by-side supplier and bank comparisons. These are S6-A02 to S6-A05; supplier-wise statistics also serve as the Supplier Performance Report. Columns are the Step 6 scope fields and filters are those in S6-A01. Emami may name further reports, up to the number the proposal includes.
 - **Open questions:**
   - Q-S6-A07-1: How is a scheduled report delivered (by email from the shared mailbox, or saved in the system for download), to whom, and how often? Decision D17 covers outbound email only for RFQs and the LC pack.
@@ -4031,7 +4063,7 @@
   - Given trades whose vessel approval and LC pack approval are both recorded, when the measures are read, then the time between the two is available per trade from the audit trail.
 - **Assumptions:**
   - Default for Q-S6-W05-1: The MIS shows the five measures in section 7 of the BRD: time from TC email to trade confirmed, time from vessel approval to LC pack approved, share of extracted fields edited, variances per trade, and unlinked emails. No targets are set.
-  - Default for Q-S6-F16-1: Yes: Trade Confirmation, Contract, Vessel, Financing and LC. A trade moves to the next stage when a user approves the current one: TC confirmed, contract approved, vessel approved, allocation approved.
+  - Default for Q-S6-F16-1: Yes: Trade Confirmation, Contract, Vessel, Financing and LC. A trade moves to the next stage when a user approves the current one: TC confirmed, contract approved, vessel approved, every LC line released by finance.
 - **Open questions:**
   - Q-S6-W05-1: Which LC lifecycle KPIs does management want to see? The process map records time from TC email to trade confirmed, time from vessel approval to LC pack approved, share of fields edited, variances per trade and unlinked emails, but no targets are set.
   - Q-S6-F16-1: Are the lifecycle stages exactly the five steps named in S6-A02 (Trade Confirmation, Contract, Vessel, Financing, LC), and which event moves a trade from one stage to the next?
@@ -4067,7 +4099,7 @@
 - **Assumptions:**
   - Default for Q-S6-D02-1: The two reports follow the measures in the scope (S6-A03, S6-A04) and the Step 6 fields only.
   - Default for Q15: On time means the vessel ETD (or the first load date) is on or before the last day of the contract shipment period. Any later date counts as delayed.
-  - Default for Q-S6-A03-1: Only LCs with status Approved, Sent to bank or Issued are counted. Drafts and LCs waiting for approval are not counted. The screen states which statuses are counted.
+  - Default for Q-S6-A03-1: Only LCs with status Approved, Given to bank or Issued are counted. Drafts and LCs waiting for approval are not counted. The screen states which statuses are counted.
 - **Open questions:**
   - Q-S6-D02-1: Can Emami share a current Supplier Performance Report and Bank-wise LC Distribution Report, so the build follows their layout and measures?
   - Q15: Which "on-time vs delayed" measure does supplier statistics use (shipment date against shipment period, or discharge against ETA)?
@@ -4085,7 +4117,7 @@
   - Given one bank has no LC in the selected period, when the report is run, then that bank shows a count of zero.
 - **Assumptions:**
   - Default for Q-S6-D02-1: The two reports follow the measures in the scope (S6-A03, S6-A04) and the Step 6 fields only.
-  - Default for Q-S6-A03-1: Only LCs with status Approved, Sent to bank or Issued are counted. Drafts and LCs waiting for approval are not counted. The screen states which statuses are counted.
+  - Default for Q-S6-A03-1: Only LCs with status Approved, Given to bank or Issued are counted. Drafts and LCs waiting for approval are not counted. The screen states which statuses are counted.
   - Default for Q-S6-A03-2: A simple average across the counted LCs. The screen labels it as a simple average.
 - **Open questions:**
   - Q-S6-D02-1: Can Emami share a current Supplier Performance Report and Bank-wise LC Distribution Report, so the build follows their layout and measures?
@@ -4101,12 +4133,12 @@
 - **Exceptions:**
   - The LC number is given by the bank after the build's last step. - Open question Q12
 - **Acceptance criteria:**
-  - Given a trade with an approved allocation across two banks, when the consolidated view is opened, then it shows the Trade ID, Contract Ref, Vessel, each bank's allocation, funding code, LC Number, Status and Confirmation Cost.
+  - Given a trade with released LC lines at two banks, when the consolidated view is opened, then it shows the Trade ID, Contract Ref, Vessel, each line's bank and quantity, funding code, LC Number, Status and Confirmation Cost.
   - Given an LC with no LC number yet, when the view is opened, then the LC Number column is empty for it.
 - **Assumptions:**
-  - Default for Q-S6-A02-1: One row per bank tranche, as in the scope's sample sheet ('Allocation per Bank'). The trade values repeat on each tranche row. A trade with no allocation yet shows as one row with the financing and LC columns empty.
+  - Default for Q-S6-A02-1: One row for each LC line, as in the scope's sample sheet ('Allocation per Bank'). The trade values repeat on each row. A trade without an LC line that finance released shows as one row with the financing and LC columns empty.
   - Default for Q12: The user types the LC number and the issue date after the bank issues the LC. The system does not read them from bank emails.
-  - Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Sent to bank and Issued.
+  - Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Given to bank and Issued.
 - **Open questions:**
   - Q-S6-A02-1: Should the consolidated view have one row per trade, or one row per bank tranche (LC)? One trade can have several LCs, and the scope's sample consolidated sheet shows 'Allocation per Bank'.
   - Q12: How does the LC number reach the system after the bank issues the LC (typed by the user, or read from a bank email)?
@@ -4121,7 +4153,7 @@
 - **Exceptions:**
   - The broker sends the same TC again, which could create a second trade. - Open question Q1
 - **Acceptance criteria:**
-  - Given a trade with a contract, a vessel, a Financing Request and two LC drafts, when a user filters MIS by its Trade ID, then all of these records are shown and no record of another trade.
+  - Given a trade with a contract, a vessel and two LC lines with their drafts, when a user filters MIS by its Trade ID, then all of these records are shown and no record of another trade.
   - Given one TC email received more than once, when MIS is opened, then the trade is counted once.
   - Given a confirmed trade, when a report or export that lists trades is opened, then it shows the Trade ID and the broker's TC number side by side.
 - **Assumptions:**
@@ -4257,30 +4289,31 @@
 ### S6-F09 | Key field | Field | in build: Yes P0
 > Bank Name
 
-- **Requirement:** The system shall show the bank of each approved allocation line, named as in the Bank Master, and use it for the bank filter and bank statistics.
+- **Requirement:** The system shall show the bank of each released LC line, named as in the Bank Master, and use it for the bank filter and bank statistics.
 - **Business rules:**
   - Bank Name is captured per nominated bank in Step 4. (S4-F01)
   - Bank is a dashboard filter. (S6-A01)
   - Supplier Master and Bank Master are maintained. (S6-M02)
 - **Acceptance criteria:**
-  - Given an approved allocation across three banks, when MIS is opened, then each of the three banks is shown with its own line.
-  - Given a filter on one bank, when MIS is opened, then only trades with an allocation to that bank are shown.
+  - Given three released LC lines at three banks, when MIS is opened, then each of them is shown with its own row.
+  - Given a filter on one bank, when MIS is opened, then only trades with an LC line at that bank are shown.
 
 ### S6-F10 | Key field | Field | in build: Yes P0
 > Allocated Quantity
 
-- **Requirement:** The system shall show the allocated quantity in MT for each bank, as approved by Treasury.
+- **Requirement:** The system shall show the quantity in MT of each LC line that finance released, that is at the bank, or that is CAD.
 - **Business rules:**
-  - Allocated Quantity is captured in MT per bank. (S4-F02)
-  - Approved allocation is saved against the contract. (S4-A07)
+  - The LC lines of a contract together are within the contract quantity plus or minus its tolerance. (PM R8)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
+  - One LC draft for each LC line; it exists as soon as the line has a trade and a bank. (D31)
 - **Exceptions:**
-  - The allocation is saved but not yet approved. - Open question Q-S6-M01-1
+  - The line is on the plan but not released yet. - Open question Q-S6-M01-1
 - **Acceptance criteria:**
-  - Given Treasury approved 1,000 MT for one bank, when MIS is opened, then that bank's allocated quantity shows 1,000 MT.
-  - Given Treasury changed the split before approval, when MIS is opened after approval, then it shows the approved quantities and not the earlier ones.
+  - Given a released LC line of 1,000 MT, when MIS is opened, then its quantity shows 1,000 MT.
+  - Given the quantity of a line was changed and released again, when MIS is opened, then it shows the new quantity and not the earlier one.
 - **Assumptions:**
-  - Default for Q-S6-M01-1: Only records confirmed by a user are included in MIS.
-  - Default for Q9: The bank split total must be within the contract quantity plus or minus the contract tolerance.
+  - Default for Q-S6-M01-1: Only records confirmed by a user are included in MIS. MIS shows an LC line once finance released it, once it is at the bank, or when it is CAD. Other lines are only on the LC plan.
+  - Default for Q9: The LC lines of a contract together must be within the contract quantity plus or minus the contract tolerance.
 - **Open questions:**
   - Q-S6-M01-1: Should MIS include records that are extracted but not yet confirmed by the user, or only confirmed records?
   - Q9: Does the bank split have to equal the contract quantity exactly, or may it use the 2% tolerance?
@@ -4288,15 +4321,15 @@
 ### S6-F11 | Key field | Field | in build: Yes P0
 > Funding Code
 
-- **Requirement:** The system shall show the funding code of each bank line from the approved financing quote.
+- **Requirement:** The system shall show the funding code of each LC line from its quote.
 - **Business rules:**
-  - Funding code comes from the approved financing quote. (PM R12)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
   - The funding code is a bank-issued code. (S4-F03)
 - **Acceptance criteria:**
-  - Given an approved allocation with a funding code per bank, when MIS is opened, then each bank line shows its funding code exactly as approved.
-  - Given a bank line with no funding code, when MIS is opened, then the funding code is empty for it.
+  - Given a released LC line with a funding code, when a user with the financing view right opens MIS, then the row shows the code exactly as it was recorded.
+  - Given a line with no funding code, when MIS is opened, then the funding code is empty for it.
 - **Assumptions:**
-  - Default for Q-S4-F03-1: The funding code is recorded as the bank writes it and is never created by the system, and a bank line without one cannot be approved. It is read from the quote email or typed by Treasury, as free text with no fixed format.
+  - Default for Q-S4-F03-1: The funding code is recorded as finance or the bank writes it and is never created by the system. It is read from the quote email or typed, as free text with no fixed format. A line can get the go-ahead without one, because the three-part quote of 18 December 2026 does not name it.
   - Default for Q-S6-A06-1: Every user sees and exports only what their role may view. Funding codes and confirmation costs are shown and exported only to users with view rights on the financing area.
 - **Open questions:**
   - Q-S4-F03-1: What is the funding code in Emami's process, which document carries it (the quote email, a separate Funding Code Confirmation, or another letter), and what does a real one look like? The scope shows only the example 'FC-XXXX'.
@@ -4307,14 +4340,14 @@
 
 - **Requirement:** The system shall show the confirmation cost of each bank line from the approved financing quote, in the same unit as Step 4.
 - **Business rules:**
-  - Confirmation cost comes from the approved financing quote. (PM R12)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
   - Confirmation Cost is captured as % (basis points). (S4-F04)
   - Supplier and bank statistics include average confirmation cost. (S6-A03)
 - **Acceptance criteria:**
   - Given an approved confirmation cost of 0.45% for one bank, when MIS is opened, then 0.45% is shown for that bank line.
   - Given LCs with and without a confirmation cost, when the average is computed, then it is the simple average of the counted LCs that have a cost, and the screen and the Excel file label it 'Average confirmation cost (simple average)'.
 - **Assumptions:**
-  - Default for Q-S4-F04-1: The confirmation cost is stored as a percent per year, as the real bank quotes give it, and is also shown in basis points. If a bank quotes it another way, Treasury records the per-year figure and notes the original wording in the quote's remarks text.
+  - Default for Q-S4-F04-1: The rate of each part is stored as it was written, for example 'SOFR + 0.90%'. The confirmation cost in percent per year is taken from the rate of the confirmation part; basis points are turned into percent.
   - Default for Q-S6-A03-2: A simple average across the counted LCs. The screen labels it as a simple average.
 - **Open questions:**
   - Q-S4-F04-1: How is the confirmation cost expressed and stored: as a percent or in basis points, per year or for the full tenor? The real quotes give a confirmation rate per year with a minimum charge.
@@ -4345,9 +4378,9 @@
   - LC Amount (per tranche) is calculated. (S5-F09)
 - **Acceptance criteria:**
   - Given an LC tranche of 1,000 MT at USD 1,174 per MT, when MIS is opened, then the LC Amount equals the tranche quantity multiplied by the price, in USD.
-  - Given several LCs for one supplier, when supplier statistics are shown, then the total value is the sum of the LC Amounts of the LCs that are Approved, Sent to bank or Issued.
+  - Given several LCs for one supplier, when supplier statistics are shown, then the total value is the sum of the LC Amounts of the LCs that are Approved, Given to bank or Issued.
 - **Assumptions:**
-  - Default for Q-S6-A03-1: Only LCs with status Approved, Sent to bank or Issued are counted. Drafts and LCs waiting for approval are not counted. The screen states which statuses are counted.
+  - Default for Q-S6-A03-1: Only LCs with status Approved, Given to bank or Issued are counted. Drafts and LCs waiting for approval are not counted. The screen states which statuses are counted.
 - **Open questions:**
   - Q-S6-A03-1: In the LC counts and values, which LCs are counted: every LC draft, only LCs submitted for approval, only approved LCs, or only LCs the bank has issued?
 
@@ -4364,8 +4397,8 @@
   - Given an LC submitted for approval, when MIS is opened, then the LC Status shows the step of the approval workflow the system has recorded for it.
   - Given a filter on one LC Status, when MIS is opened, then only LCs with that status are shown.
 - **Assumptions:**
-  - Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Sent to bank and Issued.
-  - Default for Q-S6-A01-1: Status means the LC Status (Draft, Submitted for approval, Approved, Sent to bank, Issued). The step a trade is in is covered by the Lifecycle Stage filter.
+  - Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Given to bank and Issued.
+  - Default for Q-S6-A01-1: Status means the LC Status (Draft, Submitted for approval, Approved, Given to bank, Issued). The step a trade is in is covered by the Lifecycle Stage filter.
 - **Open questions:**
   - Q13: Which statuses does "LC Status" have after submission (submitted, approved, sent, issued, amended)?
   - Q-S6-A01-1: Does the 'Status' filter mean the LC Status, or the status of each step's record (TC, contract, vessel, financing)?
@@ -4384,7 +4417,7 @@
   - Given a trade whose TC is confirmed and whose contract is not, when MIS is opened, then its lifecycle stage is Contract.
   - Given a filter on one lifecycle stage, when MIS is opened, then only trades at that stage are shown.
 - **Assumptions:**
-  - Default for Q-S6-F16-1: Yes: Trade Confirmation, Contract, Vessel, Financing and LC. A trade moves to the next stage when a user approves the current one: TC confirmed, contract approved, vessel approved, allocation approved.
+  - Default for Q-S6-F16-1: Yes: Trade Confirmation, Contract, Vessel, Financing and LC. A trade moves to the next stage when a user approves the current one: TC confirmed, contract approved, vessel approved, every LC line released by finance.
 - **Open questions:**
   - Q-S6-F16-1: Are the lifecycle stages exactly the five steps named in S6-A02 (Trade Confirmation, Contract, Vessel, Financing, LC), and which event moves a trade from one stage to the next?
 
@@ -4401,7 +4434,7 @@
   - Given two banks whose LCs were submitted or sent on different dates, when MIS is opened, then each bank row shows the dates of its own LC.
   - Given a date range filter, when MIS is opened, then only trades whose TC email was received in that range are shown.
 - **Assumptions:**
-  - Default for Q-S6-F17-1: MIS shows a date stamp for each confirmation, approval and LC event, and the 'Date range' filter uses the date the TC email was received. The date stamps are: TC email received, TC confirmed, contract confirmed, vessel approved, allocation approved, LC submitted for approval, LC approved, LC sent to bank and LC issue date.
+  - Default for Q-S6-F17-1: MIS shows a date stamp for each confirmation, approval and LC event, and the 'Date range' filter uses the date the TC email was received. The date stamps are: TC email received, TC confirmed, contract confirmed, vessel approved, go-ahead of finance, LC submitted for approval, LC approved, LC given to bank and LC issue date.
   - Default for Q16: Not built. No LC opening deadline is shown.
 - **Open questions:**
   - Q-S6-F17-1: Which date stamps should MIS show (for example email received, record confirmed, vessel approved, allocation approved, LC submitted), and which date does the 'Date range' filter use?
@@ -4420,9 +4453,9 @@
   - Given filters are set, when the user exports the view, then the Excel file holds only the filtered rows (S6-A06).
   - Given a filter that matches no trade, when it is applied, then the dashboard shows that no records match.
 - **Assumptions:**
-  - Default for Q-S6-A01-1: Status means the LC Status (Draft, Submitted for approval, Approved, Sent to bank, Issued). The step a trade is in is covered by the Lifecycle Stage filter.
-  - Default for Q-S6-F17-1: MIS shows a date stamp for each confirmation, approval and LC event, and the 'Date range' filter uses the date the TC email was received. The date stamps are: TC email received, TC confirmed, contract confirmed, vessel approved, allocation approved, LC submitted for approval, LC approved, LC sent to bank and LC issue date.
-  - Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Sent to bank and Issued.
+  - Default for Q-S6-A01-1: Status means the LC Status (Draft, Submitted for approval, Approved, Given to bank, Issued). The step a trade is in is covered by the Lifecycle Stage filter.
+  - Default for Q-S6-F17-1: MIS shows a date stamp for each confirmation, approval and LC event, and the 'Date range' filter uses the date the TC email was received. The date stamps are: TC email received, TC confirmed, contract confirmed, vessel approved, go-ahead of finance, LC submitted for approval, LC approved, LC given to bank and LC issue date.
+  - Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Given to bank and Issued.
 - **Open questions:**
   - Q-S6-A01-1: Does the 'Status' filter mean the LC Status, or the status of each step's record (TC, contract, vessel, financing)?
   - Q-S6-F17-1: Which date stamps should MIS show (for example email received, record confirmed, vessel approved, allocation approved, LC submitted), and which date does the 'Date range' filter use?
@@ -4439,12 +4472,12 @@
   - One trade has several LC tranches. - Open question Q-S6-A02-1
   - The LC number is not yet known. - Open question Q12
 - **Acceptance criteria:**
-  - Given the sample trade with its TC, contract, vessel, approved allocation and LC drafts, when the consolidated view is opened, then the data of all five steps is shown for that trade.
+  - Given the sample trade with its TC, contract, vessel, released LC lines and LC drafts, when the consolidated view is opened, then the data of all five steps is shown for that trade.
   - Given a trade only at the Contract stage, when the consolidated view is opened, then the Vessel, Financing and LC columns are empty for it.
 - **Assumptions:**
-  - Default for Q-S6-A02-1: One row per bank tranche, as in the scope's sample sheet ('Allocation per Bank'). The trade values repeat on each tranche row. A trade with no allocation yet shows as one row with the financing and LC columns empty.
+  - Default for Q-S6-A02-1: One row for each LC line, as in the scope's sample sheet ('Allocation per Bank'). The trade values repeat on each row. A trade without an LC line that finance released shows as one row with the financing and LC columns empty.
   - Default for Q12: The user types the LC number and the issue date after the bank issues the LC. The system does not read them from bank emails.
-  - Default for Q-S6-M01-1: Only records confirmed by a user are included in MIS.
+  - Default for Q-S6-M01-1: Only records confirmed by a user are included in MIS. MIS shows an LC line once finance released it, once it is at the bank, or when it is CAD. Other lines are only on the LC plan.
 - **Open questions:**
   - Q-S6-A02-1: Should the consolidated view have one row per trade, or one row per bank tranche (LC)? One trade can have several LCs, and the scope's sample consolidated sheet shows 'Allocation per Bank'.
   - Q12: How does the LC number reach the system after the bank issues the LC (typed by the user, or read from a bank email)?
@@ -4460,11 +4493,11 @@
   - The measure of on-time vs delayed is not defined. - Open question Q15
   - Two trades share one vessel, so discharged quantity must be split. - Open question Q-S6-F08-1
 - **Acceptance criteria:**
-  - Given LCs for one supplier, when supplier statistics are shown, then the count of LCs and total value cover the LCs that are Approved, Sent to bank or Issued, and no other.
+  - Given LCs for one supplier, when supplier statistics are shown, then the count of LCs and total value cover the LCs that are Approved, Given to bank or Issued, and no other.
   - Given a supplier whose vessels have discharge events, when statistics are shown, then the quantity discharged comes only from discharge events linked to that supplier's trades.
 - **Assumptions:**
   - Default for Q15: On time means the vessel ETD (or the first load date) is on or before the last day of the contract shipment period. Any later date counts as delayed.
-  - Default for Q-S6-A03-1: Only LCs with status Approved, Sent to bank or Issued are counted. Drafts and LCs waiting for approval are not counted. The screen states which statuses are counted.
+  - Default for Q-S6-A03-1: Only LCs with status Approved, Given to bank or Issued are counted. Drafts and LCs waiting for approval are not counted. The screen states which statuses are counted.
   - Default for Q-S6-A03-2: A simple average across the counted LCs. The screen labels it as a simple average.
   - Default for Q-S6-F08-1: The discharged quantity is the sum of the discharge events linked to that trade. When a vessel carries more than one trade, each discharge email is linked to one trade by the user (Q-S3-F01-1), so the system never splits a quantity on its own.
 - **Open questions:**
@@ -4483,7 +4516,7 @@
   - Given LCs with three banks, when bank-wise distribution is shown, then each bank shows its LC count, LC value and average confirmation cost.
   - Given one bank holds LCs for two suppliers, when the bank-wise distribution is shown, then the LCs of both suppliers are counted under that bank.
 - **Assumptions:**
-  - Default for Q-S6-A03-1: Only LCs with status Approved, Sent to bank or Issued are counted. Drafts and LCs waiting for approval are not counted. The screen states which statuses are counted.
+  - Default for Q-S6-A03-1: Only LCs with status Approved, Given to bank or Issued are counted. Drafts and LCs waiting for approval are not counted. The screen states which statuses are counted.
   - Default for Q-S6-A03-2: A simple average across the counted LCs. The screen labels it as a simple average.
 - **Open questions:**
   - Q-S6-A03-1: In the LC counts and values, which LCs are counted: every LC draft, only LCs submitted for approval, only approved LCs, or only LCs the bank has issued?
@@ -4501,7 +4534,7 @@
   - Given two suppliers chosen by the user, when the comparison is opened, then their supplier statistics are shown side by side for the same filters.
   - Given two banks chosen by the user, when the comparison is opened, then their LC count, LC value and average confirmation cost are shown side by side.
 - **Assumptions:**
-  - Default for Q-S6-A03-1: Only LCs with status Approved, Sent to bank or Issued are counted. Drafts and LCs waiting for approval are not counted. The screen states which statuses are counted.
+  - Default for Q-S6-A03-1: Only LCs with status Approved, Given to bank or Issued are counted. Drafts and LCs waiting for approval are not counted. The screen states which statuses are counted.
 - **Open questions:**
   - Q-S6-A03-1: In the LC counts and values, which LCs are counted: every LC draft, only LCs submitted for approval, only approved LCs, or only LCs the bank has issued?
 
@@ -4533,12 +4566,12 @@
   - Up to 10 to 12 reports are included; additional reports are a change request. (P-M22)
   - Background jobs run on django-q2 on Postgres. (D19)
 - **Exceptions:**
-  - Delivery of a scheduled report needs outbound email, which D17 covers only for RFQs and the LC pack. - Open question Q-S6-A07-1
+  - Delivery of a scheduled report needs outbound email, which is not among the emails the system sends (Q-P-X20-1). - Open question Q-S6-A07-1
 - **Acceptance criteria:**
   - Given an agreed report, when a user runs it on demand, then the report is produced from the current data as an Excel file.
   - Given a report set on a schedule by an administrator, when the scheduled time passes, then the report has been produced without a user starting it, and the run is recorded. A report that fails shows the failure on its schedule and does not stop the others.
 - **Assumptions:**
-  - Default for Q-S6-A07-1: Scheduled reports are saved in the system for download only; they are not emailed (D17 covers only RFQ and LC pack emails). The admin sets which reports run and how often; the schedule list starts empty.
+  - Default for Q-S6-A07-1: Scheduled reports are saved in the system for download only; they are not emailed (reports are not among the emails the system sends, see Q-P-X20-1). The admin sets which reports run and how often; the schedule list starts empty.
   - Default for Q-S6-A07-2: The build delivers the reports the scope names: the consolidated view, supplier-wise statistics, the bank-wise LC distribution, and the side-by-side supplier and bank comparisons. These are S6-A02 to S6-A05; supplier-wise statistics also serve as the Supplier Performance Report. Columns are the Step 6 scope fields and filters are those in S6-A01. Emami may name further reports, up to the number the proposal includes.
 - **Open questions:**
   - Q-S6-A07-1: How is a scheduled report delivered (by email from the shared mailbox, or saved in the system for download), to whom, and how often? Decision D17 covers outbound email only for RFQs and the LC pack.
@@ -4606,7 +4639,7 @@
 - **Acceptance criteria:**
   - Given the sample trade is run through Steps 1 to 5 in UAT, when the consolidated view is opened, then every field is filled from its step with no manual correction, and the trade appears once.
 - **Assumptions:**
-  - Default for Q-S6-M01-1: Only records confirmed by a user are included in MIS.
+  - Default for Q-S6-M01-1: Only records confirmed by a user are included in MIS. MIS shows an LC line once finance released it, once it is at the bank, or when it is CAD. Other lines are only on the LC plan.
   - Default for Q1: A repeated TC number never creates a second trade and never replaces the first TC on its own. If it arrives with identical content, the email is stored and linked to the existing trade as a duplicate. If any field is different, it is held as a possible revision next to the first TC, and a user chooses to accept it (its values replace the earlier ones and the step is reopened) or to ignore it.
 - **Open questions:**
   - Q-S6-M01-1: Should MIS include records that are extracted but not yet confirmed by the user, or only confirmed records?
@@ -4676,7 +4709,7 @@
 - **Requirement:** The build relies on 4 issuing banks being set up in the Bank Master. No source says what happens when Treasury needs a fifth bank, so this is an open question.
 - **Business rules:**
   - Number of banks - 4. (S5-M03)
-  - One LC draft per Treasury bank allocation. (PM R10)
+  - One LC draft for each LC line; it exists as soon as the line has a trade and a bank. (D31)
 - **Acceptance criteria:**
   - Given the Bank Master is loaded before go-live, when the team counts the banks set up in it, then the count is checked against the assumed 4 and any difference is raised with the owner.
 - **Assumptions:**
@@ -4833,22 +4866,22 @@
 ### P-M14 | Proposal assumption | Assumption | in build: Yes P0
 > Bank Master (with RFQ email templates, contact emails, document templates 10-12 per bank) is pre-configured by client
 
-- **Requirement:** The system shall use the Bank Master (RFQ email templates, bank contact emails, document templates per bank, SWIFT code) for RFQ emails, LC documents and LC pack emails. Emami provides the bank data; it is maintained in the build's admin screens (D19, D20).
+- **Requirement:** The system shall use the Bank Master (contact emails, document templates per bank, SWIFT code and the RFQ text) for LC documents, for copies of the LC pack, and for requests to banks while that option is on. Emami provides the bank data; it is maintained in the build's admin screens (D19, D20).
 - **Business rules:**
   - Bank Master (with RFQ email templates, contact emails, document templates 10-12 per bank) is pre-configured by client. (P-M14)
   - Supplier and bank master data are provided by Emami. (D12)
-  - SWIFT code comes from the Bank Master. (PM R12)
-  - System generates and sends RFQ emails to nominated banks using configured templates. (S4-A03)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
+  - No email goes to a bank by itself: finance sees it and sends it. Asking banks is on from the start, and an administrator can switch it off. (D34, D35)
   - Django admin for master data; fresh admin screens are designed. (D19)
 - **Exceptions:**
-  - A bank in the allocation has no RFQ template, contact email or document templates in the Bank Master. - Open question Q-P-M14-1
+  - The bank of an LC line has no contact email or document templates in the Bank Master. - Open question Q-P-M14-1
   - The bank's form or template changes. - Open question Q-P-X01-1
 - **Acceptance criteria:**
-  - Given a bank in the Bank Master with an RFQ template and contact email, when Treasury sends the RFQ for that bank's allocation, then the email uses that bank's own template, else the shared one, and goes to that bank's contact email.
+  - Given the option to ask banks is on and a bank in the Bank Master with a contact email, when finance asks that bank, then the email uses that bank's own text, else the shared one, and goes to that bank's contact email.
   - Given a bank in the Bank Master with a SWIFT code, when an LC draft is created for that bank's tranche, then the SWIFT code on the draft is the one in the Bank Master.
 - **Assumptions:**
   - Bank Master is pre-configured by client (P-M14, S4-M01, S6-M02).
-  - Default for Q-P-M14-1: Treasury may allocate to the bank, but its RFQ cannot be sent and its LC draft cannot be made until the admin completes the Bank Master. The screen names what is missing.
+  - Default for Q-P-M14-1: An LC line can still name the bank, but its LC documents cannot be made until the admin completes the Bank Master. The screen names what is missing.
   - Default for Q-P-X01-1: The admin loads a new template in the Bank Master through the admin screens, with no code change. Whether help from the build team with it is excluded work is for the owner to decide.
 - **Open questions:**
   - Q-P-M14-1: What should the system do when a bank in the Treasury allocation has no RFQ email template, contact email or document templates in the Bank Master?
@@ -4862,7 +4895,7 @@
 - **Business rules:**
   - Supplier Master with standard clauses and terms per supplier relationship is pre-configured by client. (P-M15)
   - Supplier contract details (standard clauses and terms) are entered manually by the admin in the Supplier Master. (D13)
-  - Supplier clauses come from the Supplier Master. (PM R12)
+  - Funding code and confirmation cost for the LC come from the quote that has the go-ahead of finance. (PM R12)
   - Supplier-specific standard clauses are maintained as a configurable master. (S5-M05)
 - **Acceptance criteria:**
   - Given a supplier with standard clauses in the Supplier Master, when an LC draft is created for a contract with that supplier, then the draft carries that supplier's standard clauses.
@@ -4874,41 +4907,40 @@
 ### P-M16 | Proposal assumption | Assumption | in build: Yes P0
 > Treasury team will manually approve bank-wise allocation in the UI before LC creation
 
-- **Requirement:** The system shall let Treasury approve the bank-wise allocation in the UI, and shall not create any LC draft for a contract until Treasury has approved its allocation.
+- **Requirement:** The system shall let finance give the go-ahead for each LC line, and shall not make any final LC document for a line before it.
 - **Business rules:**
-  - Treasury approves the final allocation before any LC is created. (PM R9)
-  - Treasury reviews, edits if required, and approves the final allocation. (S4-A06)
-  - Treasury allocation is finalized and approved before LC creation. (S5-M06)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
 - **Acceptance criteria:**
-  - Given a contract whose bank allocation Treasury has not approved, when the user selects Create LC, then the system creates no LC draft and tells the user the allocation is not approved.
-  - Given Treasury approves the allocation, when the user selects Create LC, then the system creates one LC draft per approved bank allocation (PM R10).
-  - Given Treasury approves an allocation, then the approval, the user and the time are in the audit trail (PM R17).
+  - Given an LC line without the go-ahead, when a user asks for its final documents, then the system makes none and says that the go-ahead is missing.
+  - Given finance gives the go-ahead for a line, when Steps 2 and 3 are approved and the total is right, then the documents of that line can be made.
+  - Given finance gives the go-ahead, then the go-ahead, the user and the time are in the audit trail (PM R17).
 - **Assumptions:**
-  - Treasury approves bank-wise allocation in the UI before LC creation (P-M16).
+  - Finance gives the go-ahead for each LC line before its final documents (P-M16, D34).
+- **Conflicts:** The scope says Treasury approves a bank-wise allocation in the UI. Decision D34 (Final, meeting of 18 December 2026) changed this. D34 wins for the build.
 
 ### P-M17 | Proposal assumption | Assumption | in build: Yes P0
 > Bank replies to RFQs arrive via email in a recognizable format (no live bank API integration)
 
-- **Requirement:** The system shall read bank replies to RFQs from the shared mailbox and extract the quote terms; there is no bank API. Treasury can edit the extracted values before approval.
+- **Requirement:** The system shall read quote emails from the shared mailbox and extract their values; there is no bank API. Finance can correct the values before the go-ahead.
 - **Business rules:**
   - Bank replies to RFQs arrive via email in a recognizable format (no live bank API integration). (P-M17)
-  - Banks reply via email; the system extracts funding code, confirmation cost, tenor, margin. (S4-A04)
-  - Treasury reviews, edits if required, and approves the final allocation. (S4-A06)
+  - The quote has up to three parts (confirmation, interim funding, RA funding), each possibly from a different bank. (D34)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
   - Direct bank API integration for live financing quotes is excluded. (P-X03)
 - **Exceptions:**
   - Quote terms are in a format the parser has not seen. - Treasury reviews and edits the values before approval (S4-A06).
   - A bank does not reply, or replies after the quote validity date. - Open question Q-P-M17-1
-  - A bank declines or quotes only part of its allocation. - Treasury edits the allocation before approval (S4-A06).
+  - A bank declines or quotes only part of a line. - A user changes the line before it is given to the bank (S4-A06).
 - **Acceptance criteria:**
-  - Given a bank replies to an RFQ by email to the shared mailbox, when the system processes the reply, then it shows the funding code, confirmation cost, tenor and margin against that bank's allocation.
+  - Given finance sends its quote by email to the shared mailbox, when the system reads it, then bank and rate of each part, the last valid day and the funding code are shown on the LC line.
   - Given a value was extracted wrongly from a bank reply, when Treasury corrects it before approval, then the corrected value is saved and the change is in the audit trail.
-  - Given the first live RFQ rounds, when Treasury compares the extracted quotes with the bank emails, then the share of values Treasury had to edit is recorded (PM section 10) to show whether the format was recognizable.
+  - Given the first live quotes, when finance compares the extracted values with the emails, then the share of values that had to be corrected is recorded (PM section 10) to show whether the format was recognizable.
 - **Exclusions:**
   - Direct bank API integration for live financing quotes (P-X03, S4-X01).
 - **Assumptions:**
   - Banks respond via email in a recognisable format (P-M17, S4-M02).
-  - Default for Q-P-M17-1: Nothing happens on its own. The RFQ shows as having no reply, and Treasury decides what to do. A quote whose validity date has passed is stored, flagged as expired, and cannot be approved (Q-S4-F08-1).
-  - Default for Q17: Not built as fields. A handling charge or a minimum charge may be noted in the quote's remarks text.
+  - Default for Q-P-M17-1: A quote whose last valid day has passed cannot get the go-ahead (Q-S4-F08-1). When banks are asked from the system, a request without a reply shows as waiting, and finance decides what to do.
+  - Default for Q17: Not built as fields. The rate text of a quote part can hold such a charge as the bank wrote it.
 - **Open questions:**
   - Q-P-M17-1: What should the system do when a bank does not reply to an RFQ, or replies after the quote validity date?
   - Q17: Should the financing quote capture handling charge per claim and minimum confirmation charge, which the real bank quotes carry but the scope fields do not?
@@ -4957,24 +4989,24 @@
 ### P-M20 | Proposal assumption | Assumption | in build: Yes P0
 > One financing request per contract / vessel combination
 
-- **Requirement:** The system shall create exactly one financing request for each contract and vessel combination, when the vessel is approved.
+- **Requirement:** The system shall keep one LC for each line of finance's LC plan. A contract can have several lines, also on several vessels, and no financing request is created.
 - **Business rules:**
-  - One financing request per contract and vessel combination, created when the vessel is approved. (PM R7)
-  - On vessel nomination approval, system auto-creates a Financing Request linked to contract and vessel. (S4-A01)
-  - One financing request per contract / vessel combination. (S4-M04)
+  - Finance sends its LC plan as an Excel file, and each line of it is one LC. The system reads every new version by itself. (D31)
+  - Finance works on the LC lines at any time; Step 4 does not wait for Steps 1 to 3. (D33)
 - **Exceptions:**
-  - The seller substitutes the vessel after a financing request exists. - Open question Q-P-M20-1
-  - A revised contract replaces an earlier one after a financing request exists. - Open question Q5
+  - The seller substitutes the vessel after the LC lines have their quotes. - Open question Q-P-M20-1
+  - A revised contract replaces an earlier one after the LC lines have their quotes. - Open question Q5
 - **Acceptance criteria:**
-  - Given a contract and a nominated vessel, when the user approves the vessel, then the system creates one financing request linked to that contract and vessel.
-  - Given a financing request already exists for a contract and vessel, when the vessel approval is saved again, then the system does not create a second request.
+  - Given a contract with two LC lines, when the trade is opened, then both lines are shown, each with its own bank, quantity, quote and LC draft.
+  - Given a new version of the plan has the same lines, when it is read, then no line is added twice.
 - **Assumptions:**
-  - One financing request per contract / vessel combination (P-M20, S4-M04).
-  - Default for Q-P-M20-1: As for Q-S4-M04-1: the first request is closed as 'vessel substituted' and kept with its RFQs and quotes; a new request is created when the substitute vessel is approved.
+  - One LC for each line of finance's LC plan (P-M20, S4-M04, D31).
+  - Default for Q-P-M20-1: As for Q-S4-M04-1: the LC line stays with its quote, and its LC documents are made again with the new vessel.
   - Default for Q5: A revised contract is held as a possible revision and never replaces the current one on its own; when a user accepts it, Step 2 and every later step for that trade are reopened.
 - **Open questions:**
   - Q-P-M20-1: When the seller substitutes the vessel after a financing request exists for the first vessel, does the request move to the new vessel, or is a new request created and the first one closed?
   - Q5: When a revised contract arrives, does it replace the earlier one, and what happens to approvals already given?
+- **Conflicts:** The scope says there is one financing request for each contract and vessel. Decision D31 (Final, meeting of 18 December 2026) changed this. D31 wins for the build.
 
 ### P-M21 | Proposal assumption | Assumption | in build: Yes P0
 > Currency for confirmation cost is consistent with LC currency
@@ -5092,7 +5124,7 @@
 
 - **Requirement:** D17 wins for the build: the system shall send the approved LC pack to the issuing bank by email from the shared trade mailbox through Microsoft Graph. Changes to the LC that follow bank feedback stay manual.
 - **Business rules:**
-  - Outbound email from the system (RFQ emails to banks, LC pack email to the bank) is sent through Microsoft Graph Mail.Send from the shared mailbox. (D17)
+  - Outbound email from the system (quote requests to finance, requests and pack copies to banks) is sent through Microsoft Graph Mail.Send from the shared mailbox. (D17)
   - D17 adds sending the approved pack to the bank by email from the shared mailbox. (PM section 6 Step 5)
   - Every action is in the audit trail. (PM R17)
   - Amendments and other steps after the LC application stay manual. (PM section 7)
@@ -5106,8 +5138,8 @@
 - **Exclusions:**
   - Changes in the LC following bank feedback (P-M28).
 - **Assumptions:**
-  - Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it.
-  - Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Sent to bank and Issued.
+  - Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it. An administrator can switch this check off; it is on at the start.
+  - Default for Q13: LC Status has five values: Draft, Submitted for approval, Approved, Given to bank and Issued.
 - **Open questions:**
   - Q10: Who is the approval authority for the LC pack, and is it one level or more?
   - Q13: Which statuses does "LC Status" have after submission (submitted, approved, sent, issued, amended)?
@@ -5268,13 +5300,13 @@
 ### P-X03 | Proposal exclusion | Exclusion | in build: No 
 > Direct bank API integration for live financing quotes (RFQs go via email only)
 
-- **Requirement:** The system shall not connect to bank APIs for live financing quotes; RFQs go by email only.
+- **Requirement:** The system shall not connect to bank APIs for live financing quotes; quotes come by email or are typed by finance.
 - **Business rules:**
   - Bank API stays out. (D21)
   - Direct bank API integration for live financing quotes is excluded. (S4-X01)
-  - System generates and sends RFQ emails to nominated banks. (S4-A03)
+  - No email goes to a bank by itself: finance sees it and sends it. Asking banks is on from the start, and an administrator can switch it off. (D34, D35)
 - **Acceptance criteria:**
-  - Given a financing request, then the system offers no live quote from any bank API and takes quotes only from bank reply emails.
+  - Given an LC line, then the system offers no live quote from any bank API.
 - **Exclusions:**
   - Direct bank API integration for live financing quotes (P-X03, S4-X01, D21).
 
@@ -5394,7 +5426,7 @@
   - Fresh production designs are made for the admin screens. (D20)
   - Supplier and bank master data are provided by Emami. (D12)
 - **Acceptance criteria:**
-  - Given an admin user, when they add or change a bank's RFQ template, contact email, document templates or SWIFT code, then the change is saved and used by the next RFQ or LC draft for that bank.
+  - Given an admin user, when they add or change a bank's RFQ text, contact email, document templates or SWIFT code, then the change is saved and used by the next request or the next LC documents for that bank.
   - Given an admin user, when they add or change a supplier's standard clauses, then the next LC draft for that supplier uses the changed clauses.
   - Given a master data change, then the user, the time and the change are in the audit trail (PM R17).
 - **Conflicts:** The proposal excludes a master data maintenance UI (client maintains masters in the source system). D13 has the admin enter supplier details in the Supplier Master, D19 puts Django admin for master data in the build, and D20 adds fresh admin screens. The decisions win for the build.
@@ -5404,8 +5436,8 @@
 
 - **Requirement:** The system shall not validate funding codes or confirmation costs against bank statements; these values come from bank emails and Treasury review only.
 - **Business rules:**
-  - Banks reply via email; the system extracts funding code, confirmation cost, tenor, margin. (S4-A04)
-  - Treasury reviews, edits if required, and approves. (S4-A06)
+  - The quote has up to three parts (confirmation, interim funding, RA funding), each possibly from a different bank. (D34)
+  - Finance checks the quote and gives the go-ahead for each LC line before the final LC documents are made. (D34)
 - **Acceptance criteria:**
   - Given an approved financing quote, then the system offers no check of the funding code or confirmation cost against bank statements.
 - **Exclusions:**
@@ -5488,20 +5520,20 @@
 ### P-X20 | Proposal exclusion | Exclusion | in build: Yes P0
 > Outbound email sending functionality
 
-- **Requirement:** D17 wins: the system shall send RFQ emails to banks and the approved LC pack email to the issuing bank through Microsoft Graph Mail.Send from the shared trade mailbox.
+- **Requirement:** D17, D34 and D35 win: the system shall send, only when a user of finance presses send after seeing it, a request to a bank or a copy of the LC pack, through Microsoft Graph Mail.Send from the shared trade mailbox.
 - **Business rules:**
-  - Outbound email from the system (RFQ emails to banks, LC pack email to the bank) through Microsoft Graph Mail.Send from the shared mailbox. (D17)
-  - System generates and sends RFQ emails to nominated banks using configured templates. (S4-A03)
+  - Outbound email from the system (quote requests to finance, requests and pack copies to banks) through Microsoft Graph Mail.Send from the shared mailbox. (D17)
+  - No email goes to a bank by itself: finance sees it and sends it. Asking banks is on from the start, and an administrator can switch it off. (D34, D35)
   - Every action is in the audit trail. (PM R17)
 - **Exceptions:**
   - Other emails (to the broker for a corrected TC, to the seller for a substitute vessel). - Open question Q-P-X20-1
 - **Acceptance criteria:**
-  - Given Treasury has entered the bank-wise allocation, when Treasury sends the RFQs, then the system sends one email to each allocated bank from the shared trade mailbox using that bank's template, and records each send in the audit trail.
+  - Given an LC line is complete, when the system asks for its quote, then the email goes to the finance address only, from the shared trade mailbox, and is recorded in the audit trail.
   - Given an LC pack approved by the approval authority, when the user sends it, then the system emails the pack to the issuing bank from the shared trade mailbox and records the send in the audit trail.
   - Given an LC pack that is not approved, then the system does not offer to send it.
 - **Assumptions:**
-  - Default for Q-P-X20-1: No. Only the RFQ emails and the LC pack email are sent by the system (D17), each only when a user presses send. All other emails are sent by hand outside the system.
-  - Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it.
+  - Default for Q-P-X20-1: No. The system sends only these emails: the request for the go-ahead to finance, and, when a user presses send after seeing it, a request to a bank and a copy of the LC pack. While asking banks is switched off, the quote request goes to finance by itself. All other emails are sent by hand outside the system.
+  - Default for Q10: One approval level: a user with change rights on the LC area approves the LC pack, and must be a different user from the one who prepared it. An administrator can switch this check off; it is on at the start.
 - **Open questions:**
   - Q-P-X20-1: D17 puts two outbound emails in scope: RFQ emails to banks and the LC pack email to the bank. Should the system send any other email (for example to the broker for a corrected TC, or to the seller for a substitute vessel), or are all other emails sent by hand?
   - Q10: Who is the approval authority for the LC pack, and is it one level or more?

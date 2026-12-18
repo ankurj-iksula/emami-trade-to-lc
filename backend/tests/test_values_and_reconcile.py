@@ -8,6 +8,7 @@ from decimal import Decimal
 
 import pytest
 
+from apps.trades.currency import currency_in
 from apps.trades.reconcile import compare_field
 from apps.trades.values import currency_of, date_window, first_number, single_date
 
@@ -58,3 +59,23 @@ def test_compare_outcomes():
     assert compare_field("arbitration", "Arbitration", "", "FOSFA").outcome == "new"
     # Only in the confirmation.
     assert compare_field("commission", "Commission", "USD 1 PMT", "").outcome == "missing"
+
+
+@pytest.mark.parametrize(
+    ("text", "code"),
+    [
+        ("THB 41,500 per MT", "THB"),
+        ("1,174.00 MYR PMT", "MYR"),
+        ("1174 usd/mt", "USD"),
+        ("US$ 1,174", "USD"),
+        ("$ 1,174", None),
+        ("1,174 per MT", None),
+        ("1,174 per MT, CAD at sight", None),
+        ("CAD 1,600 per MT", "CAD"),
+        ("XYZ 1,174", None),
+    ],
+)
+def test_any_iso_currency_is_recognised(text, code):
+    """Every ISO 4217 code is read; an unknown or missing currency stays unknown (Q-S5-F10-1)."""
+    # Asked directly: unknown stays unknown. Asked with a default: the default fills the gap.
+    assert (currency_in(text), currency_of(text)) == (code, code or "USD")

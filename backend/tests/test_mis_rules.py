@@ -15,14 +15,16 @@ from django.utils import timezone
 
 from apps.core.audit import record_action
 from apps.core.roles import Role
-from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
+from apps.financing.models import FundingQuote
 from apps.lc.models import LCApplication
 from apps.mailbox.models import InboundEmail
 from apps.masters.models import Bank, Commodity, Supplier, Vessel
+from apps.plan.models import LCLine
 from apps.reports.mis import all_rows
 from apps.trades.models import ReconciliationLine, SalesContract, TradeConfirmation
 from apps.vessels.models import VesselEvent, VesselNomination
 from tests.helpers import client_for
+from tests.line_helpers import add_line
 from tests.mis_helpers import contract_for, lc_for, line_for, reading, table_of, trade_with
 
 
@@ -57,48 +59,51 @@ def rows_of(client, **filters) -> list[dict]:
     return answer.json()["rows"]
 
 
-def test_one_row_per_approved_line_merged_with_its_lc(banks, treasury):
-    """A line with no LC and a line with one both give a row; a switched off or empty line gives none."""
-    # Trade with two used lines.
+def test_one_row_per_released_line_merged_with_its_lc(banks, treasury):
+    """A released line gives a row, with or without an LC; one without go-ahead or taken out does not."""
+    # Trade with two released lines.
     trade = trade_with()
-    # The first has an LC for a smaller quantity.
+    # The first has an LC.
     first = line_for(trade, banks[0], 1000, funding_code="FC-P")
     # LC of the first line.
-    lc_for(trade, banks[0], allocation=first, quantity_mt=900, funding_code="FC-P", confirmation_pct=0.5)
+    lc_for(trade, banks[0], line=first, funding_code="FC-P", confirmation_pct=0.5)
     # No LC yet for the second.
     line_for(trade, banks[1], 500, funding_code="FC-Q")
-    # An empty line, and one that was taken off.
-    empty = Bank.objects.create(name="Test Bank R", swift_code="TESTRXXX")
-    # Quantity zero.
-    line_for(trade, empty, 0)
-    # Not active.
-    gone = Bank.objects.create(name="Test Bank S", swift_code="TESTSXXX")
-    # Taken off.
-    BankAllocation.objects.create(
-        request=FinancingRequest.objects.get(), bank=gone, allocated_mt=10, active=False
-    )
+    # A line that finance has not released.
+    add_line(trade, banks[1], 10)
+    # A line that was taken out of the plan.
+    LCLine.objects.filter(pk=line_for(trade, banks[1], 20).pk).update(removed=True)
     # Bank, quantity, code and status per row.
     found = [(r["bank"], r["allocatedMt"], r["fundingCode"], r["lcStatus"]) for r in rows_of(treasury)]
-    # Two rows, with the allocated quantity.
+    # Two rows, with the quantity of the line.
     assert found == [
         (str(banks[0].pk), 1000.0, "FC-P", "Approved"),
         (str(banks[1].pk), 500.0, "FC-Q", None),
     ]
 
 
-@pytest.mark.parametrize("status", ["onHold", "cancelled"])
-def test_parked_drafts_give_no_values(banks, treasury, status):
-    """A draft on hold or cancelled gives neither a row nor its old bank, quantity, code or amount."""
-    # Only a parked draft of an old bank.
+def test_cad_line_has_a_row_without_lc(banks, treasury):
+    """A CAD line is part of the trade, so it has a row with no bank terms and no LC (D31)."""
+    # One CAD line.
+    add_line(trade_with(), None, 300, payment_kind="cad")
+    # Its row.
+    found = [(r["bank"], r["allocatedMt"], r["confPct"], r["lcStatus"]) for r in rows_of(treasury)]
+    # Quantity only.
+    assert found == [(None, 300.0, None, None)]
+
+
+def test_cancelled_drafts_give_no_values(banks, treasury):
+    """A cancelled draft gives neither a row nor its old bank, quantity, code or amount."""
+    # Only a cancelled draft of an old bank.
     old = trade_with()
-    # Parked.
-    lc_for(old, banks[1], status, funding_code="OLD", confirmation_pct=9)
-    # A trade whose line has a parked draft.
+    # Cancelled.
+    lc_for(old, banks[1], "cancelled", funding_code="OLD", confirmation_pct=9)
+    # A trade whose line has new terms.
     trade = trade_with()
     # New terms on the line.
-    line = line_for(trade, banks[0], 700, funding_code="NEW", confirmation_cost_pct=0.4)
-    # Old terms on the parked draft.
-    lc_for(trade, banks[0], status, allocation=line, funding_code="OLD", confirmation_pct=9)
+    line_for(trade, banks[0], 700, funding_code="NEW", rate="0.4%")
+    # Old terms on the cancelled draft.
+    lc_for(trade, banks[0], "cancelled", funding_code="OLD", confirmation_pct=9)
     # Keys to compare.
     keys = ("tradeId", "bank", "allocatedMt", "fundingCode", "confPct", "lcAmountUsd", "lcStatus")
     # Rows, newest trade first.
@@ -108,20 +113,6 @@ def test_parked_drafts_give_no_values(banks, treasury, status):
         (str(trade.pk), str(banks[0].pk), 700.0, "NEW", 0.4, None, None),
         (str(old.pk), None, None, None, None, None, None),
     ]
-
-
-def test_issued_lc_stands_while_the_allocation_is_open_again(banks, treasury):
-    """An issued LC keeps its row after its allocation was reopened, and counts once."""
-    # Allocation no longer approved.
-    trade = trade_with()
-    # Its line.
-    line = line_for(trade, banks[0])
-    # Open again.
-    FinancingRequest.objects.update(status="allocation")
-    # Issued before.
-    lc_for(trade, banks[0], "issued", allocation=line, lc_number="TEST-LC-1")
-    # One row.
-    assert [(r["lcNo"], r["lcStatus"]) for r in rows_of(treasury)] == [("TEST-LC-1", "Issued")]
 
 
 def dates_shown(client) -> list[bool]:
@@ -139,7 +130,7 @@ def test_dates_show_only_while_the_step_is_approved(banks, treasury, make_user):
     # Contract.
     contract_for(trade)
     # Submitted LC on a line, which makes the approved vessel.
-    lc_for(trade, banks[0], "submitted", allocation=line_for(trade, banks[0]), submitted_at=timezone.now())
+    lc_for(trade, banks[0], "submitted", line=line_for(trade, banks[0]), submitted_at=timezone.now())
     # Approvals in the audit trail.
     for note in ("trade confirmation", "sales contract", "vessel and compliance"):
         # One row each.
@@ -176,10 +167,10 @@ def test_export_has_the_nine_dates_and_both_commodity_names(banks, treasury, med
         "TC confirmed",
         "Contract confirmed",
         "Vessel approved",
-        "Allocation approved",
+        "Finance go-ahead",
         "LC draft submitted",
         "LC draft approved",
-        "LC sent to bank",
+        "LC given to bank",
         "LC issued",
     )
     # Both names.
@@ -271,12 +262,12 @@ def test_measures_count_every_reading_and_confirmed_contracts_only(banks, treasu
     TradeConfirmation.objects.update(
         extraction=reading("trade_confirmation", {"quantity": "5 MT", "price": "USD 1"}, ("price",))
     )
-    # Quote with two read fields; Treasury changed one and typed a remark.
+    # Quote with two read fields; finance changed one.
     line_for(
         trade,
         banks[0],
-        extraction=reading("bank_quote", {"funding_code": "FC", "tenor_days": "90"}),
-        edits={"fundingCode": {}, "remarks": {}},
+        extraction=reading("bank_quote", {"conf_rate": "1%", "valid_until": "x"}),
+        edits={"conf": "old"},
     )
     # Vessel with one field, edited.
     VesselNomination.objects.update(extraction=reading("vessel_nomination", {"eta": "2026-01-01"}, ("eta",)))
@@ -364,7 +355,7 @@ def test_mis_queries_stay_constant_when_trades_grow(banks, treasury):
         # Contract.
         contract_for(trade)
         # Line with a quote, and its LC.
-        lc_for(trade, banks[0], allocation=line_for(trade, banks[0], funding_code="FC"))
+        lc_for(trade, banks[0], line=line_for(trade, banks[0], funding_code="FC"))
 
     # One trade.
     grow()
@@ -375,4 +366,4 @@ def test_mis_queries_stay_constant_when_trades_grow(banks, treasury):
         # Grown.
         grow()
     # The same number.
-    assert count() == one and len(all_rows({})) == 5 and BankQuote.objects.count() == 5
+    assert count() == one and len(all_rows({})) == 5 and FundingQuote.objects.count() == 5

@@ -25,8 +25,8 @@ NEXT_ACTION = {
     1: "Review the extracted trade confirmation",
     2: "Reconcile the sales contract",
     3: "Decide on the nominated vessel",
-    4: "Approve the bank allocation",
-    5: "Generate and send the LC packs",
+    4: "Get the funding quote and the go-ahead",
+    5: "Make the LC documents and give them to the bank",
     6: "All steps are done",
 }
 
@@ -214,7 +214,7 @@ def trade_detail(trade: Trade, user) -> dict:
         {"documents": [], "contractFields": [], "noTc": False, "nominations": [], "pendingRevision": None}
     )
     # More defaults for later steps.
-    detail.update({"financing": None, "packs": [], "log": log_of(trade)})
+    detail.update({"packs": [], "log": log_of(trade)})
     # Step sections fill their parts.
     for builder in SECTIONS:
         # One step's part.

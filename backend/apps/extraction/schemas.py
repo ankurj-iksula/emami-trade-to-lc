@@ -120,32 +120,23 @@ VESSEL_UPDATE = (
     FieldSpec("port", "Port", "Event"),
 )
 
-# Step 4: bank reply to the RFQ.
+# Step 4: funding quote of finance, or the reply of a bank (decision D34).
 BANK_QUOTE = (
-    FieldSpec("bank_name", "Bank Name", "Bank", ("Bank",)),
-    FieldSpec("contract_no", "Contract Ref", "Link", ("Contract No", "Contract")),
-    FieldSpec("funding_code", "Funding Code", "Quote"),
-    FieldSpec("confirmation_cost_pct", "Confirmation Cost (% p.a.)", "Quote", ("Confirmation Cost",)),
-    FieldSpec("tenor_days", "Tenor (days)", "Quote", ("Tenor",)),
-    FieldSpec("margin_bps", "Margin / Spread (bps)", "Quote", ("Margin", "Spread")),
-    FieldSpec("reference_rate", "Reference Rate", "Quote", ("Benchmark",)),
+    FieldSpec("lc_line", "LC line", "LC", ("LC reference",)),
+    FieldSpec("lc_bank", "LC opening bank", "LC", ("LC bank", "Opening bank")),
+    FieldSpec("contract_no", "Contract Ref", "LC", ("Contract No", "Contract")),
+    FieldSpec("quantity_mt", "Quantity (MT)", "LC", ("Quantity",)),
+    FieldSpec("conf_bank", "Confirmation bank", "Quote"),
+    FieldSpec("conf_rate", "Confirmation rate", "Quote", ("Confirmation", "Confirmation Cost")),
+    FieldSpec("interim_bank", "Interim funding bank", "Quote"),
+    FieldSpec("interim_rate", "Interim funding rate", "Quote", ("Interim funding",)),
+    FieldSpec("ra_bank", "RA funding bank", "Quote"),
+    FieldSpec("ra_rate", "RA funding rate", "Quote", ("RA funding",)),
     FieldSpec("valid_until", "Quote Validity", "Quote", ("Valid Until", "Validity")),
-    FieldSpec("quote_currency", "Quote Currency", "Quote", ("Currency",)),
-    FieldSpec(
-        "charges",
-        "Handling or Minimum Charges",
-        "Quote",
-        (
-            "Handling Charges",
-            "Handling Charge",
-            "Minimum Charges",
-            "Minimum Charge",
-            "Charges",
-        ),
-    ),  # fmt: skip
+    FieldSpec("funding_code", "Funding Code", "Quote"),
 )
 
-# Kind to field list; OTHER has none and is never extracted.
+# Kind to field list; OTHER is never extracted, and the LC plan has its own reader.
 FIELDS_BY_KIND: dict[str, tuple[FieldSpec, ...]] = {
     DocumentKind.TRADE_CONFIRMATION: TRADE_CONFIRMATION,
     DocumentKind.SALES_CONTRACT: SALES_CONTRACT,

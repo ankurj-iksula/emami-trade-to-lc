@@ -26,6 +26,7 @@ urlpatterns = [
     path("trades/<int:pk>/actions", trades_api.trade_action, name="trade-actions"),
     path("", include("apps.mailbox.urls")),
     path("", include("apps.masters.urls")),
+    path("", include("apps.plan.urls")),
     path("", include("apps.lc.urls")),
     path("", include("apps.reports.urls")),
 ]

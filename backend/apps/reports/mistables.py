@@ -93,10 +93,10 @@ MIS_COLUMNS = (
     ("TC confirmed", "dates.tcConfirmed"),
     ("Contract confirmed", "dates.contractConfirmed"),
     ("Vessel approved", "dates.vesselApproved"),
-    ("Allocation approved", "dates.allocationApproved"),
+    ("Finance go-ahead", "dates.allocationApproved"),
     ("LC draft submitted", "dates.lcSubmitted"),
     ("LC draft approved", "dates.lcPackApproved"),
-    ("LC sent to bank", "dates.lcSent"),
+    ("LC given to bank", "dates.lcSent"),
     ("LC issued", "dates.lcIssued"),
 )
 

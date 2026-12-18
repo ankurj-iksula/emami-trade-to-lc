@@ -1,5 +1,5 @@
 """Module: tests / made-up trades for the MIS, report and export tests.
-Builds confirmed trades with readings, vessels, allocations, quotes and LCs in a line or two. Every
+Builds confirmed trades with readings, vessels, LC lines, quotes and LCs in a line or two. Every
 name, number and bank is made up.
 Scope: tooling
 """
@@ -10,10 +10,11 @@ from django.utils import timezone
 from openpyxl import load_workbook
 
 from apps.extraction.models import ExtractedField, Extraction
-from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
 from apps.lc.models import LCApplication
+from apps.plan.models import LCLine
 from apps.trades.models import ReviewStatus, SalesContract, Trade, TradeConfirmation
 from apps.vessels.models import VesselNomination
+from tests.line_helpers import add_line, add_quote
 
 
 def reading(kind: str, values: dict[str, str], edited: tuple = ()) -> Extraction:
@@ -70,9 +71,9 @@ def contract_for(trade: Trade, status: str = ReviewStatus.CONFIRMED, **values) -
     return SalesContract.objects.create(trade=trade, status=status, **values)
 
 
-def line_for(trade: Trade, bank, quantity=1000, **quote) -> BankAllocation:
-    """Purpose:  A bank line on the trade's approved allocation, with an approved vessel.
-    Inputs:   trade; bank; quantity - MT; quote - quote columns, no quote when empty.
+def line_for(trade: Trade, bank, quantity=1000, **quote) -> LCLine:
+    """Purpose:  An LC line that finance released, with an approved vessel.
+    Inputs:   trade; bank; quantity - MT; quote - quote columns and "rate", the confirmation rate.
     Output:   the line.
     Errors:   none.
     Security: test data only.
@@ -82,33 +83,37 @@ def line_for(trade: Trade, bank, quantity=1000, **quote) -> BankAllocation:
     nomination, _ = VesselNomination.objects.get_or_create(
         trade=trade, defaults={"vessel_name": "MT TEST STAR", "status": "approved"}
     )
-    # Allocation, made once.
-    request, _ = FinancingRequest.objects.get_or_create(
-        trade=trade,
-        defaults={"nomination": nomination, "status": "approved", "approved_at": timezone.now()},
-    )
-    # The bank's line.
-    line = BankAllocation.objects.create(request=request, bank=bank, allocated_mt=quantity)
-    # Its quote.
-    if quote:
-        # Values given.
-        BankQuote.objects.create(allocation=line, **quote)
-    # Line.
-    return line
+    # The line at the bank.
+    line = add_line(trade, bank, quantity, nomination=nomination)
+    # Its quote with the go-ahead.
+    add_quote(line, **{"funding_code": "", "go_ahead_at": timezone.now()} | quote)
+    # Read again, so that the quote is known.
+    return LCLine.objects.get(pk=line.pk)
 
 
-def lc_for(trade: Trade, bank, status: str = "approved", **values) -> LCApplication:
+def lc_for(trade: Trade, bank, status: str = "approved", **values):
     """Purpose:  An LC of the trade at one bank.
-    Inputs:   trade; bank; status - stored status; values - other columns, such as allocation.
+    Inputs:   trade; bank; status - stored status; values - other columns, and
+              line, which is made when left out.
     Output:   the LC.
     Errors:   none.
     Security: test data only.
     Scope:    tooling
     """
+    # Its line, if the caller has one.
+    line = values.pop("line", None)
     # Made-up defaults, the caller's values on top.
     columns = {"quantity_mt": 1000, "amount": 500000} | values
+    # Every LC that counts has a line, with the same cost.
+    if line is None and status != "cancelled":
+        # Released line.
+        line = line_for(trade, bank, rate=f"{values.get('confirmation_pct', 1)}%")
+    # With the bank.
+    if status in ("given", "issued"):
+        # Today.
+        LCLine.objects.filter(pk=line.pk).update(given_on=timezone.localdate())
     # The LC.
-    return LCApplication.objects.create(trade=trade, bank=bank, status=status, **columns)
+    return LCApplication.objects.create(trade=trade, bank=bank, status=status, line=line, **columns)
 
 
 def table_of(client, url: str, filters: dict) -> tuple[tuple, list[tuple]]:

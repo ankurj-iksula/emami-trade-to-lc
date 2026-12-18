@@ -80,6 +80,23 @@ def require_trade_view(user, trade_id) -> None:
         raise missing()
 
 
+def require_owner_view(user, trade_id, kind: str) -> None:
+    """Purpose:  Check that a user may open a file or an email.
+    Inputs:   user - who asks; trade_id - its trade, or None; kind - its document kind.
+    Output:   none.
+    Errors:   NotFound, AccessDenied.
+    Security: OWASP A01 - the rule of the trade and the rule of the kind must both hold; an LC plan has no
+              trade, so only its own rule counts.
+    Scope:    SOW steps 1-5; decision D31
+    """
+    # An LC plan is read by people who do not see the mailbox.
+    if trade_id is not None or kind != DocumentKind.LC_PLAN:
+        # Access to the trade, or to the mailbox.
+        require_trade_view(user, trade_id)
+    # Quotes and plans have their own view right.
+    require_kind_view(user, kind)
+
+
 def reading_kind(field: str, owner_id: int | None) -> str:
     """Purpose:  The document kind of the newest reading of an email or a file.
     Inputs:   field - "email_id" or "attachment_id"; owner_id - its id, or None.
@@ -97,15 +114,17 @@ def reading_kind(field: str, owner_id: int | None) -> str:
 
 
 def require_kind_view(user, kind: str) -> None:
-    """Purpose:  Refuse a bank quote to a user without the financing view right.
+    """Purpose:  Refuse a funding quote or an LC plan to a user without its view right.
     Inputs:   user - who asks; kind - the document kind of the file.
     Output:   none.
     Errors:   NotFound (same answer as a missing file) for a quote and a user without that right.
     Security: OWASP A01 - quotes hold funding codes and costs (default Q-S6-A06-1).
     Scope:    default Q-S6-A06-1
     """
-    # Quotes need the financing view.
-    if kind == DocumentKind.BANK_QUOTE and not can_view(user, Area.FINANCING):
+    # Quotes need the financing view, the plan needs its own.
+    area = {DocumentKind.BANK_QUOTE: Area.FINANCING, DocumentKind.LC_PLAN: Area.LC_PLAN}.get(kind)
+    # Not allowed.
+    if area and not can_view(user, area):
         # Same answer as a missing file.
         raise missing()
 
@@ -168,10 +187,8 @@ def attachment_resolver(pk: int, user) -> tuple[str, str, bytes]:
     if item is None:
         # Not found.
         raise missing()
-    # Access to the file's trade, and to quotes.
-    require_trade_view(user, attachment_trade(item))
-    # A bank quote file only for financing viewers.
-    require_kind_view(user, file_kind(item))
+    # Access to its trade and its kind.
+    require_owner_view(user, attachment_trade(item), file_kind(item))
     # File parts.
     return item.filename, item.content_type, file_store().read(item.blob_path)
 
@@ -190,10 +207,8 @@ def email_resolver(pk: int, user) -> tuple[str, str, bytes]:
     if email is None:
         # Not found.
         raise missing()
-    # Access to the email's trade, and to quotes.
-    require_trade_view(user, email.trade_id)
-    # A bank quote only for financing viewers.
-    require_kind_view(user, email_kind(email))
+    # Access to its trade and its kind.
+    require_owner_view(user, email.trade_id, email_kind(email))
     # Body as a text file.
     return f"email-{pk}.txt", "text/plain; charset=utf-8", email.body_text.encode("utf-8")
 

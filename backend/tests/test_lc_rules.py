@@ -13,15 +13,16 @@ from pathlib import Path
 
 import pytest
 from django.core.files.base import ContentFile
+from django.utils import timezone
 from docx import Document
 
 from apps.core.errors import UpstreamFailed
 from apps.core.roles import Role
-from apps.lc import drafts, generate
+from apps.lc import generate
 from apps.lc.models import LCApplication
 from apps.mailbox import outbound
 from apps.masters.models import Bank, BankTemplate
-from apps.trades.models import Stage, Trade
+from apps.trades.models import Trade
 from tests.helpers import client_for, contract_of
 from tests.test_step_5 import (  # noqa: F401 - fixtures used by name
     act,
@@ -74,16 +75,17 @@ def field(shown: dict, key: str) -> dict:
     return next(item for item in shown["swift"] if item["key"] == key)
 
 
-def send(world, body: dict):  # noqa: F811 - plain argument
+def send(world, body: dict, user=None):  # noqa: F811 - plain argument
     """Purpose:  Send one command of the preparer about the first bank.
-    Inputs:   world - the Step 5 world; body - the command without its bank.
+    Inputs:   world - the Step 5 world; body - the command without its bank;
+              user - who, or the preparer.
     Output:   the response.
     Errors:   none.
     Security: test data only.
     Scope:    tooling
     """
     # One command.
-    return act(world["users"][0], world["trade"], {"bank": str(world["banks"][0].pk)} | body)
+    return act(user or world["users"][0], world["trade"], {"bank": str(world["banks"][0].pk)} | body)
 
 
 def approved(world) -> None:  # noqa: F811 - plain argument
@@ -96,8 +98,6 @@ def approved(world) -> None:  # noqa: F811 - plain argument
     """
     # Preparer and approver.
     preparer, approver = world["users"]
-    # Drafts.
-    done(preparer, world["trade"], {"type": "createLc"})
     # Filled, generated and submitted.
     complete(preparer, world["trade"], world["banks"][0])
     # Second user.
@@ -105,7 +105,7 @@ def approved(world) -> None:  # noqa: F811 - plain argument
 
 
 def test_failed_send_gives_the_pack_back(world, monkeypatch, django_capture_on_commit_callbacks):  # noqa: F811
-    """A pack whose email fails is approved again with the reason, and can be sent again (Q13)."""
+    """A pack whose email fails keeps its state and shows the reason; it can be sent again (Q13)."""
     # Approved pack.
     approved(world)
     # Its policy copy is a row without a stored file, so it stays out of this email.
@@ -119,7 +119,7 @@ def test_failed_send_gives_the_pack_back(world, monkeypatch, django_capture_on_c
     # Sent, and failed.
     with django_capture_on_commit_callbacks(execute=True):
         # Accepted by the command.
-        assert send(world, {"type": "emailPack", "email": email}).status_code == 200
+        assert send(world, {"type": "emailPack", "email": email}, world["finance"]).status_code == 200
     # What the screen shows.
     shown = detail(world)
     # Approved, with the reason and no send date.
@@ -129,96 +129,27 @@ def test_failed_send_gives_the_pack_back(world, monkeypatch, django_capture_on_c
     # Sent again.
     with django_capture_on_commit_callbacks(execute=True):
         # Accepted.
-        assert send(world, {"type": "emailPack", "email": email}).status_code == 200
+        assert send(world, {"type": "emailPack", "email": email}, world["finance"]).status_code == 200
     # What the screen shows now.
     shown = detail(world)
-    # Sent, with no old failure.
-    assert (shown["state"], shown["sendFailure"]) == ("sent", None)
+    # Sent, with no old failure; only a person says that the bank has it (D36).
+    assert (shown["state"], shown["sendFailure"], bool(shown["sentAt"])) == ("approved", None, True)
 
 
-def test_hold_is_a_flag_and_the_register_lists_it(world):  # noqa: F811 - fixture
-    """On hold and cancelled are flags beside the status Draft, also in the LC register (Q13, Q-S5-W12-1)."""
-    # Preparer and trade.
-    user, trade = world["users"][0], world["trade"]
-    # Drafts.
-    done(user, trade, {"type": "createLc"})
-    # An earlier step was reopened.
-    drafts.reopened(trade, user)
-    # Pack on hold.
-    shown = detail(world)
-    # A draft with a flag.
-    assert (shown["state"], shown["onHold"], shown["cancelled"]) == ("draft", True, False)
-    # Made again: two cancelled, two new.
-    done(user, trade, {"type": "remakeLc", "reason": "Split changed"})
+def test_cancelled_draft_stays_in_the_register(world):  # noqa: F811 - fixture
+    """A line that becomes CAD loses its draft; the register lists it as a cancelled draft (Q13)."""
+    # User with the right to change a line.
+    client = client_for(world["users"][0])
+    # The first line needs no LC now.
+    body = {"type": "changeLine", "line": str(world["lines"][0].pk), "changes": {"payment": {"kind": "cad"}}}
+    # Changed.
+    assert client.post("/api/plan/actions", body, format="json").status_code == 200
     # The register.
-    rows = client_for(user).get("/api/lcs").json()
-    # Cancelled ones are listed as drafts with their flag.
-    assert sorted((row["status"], row["onHold"], row["cancelled"]) for row in rows) == [
-        ("Draft", False, False),
-        ("Draft", False, False),
-        ("Draft", False, True),
-        ("Draft", False, True),
-    ]
-
-
-def test_cancel_draft_keeps_it_and_frees_the_bank(world):  # noqa: F811 - fixture
-    """cancelDraft needs a reason, keeps the draft, and the bank can get a new one (Q-S5-A02-1)."""
-    # Preparer and trade.
-    user, trade = world["users"][0], world["trade"]
-    # Drafts.
-    done(user, trade, {"type": "createLc"})
-    # The first bank's draft.
-    old = detail(world)["id"]
-    # A reason is needed.
-    assert act(user, trade, {"type": "cancelDraft", "lc": old, "reason": " "}).status_code == 422
-    # Cancelled.
-    done(user, trade, {"type": "cancelDraft", "lc": old, "reason": "Wrong bank text"})
-    # The stored draft.
-    app = LCApplication.objects.get(pk=old)
-    # Kept, with its reason and its values.
-    assert (app.status, app.cancel_reason, app.values["contractNo"]) == (
-        "cancelled",
-        "Wrong bank text",
-        "SC-T-1",
-    )
-    # Twice is refused.
-    assert act(user, trade, {"type": "cancelDraft", "lc": old, "reason": "Again"}).status_code == 409
-    # Only the freed bank gets a new draft.
-    packs = done(user, trade, {"type": "createLc"})["packs"]
-    # One more than before.
-    assert len(packs) == 3 and sum(item["cancelled"] for item in packs) == 1
-
-
-def test_approved_pack_and_foreign_draft_cannot_be_cancelled(world):  # noqa: F811 - fixture
-    """An approved pack is not a draft any more, and a draft of another trade is not found."""
-    # Approved pack.
-    approved(world)
-    # Its id.
-    body = {"type": "cancelDraft", "lc": detail(world)["id"], "reason": "Not needed"}
-    # Refused.
-    assert act(world["users"][0], world["trade"], body).status_code == 409
-    # Another trade at Step 5.
-    other = Trade.objects.create(stage=Stage.LC)
-    # Not found there.
-    assert act(world["users"][0], other, body).status_code == 404
-
-
-def test_skipped_bank_gets_its_draft_later(world):  # noqa: F811 - fixture
-    """A bank left out for missing templates keeps Step 5 open and gets its draft later (Q-S5-A04-1)."""
-    # Preparer, trade and second bank.
-    user, trade, bank = world["users"][0], world["trade"], world["banks"][1]
-    # No templates yet.
-    BankTemplate.objects.filter(bank=bank).update(is_active=False)
-    # One draft.
-    assert len(done(user, trade, {"type": "createLc"})["packs"]) == 1
-    # That LC is issued.
-    LCApplication.objects.update(status="issued")
-    # Step 5 still waits for the other bank, by name.
-    assert drafts.ready(trade) == [f"These banks have no LC draft yet: {bank}."]
-    # Templates added.
-    BankTemplate.objects.filter(bank=bank).update(is_active=True)
-    # The missing draft is made.
-    assert len(done(user, trade, {"type": "createLc"})["packs"]) == 2
+    rows = client.get("/api/lcs").json()
+    # Kept as a draft with its flag.
+    assert sorted((row["status"], row["cancelled"]) for row in rows) == [("Draft", False), ("Draft", True)]
+    # With the values it had.
+    assert LCApplication.objects.get(status="cancelled").values["contractNo"] == "SC-T-1"
 
 
 def test_contract_clause_text_stands_beside_the_field(world):  # noqa: F811 - fixture
@@ -227,8 +158,6 @@ def test_contract_clause_text_stands_beside_the_field(world):  # noqa: F811 - fi
     contract_of(
         world["trade"], {"clause.documents": "Full set of bills of lading", "clause.charges": "For buyer"}
     )
-    # Drafts.
-    done(world["users"][0], world["trade"], {"type": "createLc"})
     # The pack.
     shown = detail(world)
     # Contract text per field.
@@ -253,8 +182,6 @@ def test_swift_code_of_a_named_bank(world):  # noqa: F811 - fixture
     Bank.objects.create(name="Delta Trust", swift_code="DELTAXX1")
     # Nominated with more words around its name.
     contract_of(world["trade"], {"advisingBank": "Delta Trust, Main Street"})
-    # Drafts.
-    done(world["users"][0], world["trade"], {"type": "createLc"})
     # The codes of the issuing and the advising bank.
     shown = detail(world)
     # Both from the master, not flagged.
@@ -282,8 +209,6 @@ def test_swift_code_of_a_named_bank(world):  # noqa: F811 - fixture
 
 def test_reimbursing_bank_needs_its_code_only_when_named(world):  # noqa: F811 - fixture
     """53D has no required code until a reimbursing bank is typed; a bank in the master brings its code."""
-    # Drafts.
-    done(world["users"][0], world["trade"], {"type": "createLc"})
     # No reimbursing bank.
     assert field(detail(world), "reimbursingSwift")["required"] is False
     # The second bank reimburses.
@@ -300,8 +225,6 @@ def test_shipment_terms_come_from_the_contract_only(world):  # noqa: F811 - fixt
     Trade.objects.filter(pk=world["trade"].pk).update(basis="FOB")
     # A contract that states none of the three.
     contract_of(world["trade"], {"contractNo": "SC-T-1"})
-    # Drafts.
-    done(world["users"][0], world["trade"], {"type": "createLc"})
     # The pack.
     shown = detail(world)
     # Each of the three.
@@ -327,8 +250,6 @@ def test_shipment_terms_stated_by_the_contract(world):  # noqa: F811 - fixture
             "extensionClause": "Eight days at load port",
         },
     )
-    # Drafts.
-    done(world["users"][0], world["trade"], {"type": "createLc"})
     # The pack.
     shown = detail(world)
     # Contract values, not the confirmation's 31 January.
@@ -343,8 +264,6 @@ def test_load_port_takes_the_contract_origin(world):  # noqa: F811 - fixture
     """With no load port in the contract, 44E holds the contract's origin text as written (Q-S5-F14-1)."""
     # Origin only.
     contract_of(world["trade"], {"origin": "Any origin except Testland"})
-    # Drafts.
-    done(world["users"][0], world["trade"], {"type": "createLc"})
     # Not the trade's Port A.
     assert field(detail(world), "loadPort")["value"] == "Any origin except Testland"
 
@@ -358,8 +277,6 @@ def test_fema_form_values_are_asked_stored_and_printed(world):  # noqa: F811 - f
         template_file=ContentFile(docx_bytes("Purpose: {{ fema_purpose_code }}"), "fema.docx"),
         sequence=5,
     )
-    # Drafts.
-    done(world["users"][0], world["trade"], {"type": "createLc"})
     # Generated.
     send(world, {"type": "generatePack"})
     # The pack.
@@ -400,8 +317,6 @@ def stamp_row(world) -> dict:  # noqa: F811 - plain argument
 
 def test_stamp_paper_is_listed_for_the_user_to_arrange(world):  # noqa: F811 - fixture
     """Without a stamp paper template the pack lists the item with no file; with one it does not."""
-    # Drafts.
-    done(world["users"][0], world["trade"], {"type": "createLc"})
     # The listed item.
     row = stamp_row(world)
     # By hand, no file.
@@ -438,8 +353,6 @@ def test_missing_pdf_blocks_the_pack(world, settings, monkeypatch, service):  # 
     settings.LC_WORD_ONLY = False
     # No PDF.
     monkeypatch.setattr(generate, "to_pdf", service)
-    # Drafts.
-    done(world["users"][0], world["trade"], {"type": "createLc"})
     # Generated all the same.
     assert send(world, {"type": "generatePack"}).status_code == 200
     # The pack.
@@ -475,8 +388,6 @@ def test_word_only_is_never_on_in_production(monkeypatch, debug, allowed):
 
 def test_costs_of_a_pack_are_hidden_from_the_trade_team(world, make_user):  # noqa: F811 - fixture
     """Funding code and confirmation cost reach financing viewers only (Q-S6-A06-1)."""
-    # Drafts.
-    done(world["users"][0], world["trade"], {"type": "createLc"})
     # A confirmation cost on every draft.
     LCApplication.objects.update(confirmation_pct="0.45")
     # Trade team, then Audit.
@@ -488,8 +399,6 @@ def test_costs_of_a_pack_are_hidden_from_the_trade_team(world, make_user):  # no
 @pytest.mark.parametrize("value", [0, "0.00", -5])
 def test_insurance_value_must_be_above_zero(world, value):  # noqa: F811 - fixture
     """An insurance value of 0 is refused (Q-S5-F19-1)."""
-    # Drafts.
-    done(world["users"][0], world["trade"], {"type": "createLc"})
     # Typed value.
     answer = send(world, {"type": "setDeclaration", "key": "insuranceValue", "value": value})
     # Refused.
@@ -504,8 +413,10 @@ def test_lc_number_rule(world, number, status):  # noqa: F811 - fixture
     """4 to 24 letters, digits, slashes, hyphens and dots (Q12)."""
     # Approved pack.
     approved(world)
+    # Given to the bank.
+    send(world, {"type": "giveToBank", "date": timezone.localdate().isoformat()})
     # Recorded.
-    answer = send(world, {"type": "recordLc", "lcNo": number, "issuedOn": "2025-12-01"})
+    answer = send(world, {"type": "recordLc", "lcNo": number, "issuedOn": timezone.localdate().isoformat()})
     # Accepted or refused.
     assert answer.status_code == status
 
@@ -523,8 +434,8 @@ def test_lc_needs_a_known_usd_price(world, price, words):  # noqa: F811 - fixtur
     """A contract price with no, an unknown or another currency blocks the LC (Q-S5-F10-1)."""
     # The contract's price as written.
     contract_of(world["trade"], {"price": price})
-    # Create.
-    answer = act(world["users"][0], world["trade"], {"type": "createLc"})
+    # Make the documents.
+    answer = send(world, {"type": "generatePack"})
     # Made, or refused with the reason.
     assert answer.status_code == (409 if words else 200)
     # Plain words.

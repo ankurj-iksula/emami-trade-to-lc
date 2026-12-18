@@ -7,9 +7,11 @@ Scope: SOW steps 1-5 (mail intake view), D12/D13 (manual upload), D17 (sent item
 from django.db.models import Q
 
 from apps.core.names import display_name
+from apps.core.roles import Area
 from apps.extraction.models import Extraction
 from apps.mailbox.links import kept_kind, reading_trades
 from apps.mailbox.models import Attachment, DocumentKind, InboundEmail, OutboundEmail
+from apps.trades.steps import STEP_AREA
 from apps.vessels.forwarded import is_forwarded
 from apps.vessels.timeline import candidates_of
 
@@ -20,9 +22,17 @@ KIND_TYPE = {
     DocumentKind.VESSEL_NOMINATION: ("vn", 3),
     DocumentKind.VESSEL_UPDATE: ("vu", 3),
     DocumentKind.BANK_QUOTE: ("quote", 4),
+    DocumentKind.LC_PLAN: ("plan", None),
 }
+# Change right of a type that belongs to no step.
+KIND_AREA = {DocumentKind.LC_PLAN: Area.LC_PLAN}
 # Screen type and step of each outbound purpose.
-PURPOSE_TYPE = {OutboundEmail.Purpose.RFQ: ("quote", 4), OutboundEmail.Purpose.LC_PACK: ("lc", 5)}
+PURPOSE_TYPE = {
+    OutboundEmail.Purpose.RFQ: ("quote", 4),
+    OutboundEmail.Purpose.QUOTE_ASK: ("quote", 4),
+    OutboundEmail.Purpose.GO_AHEAD: ("quote", 4),
+    OutboundEmail.Purpose.LC_PACK: ("lc", 5),
+}
 # Screen state of each inbound status.
 INBOUND_STATE = {"received": "new", "classified": "new", "extracted": "done", "linked": "done"}
 # Screen state of each outbound status.
@@ -33,18 +43,35 @@ FORWARDED = "This email was forwarded. Confirm which trade it belongs to."
 BODY_MAX = 20000
 # Newest rows of each box on the screen, and the most rows with everything that waits for a trade.
 BOX_LIMIT, WAITING_LIMIT = 300, 1000
+# Where the kind of a row is stored, by the time column of its box.
+PLAN_KIND = {"received_at": "kind", "created_at": "extraction__kind"}
 
 
-def link_state(chosen: bool, trade_id) -> str:
+def area_of(kind: str) -> Area | None:
+    """Purpose:  The area whose change right a document kind needs.
+    Inputs:   kind - a document kind.
+    Output:   the area, or None for a kind that nobody owns.
+    Errors:   none.
+    Security: OWASP A01 - one rule for uploads and for changes in the mailbox.
+    Scope:    D12, D13; decision D31
+    """
+    # Step of the kind.
+    step = KIND_TYPE.get(kind, (None, None))[1]
+    # The step's area, else its own.
+    return STEP_AREA[step] if step else KIND_AREA.get(kind)
+
+
+def link_state(chosen: bool, trade_id, kind: str = "") -> str:
     """Purpose:  The Mail linkState of an email or upload.
-    Inputs:   chosen - a user chose or confirmed the link; trade_id - linked trade or None.
+    Inputs:   chosen - a user chose or confirmed the link; trade_id - linked trade or None; kind - the
+              document kind; an LC plan belongs to no trade, so it never waits for one.
     Output:   "confirmed", "auto" or "none".
     Errors:   none.
     Security: none.
     Scope:    SOW steps 1-5 (unlinked list)
     """
     # No trade: in the unlinked list.
-    if trade_id is None:
+    if trade_id is None and kind != DocumentKind.LC_PLAN:
         # Not linked.
         return "none"
     # Chosen by a user, or by the system.
@@ -75,7 +102,7 @@ def inbound_mail(email: InboundEmail, linked=None) -> dict:
             "type": kind_type,
             "trade": str(trade_id) if trade_id else None,
             "step": step,
-            "linkState": link_state(email.link_confirmed, trade_id),
+            "linkState": link_state(email.link_confirmed, trade_id, email.kind),
         }
     )
 
@@ -161,11 +188,11 @@ def upload_mail(item: Attachment, reading: tuple) -> dict:
         "time": item.created_at.isoformat(timespec="minutes"),
         "trade": str(trade_id) if trade_id else None,
         "step": step,
-        "state": "done" if trade_id else "waiting",
+        "state": "waiting" if link_state(True, trade_id, kind) == "none" else "done",
         "unread": False,
         "kind": "Manual upload",
         "body": "",
-        "linkState": link_state(True, trade_id),
+        "linkState": link_state(True, trade_id, kind),
         "notRelevant": item.not_relevant,
     }
 
@@ -297,8 +324,10 @@ def listed(rows, moment: str):
     ordered = rows.order_by(f"-{moment}", "-pk")
     # The newest ones, whatever their state.
     newest = list(ordered.values_list("pk", flat=True)[:BOX_LIMIT])
+    # What waits; an LC plan belongs to no trade, so it never waits for one.
+    waiting = Q(trade=None, not_relevant=False) & ~Q(**{PLAN_KIND[moment]: DocumentKind.LC_PLAN})
     # Those, and what waits.
-    return ordered.filter(Q(pk__in=newest) | Q(trade=None, not_relevant=False))[:WAITING_LIMIT]
+    return ordered.filter(Q(pk__in=newest) | waiting)[:WAITING_LIMIT]
 
 
 def all_mails() -> list[dict]:

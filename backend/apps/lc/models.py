@@ -1,5 +1,5 @@
 """Module: lc / LC application and document tables.
-One LC application per approved bank allocation, each with its generated document pack
+One LC application per LC line, each with its generated document pack
 (one file per active bank template, in Word and PDF when a converter is configured).
 Scope: SOW step 5; defaults Q10, Q12, Q13, Q-S5-A02-1, Q-S5-A03-1, Q-S5-D08-1 in docs/OPEN_QUESTIONS.md
 """
@@ -8,17 +8,16 @@ from django.conf import settings
 from django.db import models
 
 from apps.core.models import TrackedModel
-from apps.financing.models import BankAllocation
 from apps.mailbox.models import OutboundEmail
 from apps.masters.models import Bank, BankTemplate
+from apps.plan.models import LCLine
 from apps.trades.models import Trade
 
 
 class LCApplication(TrackedModel):
-    """Step 5: one LC draft for one bank tranche of a trade."""
+    """Step 5: one LC draft for one LC line of a trade."""
 
-    # The five Q13 statuses. On hold and cancelled are kept here too, but the screens get them as flags
-    # beside the status "draft" (packs.shown_state).
+    # The five Q13 statuses. Cancelled is kept here too, but the screens get it as a flag.
     class Status(models.TextChoices):
         """Where the LC application is."""
 
@@ -28,36 +27,34 @@ class LCApplication(TrackedModel):
         SUBMITTED = "submitted", "Submitted for approval"
         # Approved; ready to download or email.
         APPROVED = "approved", "Approved"
-        # Pack emailed to the bank.
-        SENT = "sent", "Sent to bank"
+        # The signed application was given to the bank; the LC line is locked (D32).
+        GIVEN = "given", "Given to bank"
         # The bank issued the LC and the user recorded its number.
         ISSUED = "issued", "Issued"
-        # An earlier step was reopened; waits to be made again (Q-S5-A03-1).
-        ON_HOLD = "onHold", "On hold"
-        # Replaced by a new draft; kept, never deleted.
+        # Its line moved to another trade or needs no LC; kept, never deleted.
         CANCELLED = "cancelled", "Cancelled"
 
     # Trade the LC is for.
     trade = models.ForeignKey(Trade, on_delete=models.CASCADE, related_name="lc_applications")
-    # Approved bank tranche from Treasury; empty once the draft is cancelled.
-    allocation = models.OneToOneField(
-        BankAllocation, null=True, blank=True, on_delete=models.SET_NULL, related_name="lc_application"
+    # LC line of the plan; empty once the draft is cancelled.
+    line = models.OneToOneField(
+        LCLine, null=True, blank=True, on_delete=models.SET_NULL, related_name="lc_application"
     )
-    # Issuing bank of the tranche, kept even when the allocation goes.
+    # Issuing bank, kept even when the line goes.
     bank = models.ForeignKey(Bank, on_delete=models.PROTECT, related_name="lcs")
-    # Quantity of this tranche, in metric tonnes.
-    quantity_mt = models.DecimalField(max_digits=12, decimal_places=3)
-    # LC amount for this tranche: quantity x contract price.
-    amount = models.DecimalField(max_digits=16, decimal_places=2)
+    # Quantity of the line, in metric tonnes; empty while not known.
+    quantity_mt = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
+    # LC amount: quantity x price; empty while one of them is not known.
+    amount = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
     # LC currency.
     currency = models.CharField(max_length=3, default="USD")
     # Funding code from the approved quote.
     funding_code = models.CharField(max_length=80, blank=True)
     # Confirmation cost from the approved quote, percent per year.
     confirmation_pct = models.DecimalField(max_digits=7, decimal_places=4, null=True, blank=True)
-    # Tenor from the approved quote, in days.
+    # Tenor of the line in days; 0 at sight.
     tenor_days = models.PositiveSmallIntegerField(null=True, blank=True)
-    # Vessel of the financing request the tranche belongs to.
+    # Vessel of the line.
     vessel_name = models.CharField(max_length=120, blank=True)
     # IMO number of that vessel (Q-S5-A04-2).
     vessel_imo = models.CharField(max_length=10, blank=True)
@@ -83,11 +80,11 @@ class LCApplication(TrackedModel):
     lc_number = models.CharField(max_length=60, blank=True, db_index=True)
     # Issue date typed with the LC number.
     issued_on = models.DateField(null=True, blank=True)
-    # Email that carried the pack.
+    # Email that carried a copy of the pack.
     sent_email = models.ForeignKey(OutboundEmail, null=True, blank=True, on_delete=models.SET_NULL)
-    # When the emailPack command sent the pack to the bank.
+    # When the copy was emailed.
     sent_at = models.DateTimeField(null=True, blank=True)
-    # Who sent the pack to the bank.
+    # Who emailed the copy.
     sent_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
     )
@@ -113,10 +110,8 @@ class LCApplication(TrackedModel):
     )
     # When it was approved or returned.
     decided_at = models.DateTimeField(null=True, blank=True)
-    # Why the approver returned it.
+    # Why the approver returned it, or why the system took it back to draft.
     return_reason = models.CharField(max_length=300, blank=True)
-    # Why it is on hold.
-    hold_reason = models.CharField(max_length=300, blank=True)
     # Why it was cancelled.
     cancel_reason = models.CharField(max_length=300, blank=True)
     # Application state.
@@ -127,8 +122,20 @@ class LCApplication(TrackedModel):
 
         # Table name carries the module name.
         db_table = "lc_application"
-        # Oldest first, so packs keep the allocation order.
+        # Oldest first, so packs keep their order.
         ordering = ["created_at", "pk"]
+
+    @property
+    def name(self) -> str:
+        """Purpose:  The name of the application in a message.
+        Inputs:   none.
+        Output:   the bank, with the LC line while it has one.
+        Errors:   none.
+        Security: none.
+        Scope:    decision D33
+        """
+        # Bank and line.
+        return f"{self.bank} ({self.line})" if self.line_id else str(self.bank)
 
 
 class LCDocument(TrackedModel):

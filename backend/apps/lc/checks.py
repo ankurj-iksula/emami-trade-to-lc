@@ -101,15 +101,15 @@ def template_block(bank) -> str | None:
 
 
 def quote_block(app) -> str | None:
-    """Purpose:  Say whether the approved quote of the draft's bank has expired.
+    """Purpose:  Say whether the funding quote of the line has ended.
     Inputs:   app - the LC application.
     Output:   the sentence, or None.
     Errors:   none.
     Security: none.
     Scope:    BRD S5-F20; default Q-S5-F20-1
     """
-    # Quote of the allocation, if any.
-    quote = getattr(app.allocation, "quote", None)
+    # Quote of the line, if any.
+    quote = getattr(app.line, "quote", None)
     # Last valid day, if known.
     valid = getattr(quote, "valid_until", None)
     # Only a known date in the past blocks.
@@ -117,7 +117,7 @@ def quote_block(app) -> str | None:
         # Nothing to say.
         return None
     # Plain sentence.
-    return f"The quote from {app.bank} expired on {valid.isoformat()}. Treasury must confirm it again first."
+    return f"The funding quote ended on {valid.isoformat()}. Finance must get a new one first."
 
 
 def declaration_gaps(app) -> list[str]:
@@ -148,21 +148,31 @@ def pdf_gaps(app) -> list[str]:
     return [f"The PDF is missing for: {names}. {advice}"] if names else []
 
 
+def open_items(app, base: dict) -> list[str]:
+    """Purpose:  Everything that is not complete on a pack.
+    Inputs:   app - the LC application; base - its source values.
+    Output:   sentences; empty when the pack is complete.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S5-A09, S5-F17 to S5-F19
+    """
+    # Documents first.
+    problems = [] if app.generated_at else ["Generate the pack documents first."]
+    # Required fields without a value.
+    missing = fields.missing_of(app, base)
+    # Named.
+    problems += [f"Fill in: {', '.join(missing)}."] if missing else []
+    # Files and declarations.
+    return problems + pdf_gaps(app) + declaration_gaps(app)
+
+
 def submit_problems(app, base: dict) -> list[str]:
     """Purpose:  Every reason a draft cannot be submitted for approval yet.
     Inputs:   app - the LC application; base - its source values.
-    Output:   plain sentences; empty when it may be submitted.
+    Output:   sentences; empty when it can be submitted.
     Errors:   none.
-    Security: OWASP A04 - nothing incomplete reaches the approver.
-    Scope:    BRD S5-A09, S5-F17..S5-F19; defaults Q-S5-A05-2, Q-S5-F16-1
+    Security: none.
+    Scope:    BRD S5-A09, S5-F17 to S5-F20
     """
-    # Documents must be current.
-    problems = [] if app.generated_at else ["Generate the pack documents first."]
-    # Empty required fields.
-    missing = fields.missing_of(app, base)
-    # One sentence for all of them.
-    problems += [f"Fill in: {', '.join(missing)}."] if missing else []
-    # Missing PDFs and declarations.
-    problems += pdf_gaps(app) + declaration_gaps(app)
-    # Then the expired quote.
-    return problems + [text for text in (quote_block(app),) if text]
+    # Complete, and with a quote that is still valid.
+    return open_items(app, base) + [text for text in (quote_block(app),) if text]

@@ -13,21 +13,6 @@ from apps.masters.clauses import entries, joined_clauses
 from apps.masters.models import Bank, BankTemplate, Commodity, Port, Supplier, Vessel
 from apps.masters.rfq_templates import filled_keys, template_for
 
-# Dollars in one million.
-MILLION = 1_000_000
-
-
-def million(value) -> float | None:
-    """Purpose:  A dollar amount in millions, or None.
-    Inputs:   value - Decimal or None.
-    Output:   float millions or None.
-    Errors:   none.
-    Security: none.
-    Scope:    Bank.limitM
-    """
-    # Empty stays empty.
-    return None if value is None else float(value) / MILLION
-
 
 def supplier_view(row: Supplier) -> dict:
     """Purpose:  One supplier in the Supplier shape.
@@ -149,8 +134,6 @@ def bank_view(row: Bank, filled: set[str] | None = None) -> dict:
         "role": "Issuing",
         "rfqTemplateId": template_for(row, filled_keys() if filled is None else filled),
         "templates": templates,
-        "limitM": million(row.limit_usd),
-        "usedM": None,
         "bankText": bank_text_view(row),
     }
 

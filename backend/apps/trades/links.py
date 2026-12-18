@@ -6,6 +6,8 @@ Scope: BRD S1-F01, S2-A01, S3-F09; defaults Q3, Q-S3-F09-1 in docs/OPEN_QUESTION
 """
 
 import re
+from functools import reduce
+from operator import or_
 
 from django.db.models import Q
 
@@ -13,6 +15,80 @@ from apps.trades.models import Trade
 
 # Most trades whose TC number is looked for in a text.
 TC_SEARCH_LIMIT = 500
+# A contract number with the seller's short prefix, for example 520/20431600.
+PREFIXED = re.compile(r"\d{1,4}\s*/\s*(\d{6,})")
+# The same number without its prefix.
+BARE = re.compile(r"\d{6,}")
+
+
+def spellings(number: str) -> list[tuple[str, str]]:
+    """Purpose:  The ways one contract number can be written.
+    Inputs:   number - a contract number.
+    Output:   (lookup, value) pairs for a text column.
+    Errors:   none.
+    Security: OWASP A03 - values are bound by the ORM; only digits reach the pattern.
+    Scope:    default Q-S1-F01-1 (D30: "20431600" and "520/20431600" are one number)
+    """
+    # Without spaces around it.
+    number = number.strip()
+    # With a prefix: as written, or without the prefix.
+    prefixed = PREFIXED.fullmatch(number)
+    # Either text.
+    if prefixed:
+        # Two spellings.
+        return [("iexact", number), ("iexact", prefixed.group(1))]
+    # A bare number can be written with any prefix; any other number only as it is.
+    with_prefix = [("iregex", rf"^[0-9]{{1,4}} */ *{number}$")] if BARE.fullmatch(number) else []
+    # Both.
+    return [("iexact", number), *with_prefix]
+
+
+def written_in(column: str, number: str) -> Q:
+    """Purpose:  The condition "this column holds this contract number", in any spelling.
+    Inputs:   column - the column path; number - a contract number.
+    Output:   the query condition.
+    Errors:   none.
+    Security: see spellings.
+    Scope:    default Q-S1-F01-1
+    """
+    # One condition per spelling, joined with "or".
+    return reduce(or_, (Q(**{f"{column}__{lookup}": value}) for lookup, value in spellings(number)))
+
+
+def bare_number(number: str) -> str:
+    """Purpose:  A contract number in one spelling: no spaces, small letters, no seller's prefix.
+    Inputs:   number - a contract number.
+    Output:   "20431600" for "520 / 20431600"; any other number without its spaces.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S1-F01-1
+    """
+    # Behind the prefix, where there is one.
+    return PREFIXED.sub(r"\1", tight(number)) if PREFIXED.fullmatch(tight(number)) else tight(number)
+
+
+def tight(number: str) -> str:
+    """Purpose:  A number in small letters without spaces.
+    Inputs:   number - a contract number.
+    Output:   the text.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S1-F01-1
+    """
+    # No spaces at all.
+    return "".join(number.lower().split())
+
+
+def is_same_number(left: str, right: str) -> bool:
+    """Purpose:  Say whether two contract numbers are the same, with or without the seller's prefix.
+    Inputs:   left, right - contract numbers.
+    Output:   True for equal numbers, and when only one of them has the prefix.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S1-F01-1 (two different prefixes stay two contracts)
+    """
+    # As written, or one of them without its prefix.
+    return tight(left) in (tight(right), bare_number(right)) or bare_number(left) == tight(right)
 
 
 def names_number(number: str, texts: list[str]) -> bool:
@@ -58,15 +134,13 @@ def same_number(number: str) -> Q:
     # Number in the contract's own reading: the user's correction, else as read.
     read = {"contract__extraction__fields__key": "contractNo"}
     # As read and not corrected.
-    as_read = Q(
-        **read,
-        contract__extraction__fields__edited_value="",
-        contract__extraction__fields__extracted_value__iexact=number,
+    as_read = Q(**read, contract__extraction__fields__edited_value="") & written_in(
+        "contract__extraction__fields__extracted_value", number
     )
     # Corrected by the user.
-    corrected = Q(**read, contract__extraction__fields__edited_value__iexact=number)
+    corrected = Q(**read) & written_in("contract__extraction__fields__edited_value", number)
     # On the trade, or on its contract.
-    return Q(contract_reference__iexact=number) | as_read | corrected
+    return written_in("contract_reference", number) | as_read | corrected
 
 
 def trade_by_contract(numbers: list[str]) -> Trade | None:

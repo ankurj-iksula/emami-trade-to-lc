@@ -209,6 +209,7 @@ We put Caddy in front of the nginx screens container. The other common way is ng
    ```
 
 5. Give each person their own password.
+6. Open Admin, then Settings, and fill the company settings. The address of finance is needed: the request for the go-ahead goes there. "Ask banks from the system" is on at the start: finance sends the quote requests after seeing them, and each bank needs an email address in the Bank Master. Switch it off when finance asks the banks outside the system; then the system asks the address of finance for the quote. "A second person approves the LC pack" is on at the start.
 
 ### 11b. Load the masters
 
@@ -240,6 +241,15 @@ You can type them in under Admin, or fill the Excel file `Emami_Questions_and_Ma
 5. You can correct the Excel file and load it again. Existing records are changed, not doubled. An empty cell in the settings sheet keeps the value the app has now.
 6. With `DEMO_SIGN_IN=true`, give each loaded user a password as in step 11.
 7. The loader never makes a full administrator. Use `createsuperuser` for that.
+
+### 11c. Who can give the go-ahead by email
+
+The final quote email of finance is the go-ahead for the LC (decision D41). The app accepts it only from the email
+address of an active user with the Treasury or Finance role. So two things must be right:
+
+1. The user's email address in Admin, Users is the address this person sends from.
+2. The mail domain of the company is protected with SPF, DKIM and DMARC, so that nobody outside can send in its name.
+   Ask Emami's Microsoft 365 administrator to confirm this before the trade mailbox is connected.
 
 ### 12. Check the site
 
