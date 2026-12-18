@@ -6,6 +6,7 @@ the build has no source for is null.
 Scope: SOW step 3; BRD S3-W04, S3-A03, S3-A07
 """
 
+from apps.core.names import display_name
 from apps.extraction import review
 from apps.trades.models import Trade
 from apps.vessels.checklist import check_view, checks_of, insurance_view, values_of
@@ -136,7 +137,7 @@ def decision_view(nomination: VesselNomination) -> dict:
         return {}
     # Decision fields.
     return {
-        "decidedBy": nomination.decided_by.get_username(),
+        "decidedBy": display_name(nomination.decided_by),
         "decidedAt": when_text(nomination.decided_at),
         "reason": nomination.decision_reason or None,
     }

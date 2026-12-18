@@ -6,115 +6,20 @@ Scope: SOW step 4, BRD S4-W04, S4-D02, S4-A04, S4-A08;
        defaults Q-S4-A04-1, Q-S4-A04-2, Q-S4-F08-1, Q-P-M17-1 in docs/OPEN_QUESTIONS.md
 """
 
-import re
-
 from apps.core.audit import record_action
 from apps.extraction import review
 from apps.extraction.models import Extraction
 from apps.financing.allocation import is_expired
 from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
-from apps.financing.records import LIVE, LOCKED, refresh_status
+from apps.financing.quote_links import chosen_line, match_line
+from apps.financing.records import LOCKED, refresh_status
 from apps.financing.terms import from_reading
-from apps.mailbox.models import InboundEmail
-from apps.mailbox.outbound import domain_of
-
-# Reference an RFQ subject may carry: RFQ-<trade id>-<bank id>.
-REFERENCE = re.compile(r"\bRFQ-(\d{1,9})-(\d{1,9})\b", re.IGNORECASE)
-# Reply and forward prefixes in front of a subject.
-PREFIX = re.compile(r"^\s*(?:(?:re|aw|fw|fwd)\s*:\s*)+", re.IGNORECASE)
+from apps.trades.models import Trade
 
 
-def base_subject(subject: str) -> str:
-    """Purpose:  A reply's subject without "RE:" or "FW:" prefixes.
-    Inputs:   subject - the subject as received.
-    Output:   the original subject.
-    Errors:   none.
-    Security: none.
-    Scope:    default Q-S4-A04-1
-    """
-    # Prefixes dropped, spaces trimmed.
-    return PREFIX.sub("", subject or "").strip()
-
-
-def by_thread(email: InboundEmail) -> BankAllocation | None:
-    """Purpose:  Find the RFQ line a reply belongs to through its email thread.
-    Inputs:   email - the reply.
-    Output:   the line when exactly one fits, else None.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S4-D02 (a reply links only to the request it answers); default Q-S4-A04-1
-    """
-    # An earlier reply in the same conversation already linked to a quote.
-    earlier = BankQuote.objects.filter(source_email__conversation_id=email.conversation_id).exclude(
-        source_email=email
-    )
-    # Thread ids are only compared when there is one.
-    quote = earlier.select_related("allocation").first() if email.conversation_id else None
-    # Same thread, same line.
-    if quote is not None:
-        # Found.
-        return quote.allocation
-    # A reply to the RFQ keeps the RFQ's subject.
-    lines = BankAllocation.objects.filter(
-        rfq_email__subject__iexact=base_subject(email.subject), request__status__in=LIVE
-    )
-    # Only an unambiguous match counts.
-    return lines.first() if lines.count() == 1 else None
-
-
-def by_reference(subject: str) -> BankAllocation | None:
-    """Purpose:  Find the RFQ line from an RFQ reference in the subject.
-    Inputs:   subject - the reply's subject.
-    Output:   the line, or None.
-    Errors:   none.
-    Security: OWASP A03 - digits only from the subject.
-    Scope:    default Q-S4-A04-1
-    """
-    # Reference, if any.
-    match = REFERENCE.search(subject or "")
-    # No reference.
-    if match is None:
-        # Not found.
-        return None
-    # Line of that trade and bank on a live request.
-    return BankAllocation.objects.filter(
-        request__trade_id=int(match.group(1)), bank_id=int(match.group(2)), request__status__in=LIVE
-    ).first()
-
-
-def match_line(extraction: Extraction) -> BankAllocation | None:
-    """Purpose:  Find the RFQ line a bank reply answers.
-    Inputs:   extraction - the reading of the reply.
-    Output:   the line, or None when it cannot be matched (an upload has no email to match).
-    Errors:   none.
-    Security: none; no guessing by bank or amount.
-    Scope:    default Q-S4-A04-1 (thread, then reference, then Treasury)
-    """
-    # The email it came in.
-    email = extraction.email
-    # Thread first, then the reference.
-    line = (by_thread(email) or by_reference(email.subject)) if email is not None else None
-    # Only a reply from the bank's own domain counts; anything else waits for Treasury.
-    return line if line is not None and from_bank(email.sender, line.bank.rfq_email) else None
-
-
-def from_bank(sender: str, bank_address: str) -> bool:
-    """Purpose:  Say whether a reply comes from the same domain as the bank's RFQ address.
-    Inputs:   sender - who sent the reply; bank_address - the RFQ address in the Bank Master.
-    Output:   True when both domains are known and equal.
-    Errors:   none.
-    Security: OWASP A04/A07 - an outsider who guesses an RFQ reference cannot change a bank's quote.
-    Scope:    BRD S4-A04
-    """
-    # Domain of the bank.
-    domain = domain_of(bank_address)
-    # Known and equal.
-    return bool(domain) and domain_of(sender) == domain
-
-
-def on_bank_quote(extraction: Extraction) -> FinancingRequest | None:
+def on_bank_quote(extraction: Extraction, trade: Trade | None = None) -> FinancingRequest | None:
     """Purpose:  Routing handler for a bank reply: store its terms against the bank's line.
-    Inputs:   extraction - the reading of the reply.
+    Inputs:   extraction - the reading of the reply; trade - the trade a user linked it to, or None.
     Output:   the matched Financing Request (routing links the email to its trade), or None when
               the reply could not be matched.
     Errors:   none.
@@ -122,17 +27,51 @@ def on_bank_quote(extraction: Extraction) -> FinancingRequest | None:
     Scope:    BRD S4-W04, S4-D02, S4-A04, S4-A08
     """
     # The line it answers.
-    line = match_line(extraction)
+    line = chosen_line(extraction, trade) if trade else match_line(extraction)
     # Not matched: Treasury links it or types the quote by hand.
     if line is None:
         # Visible in the audit trail.
         record_action(None, "QUOTE_UNLINKED", extraction, "A bank reply could not be matched to an RFQ.")
         # Nothing stored.
         return None
+    # Not on another trade any more, when a user corrects the link.
+    withdraw_elsewhere(line, extraction)
     # Store it (a locked allocation keeps its values).
     store_quote(line, extraction)
     # The request; its trade gets the email.
     return line.request
+
+
+def withdraw_elsewhere(line: BankAllocation, extraction: Extraction) -> None:
+    """Purpose:  Take this reply's quote off the line it was stored on before, when the link was corrected.
+    Inputs:   line - the line it belongs to; extraction - the reading of the reply.
+    Output:   none.
+    Errors:   none.
+    Security: OWASP A04/A09 - a submitted or approved allocation, and values Treasury edited, stay; audited.
+    Scope:    default Q-S4-A04-1
+    """
+    # Unedited quotes from the same reading on other open requests.
+    wrong = (
+        BankQuote.objects.filter(extraction=extraction, edits={})
+        .exclude(allocation=line)
+        .exclude(allocation__request__status__in=LOCKED)
+        .select_related("allocation__request", "allocation__bank")
+    )
+    # Normally none or one.
+    for quote in wrong:
+        # Its request.
+        request = quote.allocation.request
+        # Taken off.
+        quote.delete()
+        # Request status follows.
+        refresh_status(request)
+        # Audit row.
+        record_action(
+            None,
+            "QUOTE_WITHDRAWN",
+            request,
+            f"Quote from {quote.allocation.bank.name} moved to another trade.",
+        )
 
 
 def keeps_hand_values(line: BankAllocation) -> bool:

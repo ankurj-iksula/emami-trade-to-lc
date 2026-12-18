@@ -10,6 +10,7 @@ from collections import Counter
 from django.db.models import Count, Q
 
 from apps.core.models import AuditEntry
+from apps.core.names import display_name
 from apps.extraction.models import ExtractedField
 from apps.financing.models import BankQuote
 from apps.reports.facts import supplier_of
@@ -233,7 +234,7 @@ def r9_audit(filters: dict, _user) -> tuple:
     data = [
         [
             r.created_at,
-            r.actor.get_username() if r.actor else "System",
+            display_name(r.actor, "System"),
             r.action,
             r.note,
             f"{r.record_type} {r.record_id}",

@@ -15,6 +15,7 @@ from rest_framework.response import Response
 
 from apps.core.audit import record_action
 from apps.core.errors import AccessDenied, InvalidTransition, NotFound, ValidationFailed
+from apps.core.names import display_name
 from apps.core.roles import Role
 from apps.core.views import AREA_NAMES, require_admin, role_matrix
 
@@ -41,7 +42,7 @@ def user_view(user: User) -> dict:
     # Screen shape; the title is not stored, so it stays empty.
     return {
         "id": str(user.pk),
-        "name": user.get_full_name() or user.get_username(),
+        "name": display_name(user),
         "email": user.email,
         "role": ", ".join(roles) or "No role",
         "title": "",

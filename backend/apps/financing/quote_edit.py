@@ -8,6 +8,7 @@ Scope: SOW step 4, BRD S4-D03, S4-D04, S4-A05, S4-A06, S4-A08;
 from django.utils import timezone
 
 from apps.core.errors import NotFound
+from apps.core.names import display_name
 from apps.financing.allocation import bank_of
 from apps.financing.models import BankAllocation, BankQuote
 from apps.financing.records import open_request, refresh_status
@@ -59,7 +60,7 @@ def note_edit(quote: BankQuote, key: str, old, user) -> None:
     # The first "from" stays: it is the value as read.
     first = quote.edits.get(key, {}).get("from", shown(old))
     # Who and when.
-    quote.edits[key] = {"from": first, "by": user.get_username(), "at": timezone.now().isoformat()}
+    quote.edits[key] = {"from": first, "by": display_name(user), "at": timezone.now().isoformat()}
 
 
 def edit_quote(trade: Trade, body: dict, user) -> str:

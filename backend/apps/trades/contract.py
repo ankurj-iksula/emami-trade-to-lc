@@ -17,6 +17,7 @@ from apps.trades.apply import apply_values
 from apps.trades.detail import register_section
 from apps.trades.models import ReconciliationLine, ReviewStatus, SalesContract, Stage, Trade
 from apps.trades.reconcile import compare
+from apps.trades.shipment import split_period
 
 # Outcomes that need a user decision.
 DECIDE = (
@@ -119,6 +120,8 @@ def on_sales_contract(extraction: Extraction, trade: Trade | None = None) -> Sal
     Security: OWASP A09 - revisions are written to the trade's history, never applied silently.
     Scope:    BRD S2-A01, S2-A02; defaults Q3 and Q5
     """
+    # A period on one line becomes a first and a last day.
+    split_period(extraction)
     # Chosen or found trade.
     trade = trade or find_trade_for(extraction)
     # A live contract is never replaced automatically.

@@ -7,11 +7,12 @@ Scope: BRD S5-A07, S5-A08, S5-A09, S5-W16; default Q13
 
 from django.utils import timezone
 
+from apps.core.names import display_name
 from apps.lc import checks, fields
 from apps.lc.declarations import declarations_view
 from apps.lc.files import docs_view
 from apps.lc.models import LCApplication
-from apps.lc.packs import Status, base_of, name_of
+from apps.lc.packs import Status, base_of
 from apps.lc.words import amount_in_words
 
 
@@ -86,15 +87,15 @@ def people_part(app: LCApplication) -> dict:
     # Screen shape.
     return {
         "generatedAt": stamp(app.generated_at),
-        "preparedBy": name_of(app.generated_by),
-        "submittedBy": name_of(app.submitted_by),
+        "preparedBy": display_name(app.generated_by),
+        "submittedBy": display_name(app.submitted_by),
         "submittedAt": stamp(app.submitted_at),
-        "decidedBy": name_of(app.decided_by),
+        "decidedBy": display_name(app.decided_by),
         "decidedAt": stamp(app.decided_at),
         "returnReason": app.return_reason or None,
         "holdReason": app.hold_reason or None,
         "sentAt": local_stamp(app.sent_at),
-        "sentBy": name_of(app.sent_by),
+        "sentBy": display_name(app.sent_by),
     }
 
 

@@ -8,6 +8,7 @@ from django.contrib.auth import get_user_model
 
 from apps.core.engines.commands import Command, refuse, register
 from apps.core.errors import NotFound
+from apps.core.names import display_name
 from apps.core.roles import Area, roles_of
 from apps.trades import steps
 from apps.trades.models import Trade
@@ -47,7 +48,7 @@ def reassign(trade: Trade, body: dict, _user) -> str:
     # Save one column.
     trade.save(update_fields=["owner", "updated_at"])
     # Audit sentence.
-    return f"Reassigned to {owner.get_username()}"
+    return f"Reassigned to {display_name(owner)}"
 
 
 def remind(_trade: Trade, _body: dict, _user) -> str:

@@ -6,6 +6,7 @@ Scope: SOW step 4, BRD S4-D01, S4-W05, S4-W07, S4-A05, S4-F01..S4-F10, S4-M04;
        defaults Q-S4-A05-1, Q-S4-A06-2, Q-S4-M04-1
 """
 
+from apps.core.names import display_name
 from apps.core.roles import Area, can_view
 from apps.financing.closed import closed_state, newest_closed
 from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
@@ -210,9 +211,9 @@ def people(request: FinancingRequest) -> dict:
     """
     # Every optional value.
     parts = {
-        "preparedBy": request.submitted_by.get_username() if request.submitted_by else None,
+        "preparedBy": display_name(request.submitted_by),
         "submittedAt": when(request.submitted_at),
-        "approvedBy": request.approved_by.get_username() if request.approved_by else None,
+        "approvedBy": display_name(request.approved_by),
         "approvedAt": when(request.approved_at),
     }
     # Optional fields are left out when unknown; the return reason is null when none.

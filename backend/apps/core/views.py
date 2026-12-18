@@ -11,6 +11,7 @@ from rest_framework.response import Response
 
 from apps.core.errors import AccessDenied
 from apps.core.models import AuditEntry
+from apps.core.names import display_name
 from apps.core.roles import (
     CHANGE_RULES,
     VIEW_RULES,
@@ -87,7 +88,7 @@ def me(request: Request) -> Response:
     # The signed-in user.
     user = request.user
     # Display name.
-    name = user.get_full_name() or user.get_username()
+    name = display_name(user)
     # Role names, sorted for a stable answer.
     roles = sorted(role.value for role in roles_of(user))
     # Screen shape.
@@ -225,7 +226,7 @@ def audit_row(row: AuditEntry) -> dict:
     Scope:    BRD S6-F17
     """
     # The system acts with no user.
-    who = (row.actor.get_full_name() or row.actor.get_username()) if row.actor else "System"
+    who = display_name(row.actor, "System")
     # Trade id when the row belongs to a trade, else the record.
     ref = row.trade_ref or f"{row.record_type} {row.record_id}"
     # Screen shape.

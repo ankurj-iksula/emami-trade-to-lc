@@ -18,6 +18,8 @@ NUMBER_KEYS = frozenset({"quantity", "price"})
 WINDOW_KEYS = frozenset({"shipment_window", "shipment"})
 # Reference numbers differ by design (broker's TC number vs seller's contract number).
 INFO_ONLY_KEYS = frozenset({"contract_no", "contractNo"})
+# Said on a line with two reference numbers.
+REFERENCE_NOTE = "The confirmation and the contract each carry their own number."
 # Words ignored in text comparison.
 FILLER_WORDS = frozenset(
     [
@@ -59,7 +61,7 @@ class Line:
     tc_value: str
     # Contract value.
     sc_value: str
-    # match, variance, new or missing.
+    # match, variance, new, missing or info.
     outcome: str
     # Short reason.
     note: str = ""
@@ -173,10 +175,14 @@ def compare_field(key: str, label: str, tc_value: str, sc_value: str) -> Line:
     if not sc_value:
         # Missing field.
         return Line(key, label, tc_value, sc_value, "missing", "Not found in the contract.")
-    # Reference numbers are shown, not judged.
-    if key in INFO_ONLY_KEYS or same_value(key, tc_value, sc_value):
+    # Same value.
+    if same_value(key, tc_value, sc_value):
         # Match.
         return Line(key, label, tc_value, sc_value, "match")
+    # Different reference numbers are shown, not judged.
+    if key in INFO_ONLY_KEYS:
+        # For information, no decision needed.
+        return Line(key, label, tc_value, sc_value, "info", REFERENCE_NOTE)
     # Different values.
     return Line(
         key,

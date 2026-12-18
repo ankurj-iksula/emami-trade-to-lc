@@ -12,12 +12,13 @@ from django.utils import timezone
 
 from apps.core.engines.commands import refuse
 from apps.core.engines.documents import fill_docx, to_pdf
-from apps.core.errors import ValidationFailed
+from apps.core.errors import AppError, ValidationFailed
 from apps.core.providers import file_store
 from apps.lc import checks, fields
 from apps.lc.models import LCDocument
 from apps.lc.packs import Status, open_pack, require_state
 from apps.lc.sources import live_values
+from apps.masters.banktemplates import template_parts
 
 # Characters kept in a generated file name.
 UNSAFE = re.compile(r"[^A-Za-z0-9._-]+")
@@ -33,11 +34,9 @@ def read_template(template) -> bytes:
     """
     # The uploaded file.
     try:
-        # Read it whole; templates are at most 5 MB.
-        with template.template_file.open("rb") as handle:
-            # The bytes.
-            return handle.read()
-    except (OSError, ValueError):  # failure path
+        # The bytes, wherever the Bank Master stored them; templates are at most 5 MB.
+        return template_parts(template)[2]
+    except (AppError, OSError, ValueError):  # failure path
         # Plain message naming the template.
         raise ValidationFailed(
             code="TEMPLATE_MISSING",

@@ -10,6 +10,7 @@ from collections.abc import Callable
 from django.utils import timezone
 
 from apps.core.audit import trade_history
+from apps.core.names import display_name
 from apps.core.roles import can_change
 from apps.trades.models import Trade
 from apps.trades.steps import STEP_AREA, current_step, status_of
@@ -150,12 +151,8 @@ def owner_name(trade: Trade) -> str:
     Security: none.
     Scope:    SOW steps 1-5
     """
-    # Nobody yet.
-    if trade.owner is None:
-        # Empty.
-        return ""
-    # Full name, else user name.
-    return trade.owner.get_full_name() or trade.owner.get_username()
+    # Full name, else user name, else empty.
+    return display_name(trade.owner, "")
 
 
 def trade_card(trade: Trade, user) -> dict:
@@ -190,7 +187,7 @@ def log_of(trade: Trade) -> list[dict]:
     return [
         {
             "t": row.created_at.isoformat(timespec="minutes"),
-            "who": row.actor.get_username() if row.actor else "System",
+            "who": display_name(row.actor, "System"),
             "what": row.note or row.action,
             "ref": f"{row.record_type} {row.record_id}",
         }

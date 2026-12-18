@@ -94,22 +94,6 @@ def base_of(app: LCApplication) -> dict:
     return app.values if app.status in FROZEN and app.values else live_values(app)
 
 
-def name_of(user) -> str | None:
-    """Purpose:  A user's display name for the screen.
-    Inputs:   user - a user or None.
-    Output:   full name, else user name; None for no user.
-    Errors:   none.
-    Security: none.
-    Scope:    SOW step 5
-    """
-    # Nobody yet.
-    if user is None:
-        # Empty.
-        return None
-    # Best name.
-    return user.get_full_name() or user.get_username()
-
-
 def mark_changed(app: LCApplication) -> None:
     """Purpose:  Mark the pack's documents out of date after a change to its values.
     Inputs:   app - the pack (saved by the caller).

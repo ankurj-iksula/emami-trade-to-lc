@@ -8,6 +8,7 @@ Scope: BRD S1-D01, S1-W05, S2-D01, S2-W05; defaults Q1, Q5
 
 from django.utils import timezone
 
+from apps.core.names import display_name
 from apps.extraction.models import Extraction
 from apps.mailbox.models import Attachment, InboundEmail
 from apps.trades import revision
@@ -160,10 +161,8 @@ def reviewer_name(reading: Extraction | None) -> str | None:
     Security: never the email.
     Scope:    BRD S1-W05
     """
-    # Who closed it.
-    user = reading.reviewed_by if reading else None
-    # Name or nothing.
-    return (user.get_full_name() or user.username) if user else None
+    # Name of who closed it, or nothing.
+    return display_name(reading.reviewed_by) if reading else None
 
 
 def register_trade_files() -> None:

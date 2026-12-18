@@ -1,0 +1,74 @@
+"""Module: trades / shipment period of a contract.
+A contract often states its shipment period on one line ("05 Jan 2027 - 31 Jan 2027"). The reader
+then puts the whole line in "Shipment from" and leaves "Latest shipment date" empty. This module
+splits such a line into its first and last day, so the LC draft gets a latest shipment date (44C).
+Scope: BRD S2-A01, S5-F01
+"""
+
+from apps.extraction.models import ExtractedField, Extraction
+from apps.trades.values import date_window
+
+# The two contract terms.
+FIRST, LAST = "shipmentFrom", "latestShipment"
+# How a split date is written.
+DAY = "%d %b %Y"
+
+
+def two_days(text: str) -> tuple[str, str] | None:
+    """Purpose:  The first and last day of a shipment period.
+    Inputs:   text - the period as written.
+    Output:   (first day, last day) as "05 Jan 2027", or None for one date or no date.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S2-A01
+    """
+    # Both ends of the period.
+    first, last = date_window(text)
+    # One date is not a period.
+    if first is None or first == last:
+        # Nothing to split.
+        return None
+    # As text.
+    return first.strftime(DAY), last.strftime(DAY)
+
+
+def split_period(extraction: Extraction) -> None:
+    """Purpose:  Split a period read into "Shipment from" over the two shipment terms of a new reading.
+    Inputs:   extraction - a new contract reading.
+    Output:   none; the two fields are saved.
+    Errors:   none.
+    Security: OWASP A04 - a latest shipment date the contract states itself is never replaced.
+    Scope:    BRD S2-A01, S5-F01
+    """
+    # The two terms by key.
+    terms = {term.key: term for term in extraction.fields.filter(key__in=(FIRST, LAST))}
+    # Both needed, with the last day still empty.
+    if terms.keys() != {FIRST, LAST} or terms[LAST].final_value:
+        # Nothing to split.
+        return
+    # Both days, when the line is a period.
+    days = two_days(terms[FIRST].final_value)
+    # One date or none.
+    if days is not None:
+        # First and last day on their own terms.
+        fill(terms[FIRST], terms[LAST], days)
+
+
+def fill(first: ExtractedField, last: ExtractedField, days: tuple[str, str]) -> None:
+    """Purpose:  Write the two days, and the two days of a different period in the email body.
+    Inputs:   first, last - the two terms; days - (first day, last day).
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S2-A01; default Q2 (a different body value is shown)
+    """
+    # Both were read from the same line, so they are equally certain.
+    last.confidence, last.source_hint = first.confidence, first.source_hint
+    # Days of the body's own period, if it states another one.
+    body = two_days(first.body_value) or (first.body_value, "")
+    # Each term with its day.
+    for term, day, other in zip((first, last), days, body, strict=True):
+        # Value as read; a body value only when it differs.
+        term.extracted_value, term.body_value = day, "" if other == day else other
+        # Save.
+        term.save()

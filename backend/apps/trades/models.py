@@ -169,6 +169,8 @@ class ReconciliationLine(models.Model):
         NEW = "new", "New in contract"
         # Only in the confirmation.
         MISSING = "missing", "Missing in contract"
+        # Two reference numbers; shown, no decision needed.
+        INFO = "info", "For information"
 
     # Contract compared.
     contract = models.ForeignKey(SalesContract, on_delete=models.CASCADE, related_name="reconciliation")
