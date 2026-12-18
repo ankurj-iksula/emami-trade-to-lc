@@ -380,7 +380,7 @@ components:
         - $ref: "#/components/schemas/Trade"
         - type: object
           properties:
-            tcFields: { type: array, items: { type: object, properties: { group: { type: string }, key: { type: string }, value: { type: string }, original: { type: string }, confidence: { type: number }, raw: { type: string }, edited: { type: boolean }, checked: { type: boolean } } } }
+            tcFields: { type: array, items: { type: object, properties: { group: { type: string }, key: { type: string }, value: { type: string }, original: { type: string }, confidence: { type: number }, raw: { type: string }, edited: { type: boolean }, checked: { type: boolean } } } }  # includes the row commodityMaster: value is the chosen Commodity Master id, raw the suggested one
             compare: { type: array, items: { type: object, properties: { field: { type: string }, tc: { type: string }, contract: { type: string }, kind: { type: string, enum: [match, var, new, info] }, decision: { type: [string, "null"], enum: [accepted, flagged, amend, null] }, note: { type: string }, why: { type: string } } } }
             manualLines: { type: array, items: { type: object, properties: { key: { type: string }, value: { type: string }, confidence: { type: number }, state: { type: string, enum: [pending, approved, edited, rejected] } } } }
             checks: { type: array, items: { type: object, properties: { id: { type: string }, name: { type: string }, crit: { type: string }, actual: { type: string }, result: { type: string, enum: [pass, warn, fail] }, note: { type: string } } } }

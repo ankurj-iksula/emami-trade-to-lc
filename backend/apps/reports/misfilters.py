@@ -42,7 +42,9 @@ def received_day(row: dict) -> str:
 TESTS = {
     "trade": lambda row, value: row["tradeId"] == value,
     "supplier": lambda row, value: value in (row["_supplierId"], row["supplier"]),
-    "commodity": lambda row, value: has_text(value, row["commodity"]),
+    "commodity": lambda row, value: (
+        value == row["_commodityId"] if value.isdigit() else has_text(value, row["commodity"])
+    ),
     "bank": lambda row, value: row["bank"] == value,
     "vessel": lambda row, value: has_text(value, row["vessel"]),
     "stage": lambda row, value: row["stage"] == value,

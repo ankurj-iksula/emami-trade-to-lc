@@ -15,6 +15,7 @@ from apps.core.models import AuditEntry
 from apps.lc.models import LCApplication
 from apps.mailbox.models import DocumentKind, InboundEmail
 from apps.reports.values import as_float, blank_none, blank_text, related
+from apps.trades.commodity_choice import master_ids
 from apps.trades.models import ReviewStatus, Trade
 from apps.vessels.models import VesselEvent, VesselNomination
 
@@ -198,7 +199,7 @@ def discharged_of(trade_ids: list[int]) -> dict[int, float]:
 def trade_part(trade: Trade, lookups: dict) -> dict:
     """Purpose:  The trade-level values of a MisRow.
     Inputs:   trade - the trade with joins; lookups - results of the batch readers above.
-    Output:   the trade part of the row, with "_supplierId" and "_onTime" kept for filters and stats.
+    Output:   the trade part of the row, with the "_" keys kept for filters and stats.
     Errors:   none.
     Security: none.
     Scope:    BRD S6-F01 to S6-F08, S6-F16; defaults Q-S6-F05-1, Q-S6-M02-1
@@ -221,6 +222,9 @@ def trade_part(trade: Trade, lookups: dict) -> dict:
         "stage": STAGES.get(trade.stage, "Trade confirmation"),
         "dates": dates_of(trade.pk, lookups),
         "_supplierId": blank_text(trade.supplier_id),
+        "_commodityId": blank_text(
+            trade.commodity_master_id or lookups["commodities"].get(trade.commodity.strip().lower())
+        ),
         "_onTime": on_time(departure, trade.shipment_to),
     }
 
@@ -293,6 +297,7 @@ def trade_parts(trades) -> list[tuple[Trade, dict]]:
         "vessels": vessels_of(ids),
         "discharged": discharged_of(ids),
         "lc": lc_stamps(ids),
+        "commodities": master_ids(),
     }
     # Parts.
     return [(trade, trade_part(trade, lookups)) for trade in trades]

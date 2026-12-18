@@ -4,6 +4,7 @@ mail by its Mail id. Values are made up.
 Scope: defaults Q1, Q5; BRD S1-A04
 """
 
+from tests.helpers import review_body
 from tests.test_revision_and_pick import send_revision
 from tests.test_steps_1_2 import act
 
@@ -19,7 +20,7 @@ def check_all(client, trade) -> None:
     # Each field on screen.
     for field in client.get(f"/api/trades/{trade.pk}").json()["tcFields"]:
         # One check.
-        assert act(client, trade, {"type": "checkField", "key": field["key"]}).status_code == 200
+        assert act(client, trade, review_body(field)).status_code == 200
 
 
 def test_waiting_revision_blocks_approval(new_trade, api, mail_world):

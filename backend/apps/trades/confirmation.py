@@ -5,12 +5,12 @@ through the review engine and step moves through the step engine (ADR-001).
 Scope: SOW step 1, BRD S1-A01..S1-A05; defaults Q1 and Q2 in docs/OPEN_QUESTIONS.md
 """
 
-from apps.core.audit import record_action
+from apps.core.audit import Change, record_action
 from apps.core.engines.commands import Command, fixed_area, refuse, register
 from apps.core.roles import Area
 from apps.extraction import review
 from apps.extraction.models import Extraction
-from apps.trades import fields, revision, steps
+from apps.trades import commodity_choice, fields, revision, steps
 from apps.trades.apply import apply_values
 from apps.trades.detail import register_section
 from apps.trades.models import ReviewStatus, Stage, Trade, TradeConfirmation
@@ -109,6 +109,22 @@ def open_field(trade: Trade, body: dict):
     return review.field_of(tc_reading(trade), body["key"])
 
 
+def choose_commodity(trade: Trade, value) -> Change:
+    """Purpose:  Store the Commodity Master record the user chose, while Step 1 is open.
+    Inputs:   trade; value - the record's id, or "" to clear the choice.
+    Output:   the Change for the audit trail.
+    Errors:   InvalidTransition when Step 1 is closed; ValidationFailed for an unknown record.
+    Security: OWASP A04 - no change after approval.
+    Scope:    default Q-S1-F02-1
+    """
+    # Step 1 must be the open step.
+    steps.must_be_open(trade, 1)
+    # Closed readings do not change.
+    review.ensure_open(tc_reading(trade))
+    # Stored.
+    return commodity_choice.choose(trade, value)
+
+
 def countersigned(trade: Trade, _body: dict, _user) -> str:
     """Purpose:  Command countersigned: the counterparty returned the signed confirmation.
     Inputs:   trade; _body, _user - unused.
@@ -141,14 +157,28 @@ def ready(trade: Trade) -> list[str]:
     if reading is None or trade.confirmation.status == ReviewStatus.REJECTED:
         # Plain reason.
         return ["There is no trade confirmation to approve: it is missing or was rejected."]
+    # Any unchecked field blocks.
+    reasons = [] if all_checked(reading) else ["Some fields still need your check."]
+    # So does a missing choice from the master.
+    if trade.commodity_master_id is None:
+        # What to do.
+        reasons.append("Choose the commodity from the commodity master.")
+    # Every reason at once.
+    return reasons
+
+
+def all_checked(reading: Extraction) -> bool:
+    """Purpose:  Say whether every field of the TC is checked by a person or read with high confidence.
+    Inputs:   reading - the TC reading.
+    Output:   True when nothing is left to check.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S1-A04
+    """
     # Threshold once.
     high = review.high_threshold()
-    # Any unchecked field blocks.
-    return (
-        ["Some fields still need your check."]
-        if any(not review.is_checked(f, high) for f in reading.fields.all())
-        else []
-    )
+    # Every field.
+    return all(review.is_checked(item, high) for item in reading.fields.all())
 
 
 def approved(trade: Trade, user) -> None:
@@ -232,7 +262,11 @@ def register_step() -> None:
     # Area of every Step 1 command.
     area = fixed_area(Area.TRADE_CONFIRMATION)
     # TC fields are reviewed through the shared field commands.
-    fields.register_doc("tc", fields.ReviewedDoc(Area.TRADE_CONFIRMATION, open_field))
+    choices = {commodity_choice.KEY: choose_commodity}
+    # With the commodity choice.
+    fields.register_doc("tc", fields.ReviewedDoc(Area.TRADE_CONFIRMATION, open_field, choices))
+    # A revised TC needs a new choice.
+    revision.REFRESH.setdefault("tc", []).append(commodity_choice.clear)
     # Signature received.
     register(Command("countersigned", area, countersigned, (), ("S1-W06",)))
     # Step rules.
@@ -253,7 +287,31 @@ def tc_fields(trade: Trade, _user) -> dict:
     """
     # The reading.
     reading = tc_reading(trade)
+    # No TC, no fields.
+    if reading is None:
+        # Empty list.
+        return {"tcFields": []}
     # Threshold once.
     high = review.high_threshold()
     # Fields in screen order.
-    return {"tcFields": [review.field_view(f, high) for f in reading.fields.all()] if reading else []}
+    rows = [review.field_view(f, high) for f in reading.fields.all()]
+    # The choice from the master joins them.
+    return {"tcFields": with_choice(trade, rows)}
+
+
+def with_choice(trade: Trade, rows: list[dict]) -> list[dict]:
+    """Purpose:  Put the choice from the Commodity Master right after the commodity as written.
+    Inputs:   trade; rows - the TC fields in screen order.
+    Output:   the rows with the choice; at the end when the TC has no commodity field.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S1-F02-1
+    """
+    # Keys in screen order.
+    keys = [row["key"] for row in rows]
+    # Place after the commodity.
+    at = keys.index("commodity") + 1 if "commodity" in keys else len(rows)
+    # Commodity as written.
+    written = rows[at - 1]["value"] if "commodity" in keys else ""
+    # Choice in its place.
+    return [*rows[:at], commodity_choice.field_view(trade, written), *rows[at:]]

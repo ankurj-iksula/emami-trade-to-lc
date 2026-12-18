@@ -7,7 +7,7 @@ Scope: BRD S1-A03, S1-M02, S2-W05, S3-A02; default Q2; ADR-001
 """
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from apps.core.audit import Change
 from apps.core.engines.commands import Command, register
@@ -29,6 +29,8 @@ class ReviewedDoc:
     area: Area
     # Finds the open field the body names; raises when the step is not open.
     field_for: Callable[[Trade, dict], ExtractedField]
+    # Setters of values the user chooses from a master instead of reading them, by key.
+    choices: dict[str, Callable[[Trade, object], Change]] = field(default_factory=dict)
 
 
 # Plugged-in documents by the "doc" value of a command.
@@ -101,11 +103,13 @@ def edit_field(trade: Trade, body: dict, _user) -> Change:
     Security: none beyond the engine.
     Scope:    BRD S1-A03
     """
-    # Change through the engine.
-    return review.set_value(field_in(trade, body), body["value"])
+    # A value chosen from a master has its own setter.
+    choose = doc_of(body).choices.get(str(body["key"]))
+    # Chosen, or changed through the engine.
+    return choose(trade, body["value"]) if choose else review.set_value(field_in(trade, body), body["value"])
 
 
-def revert_field(trade: Trade, body: dict, _user) -> str:
+def revert_field(trade: Trade, body: dict, _user) -> Change:
     """Purpose:  Command revertField: put back the value as read.
     Inputs:   trade; body {"doc", "key"}; _user - unused.
     Output:   the audit sentence.
@@ -113,8 +117,10 @@ def revert_field(trade: Trade, body: dict, _user) -> str:
     Security: none beyond the engine.
     Scope:    BRD S1-A03
     """
-    # Change through the engine.
-    return review.revert(field_in(trade, body))
+    # A value chosen from a master has its own setter.
+    choose = doc_of(body).choices.get(str(body["key"]))
+    # Cleared, or put back through the engine.
+    return choose(trade, "") if choose else review.revert(field_in(trade, body))
 
 
 def check_field(trade: Trade, body: dict, _user) -> str:
@@ -129,7 +135,7 @@ def check_field(trade: Trade, body: dict, _user) -> str:
     return review.mark_checked(field_in(trade, body))
 
 
-def pick_value(trade: Trade, body: dict, _user) -> str:
+def pick_value(trade: Trade, body: dict, _user) -> Change:
     """Purpose:  Command pickValue: use the PDF value or the email-body value where they differ.
     Inputs:   trade; body {"doc", "key", "from"}; _user - unused.
     Output:   the audit sentence.

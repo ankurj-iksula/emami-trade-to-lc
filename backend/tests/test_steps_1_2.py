@@ -14,6 +14,7 @@ from rest_framework.test import APIClient
 from apps.core.audit import trade_history
 from apps.core.roles import Role
 from apps.trades.models import Stage, Trade
+from tests.helpers import review_body
 
 # Folder of made-up test documents.
 DATA = Path(__file__).parent / "data"
@@ -45,10 +46,10 @@ def approve_step_1(client, trade) -> None:
     """
     # Fields on screen.
     fields = client.get(f"/api/trades/{trade.pk}").json()["tcFields"]
-    # Check each.
-    for field in fields:
+    # Check each; a commodity that is already chosen stays.
+    for field in [row for row in fields if row["key"] != "commodityMaster" or not row["checked"]]:
         # One command.
-        assert act(client, trade, {"type": "checkField", "key": field["key"]}).status_code == 200
+        assert act(client, trade, review_body(field)).status_code == 200
     # Approve.
     assert act(client, trade, {"type": "approveStep", "step": 1}).status_code == 200
 

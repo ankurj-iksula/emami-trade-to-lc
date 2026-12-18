@@ -8,7 +8,7 @@ from django.db import models
 
 from apps.core.models import TrackedModel
 from apps.extraction.models import Extraction
-from apps.masters.models import Supplier
+from apps.masters.models import Commodity, Supplier
 
 
 class Stage(models.TextChoices):
@@ -43,8 +43,12 @@ class Trade(TrackedModel):
     seller_name = models.CharField(max_length=200, blank=True)
     # Broker name.
     broker_name = models.CharField(max_length=200, blank=True)
-    # Commodity description.
+    # Commodity as the document writes it.
     commodity = models.CharField(max_length=200, blank=True)
+    # Matching Commodity Master record, chosen by the user in Step 1.
+    commodity_master = models.ForeignKey(
+        Commodity, null=True, blank=True, on_delete=models.PROTECT, related_name="trades"
+    )
     # Contract quantity in metric tonnes.
     quantity_mt = models.DecimalField(max_digits=12, decimal_places=3, null=True, blank=True)
     # Quantity tolerance, for example "2% seller's option".
