@@ -12,13 +12,17 @@ from datetime import date
 from apps.extraction import review
 from apps.masters.models import setting
 from apps.trades.models import Trade
-from apps.trades.values import first_number, single_date
+from apps.trades.values import first_number
 from apps.vessels.compliance import PASS, Check, Facts, run_checks
+from apps.vessels.figures import last_date
+from apps.vessels.limits import run_limits
 from apps.vessels.models import VesselNomination
 from apps.vessels.records import day_of
 
 # Admin setting holding the approved class societies; it starts empty (Q8).
 CLASS_KEY = "approved_class_societies"
+# Admin settings holding the two limits; they start empty (Q7).
+AGE_KEY, DEMURRAGE_KEY = "vessel_max_age_years", "vessel_max_demurrage_usd"
 # Separators between society names in the setting.
 LIST_SPLIT = re.compile(r"[,;\n]")
 
@@ -53,6 +57,38 @@ def approved_societies() -> tuple[str, ...]:
     return tuple(name.strip() for name in LIST_SPLIT.split(setting(CLASS_KEY)) if name.strip())
 
 
+def limit_of(key: str) -> int | None:
+    """Purpose:  One vessel limit an administrator set.
+    Inputs:   key - the setting key.
+    Output:   the limit, or None while the setting is empty.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q7 (an empty setting means "check by hand")
+    """
+    # Stored as text.
+    text = setting(key)
+    # Whole number or not set.
+    return int(text) if text.isdigit() else None
+
+
+def email_imo(nomination: VesselNomination) -> str | None:
+    """Purpose:  The IMO number the nomination email gives when it differs from the Q88.
+    Inputs:   nomination - the nomination.
+    Output:   the email's IMO number, or None when they agree or only one gives it.
+    Errors:   none.
+    Security: none.
+    Scope:    Q-S3-A04-1; default Q2 (the file value is used, the email value is shown)
+    """
+    # Nothing read.
+    if nomination.extraction is None:
+        # No value.
+        return None
+    # The IMO field, if read.
+    field = nomination.extraction.fields.filter(key="imo_number").first()
+    # Its body value, when it differs from the file.
+    return (field.body_value or None) if field else None
+
+
 def values_of(nomination: VesselNomination) -> dict[str, str]:
     """Purpose:  The nomination's vessel values, the user's edits winning over the reading.
     Inputs:   nomination - the nomination.
@@ -82,6 +118,11 @@ def facts_of(nomination: VesselNomination) -> Facts:
         on_date=eta or date.today(),
         on_label=f"the ETA ({eta.isoformat()})" if eta else "today",
         societies=approved_societies(),
+        email_imo=email_imo(nomination) or "",
+        port=nomination.discharge_port,
+        contract_port=getattr(nomination.trade, "discharge_port", ""),
+        max_age=limit_of(AGE_KEY),
+        max_demurrage=limit_of(DEMURRAGE_KEY),
     )
 
 
@@ -94,7 +135,13 @@ def checks_of(nomination: VesselNomination | None) -> list[Check]:
     Scope:    BRD S3-A04
     """
     # Nothing nominated, nothing to check.
-    return run_checks(facts_of(nomination)) if nomination else []
+    if nomination is None:
+        # No lines.
+        return []
+    # Gathered once.
+    facts = facts_of(nomination)
+    # The four checks, then the port and the two limits.
+    return run_checks(facts) + run_limits(facts)
 
 
 def check_view(check: Check) -> dict:
@@ -142,22 +189,40 @@ def line_to_accept(nomination: VesselNomination, rule: str) -> Check | None:
     return next((line for line in checks_of(nomination) if line.id == rule and line.result != PASS), None)
 
 
-def unchecked_fields(nomination: VesselNomination) -> bool:
-    """Purpose:  Say whether a vessel field still needs the user's check.
+def field_reasons(nomination: VesselNomination) -> list[str]:
+    """Purpose:  What the user still has to do with the vessel fields before approval.
     Inputs:   nomination - the nomination.
-    Output:   True when a field is neither checked by a person nor read with high confidence.
+    Output:   plain sentences; empty when every field has a value a person checked.
     Errors:   none.
-    Security: OWASP A04 - no approval on values nobody looked at.
-    Scope:    default Q-S3-A02-1 (the user confirms or edits every field)
+    Security: OWASP A04 - no approval on values nobody looked at, however confident the reading was.
+    Scope:    defaults Q-S3-A02-1 (the user confirms or edits every field), Q-S3-M01-1 (fills the missing)
     """
-    # A nomination with no reading has nothing read to check.
+    # A nomination with no reading has no fields.
     if nomination.extraction is None:
         # Nothing to check.
-        return False
-    # Threshold once.
-    high = review.high_threshold()
-    # Any field not checked.
-    return any(not review.is_checked(field, high) for field in nomination.extraction.fields.all())
+        return []
+    # Fields nobody checked; an empty field is never checked.
+    waiting = [row for row in nomination.extraction.fields.all() if not review.checked_by_person(row)]
+    # Every one is checked.
+    if not waiting:
+        # Nothing to do.
+        return []
+    # Fill the empty ones, then check the rest.
+    return [*empty_reason(waiting), "Check every vessel field first."]
+
+
+def empty_reason(rows: list) -> list[str]:
+    """Purpose:  Ask the user to fill the vessel fields that have no value.
+    Inputs:   rows - the fields nobody checked.
+    Output:   one sentence, or an empty list.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S3-M01-1
+    """
+    # Named, so the user knows where to look.
+    names = ", ".join(row.label for row in rows if not row.final_value)
+    # One sentence for all of them.
+    return [f'Fill in: {names}. Write "Not given" when the document does not say.'] if names else []
 
 
 def insurance_view(values: dict[str, str]) -> list[dict]:
@@ -185,7 +250,7 @@ def review_date(text: str) -> str | None:
     Security: none.
     Scope:    BRD S3-F03
     """
-    # Date, if any.
-    found = single_date(text)
+    # Last date written, if any.
+    found = last_date(text)
     # ISO text or None.
     return found.isoformat() if found else None

@@ -15,9 +15,16 @@ from apps.extraction.models import ExtractedField, Extraction
 from apps.trades import fields, steps
 from apps.trades.detail import register_card, register_section
 from apps.trades.models import Trade
-from apps.vessels.checklist import open_lines, unchecked_fields
+from apps.vessels import port_choice
+from apps.vessels.checklist import field_reasons, open_lines
 from apps.vessels.columns import follow_field
-from apps.vessels.commands import nomination_for, not_accept, open_nomination, register_commands
+from apps.vessels.commands import (
+    nomination_for,
+    not_accept,
+    not_done,
+    open_nomination,
+    register_commands,
+)
 from apps.vessels.intake import link_waiting
 from apps.vessels.models import VesselNomination
 from apps.vessels.records import current_nomination
@@ -30,7 +37,7 @@ def ready(trade: Trade) -> list[str]:
     Output:   reasons; empty when ready.
     Errors:   none.
     Security: OWASP A04 - the state is checked on the server.
-    Scope:    BRD S3-A05; defaults Q-S3-A02-1, Q-S3-A05-1
+    Scope:    BRD S3-A05; defaults Q-S3-A02-1, Q-S3-A05-1, Q-S3-F06-1
     """
     # Nomination in play.
     nomination = current_nomination(trade)
@@ -38,8 +45,8 @@ def ready(trade: Trade) -> list[str]:
     if nomination is None:
         # Plain reason.
         return ["No vessel nomination is linked to this trade yet."]
-    # Fields first.
-    reasons = ["Check every vessel field first."] if unchecked_fields(nomination) else []
+    # Fields and the port choice first.
+    reasons = field_reasons(nomination) + port_choice.reasons(nomination)
     # Then the lines without a reason.
     names = ", ".join(line.name for line in open_lines(nomination))
     # Both, when they apply.
@@ -137,15 +144,15 @@ def field_changed(trade: Trade, body: dict) -> None:
 
 
 def open_field(trade: Trade, body: dict) -> ExtractedField:
-    """Purpose:  The vessel field a field command names (doc "q88"), while Step 3 is open.
+    """Purpose:  The vessel field a field command names (doc "q88"), until the vessel is approved.
     Inputs:   trade; body - "key", and "nomination" to pick one other than the one in play.
     Output:   the field.
-    Errors:   InvalidTransition when Step 3 is not open; NotFound.
+    Errors:   InvalidTransition after Step 3; NotFound.
     Security: OWASP A01 - only fields of this trade's own nominations are found.
-    Scope:    BRD S3-A02; default Q-S3-A02-1
+    Scope:    BRD S3-A02; defaults Q-S3-A02-1, Q6 (a nomination may be reviewed before Step 3 opens)
     """
-    # Step 3 must be open.
-    steps.must_be_open(trade, 3)
+    # Before approval only.
+    not_done(trade)
     # Field through the review engine.
     return review.field_of(field_nomination(trade, body).extraction, body["key"])
 
@@ -161,7 +168,11 @@ def register_step() -> None:
     # Step 3 commands.
     register_commands()
     # Vessel fields reviewed through the shared field commands.
-    fields.register_doc("q88", fields.ReviewedDoc(Area.VESSEL, open_field, changed=field_changed))
+    choices = {port_choice.KEY: port_choice.choose}
+    # A field with no value is filled, never only ticked (Q-S3-M01-1).
+    doc = fields.ReviewedDoc(Area.VESSEL, open_field, choices, field_changed, needs_value=True)
+    # Plugged in.
+    fields.register_doc("q88", doc)
     # Rules of the step, set on the existing object.
     rules = steps.RULES[3]
     # What blocks approval.

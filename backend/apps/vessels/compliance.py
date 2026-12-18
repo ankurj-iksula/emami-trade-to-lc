@@ -10,7 +10,7 @@ import re
 from dataclasses import dataclass
 from datetime import date
 
-from apps.trades.values import first_number, single_date
+from apps.vessels.figures import amount_in, last_date
 
 # Line results, as the screen names them.
 PASS, FLAG, HAND = "pass", "flag", "hand"
@@ -18,10 +18,6 @@ PASS, FLAG, HAND = "pass", "flag", "hand"
 IMO_WEIGHTS = (7, 6, 5, 4, 3, 2)
 # Digits in an IMO number.
 IMO_DIGITS = 7
-# Capacity written in cubic metres.
-CUBIC = re.compile(r"m3|m\^3|cbm|cubic", re.IGNORECASE)
-# Capacity written in metric tonnes.
-TONNES = re.compile(r"\b(?:mt|tonnes?|tons?)\b", re.IGNORECASE)
 # Shown when a value is not in the reading.
 NOT_FOUND = "Not found"
 # Insurance covers checked: (name, reading key).
@@ -42,6 +38,16 @@ class Facts:
     on_label: str
     # Emami's approved class societies; empty means check by hand (Q8).
     societies: tuple[str, ...]
+    # IMO number the nomination email gives when it differs from the Q88 (Q-S3-A04-1).
+    email_imo: str = ""
+    # Discharge port on the vessel record and in the contract.
+    port: str = ""
+    # The contract's discharge port; empty when not known.
+    contract_port: str = ""
+    # Administrator's limits; None while not set (Q7).
+    max_age: int | None = None
+    # Highest demurrage rate in USD per day.
+    max_demurrage: int | None = None
 
 
 @dataclass(frozen=True)
@@ -95,10 +101,10 @@ def digits_of(text: str) -> str:
 def check_imo(facts: Facts) -> Check:
     """Purpose:  Rule: the IMO number has seven digits and a valid check digit.
     Inputs:   facts - the gathered facts.
-    Output:   the checklist line.
+    Output:   the checklist line; a different number in the nomination email is flagged.
     Errors:   none.
     Security: none.
-    Scope:    BRD S3-F02, S3-A04
+    Scope:    BRD S3-F02, S3-A04; default Q-S3-A04-1
     """
     # Digits only.
     digits = digits_of(facts.values.get("imo_number", ""))
@@ -108,28 +114,16 @@ def check_imo(facts: Facts) -> Check:
     if not digits:
         # Check by hand.
         return Check(*line, HAND, "The IMO number was not found. Check it in the Q88.")
+    # The email names another number.
+    if facts.email_imo:
+        # Flagged until the user picks one.
+        return Check(*line, FLAG, f"The nomination email gives {facts.email_imo}. Pick the right number.")
     # Valid or a mismatch.
     if imo_is_valid(digits):
         # Rule met.
         return Check(*line, PASS, "")
     # Flagged.
     return Check(*line, FLAG, "The check digit does not match. Ask the seller to confirm the IMO number.")
-
-
-def capacity_unit(text: str) -> str:
-    """Purpose:  Say in which unit a capacity is written.
-    Inputs:   text - the capacity as read, for example "53,109 m3" or "6,500 MT".
-    Output:   "m3", "mt" or "" when no unit is written.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S3-F04
-    """
-    # Cubic metres first: "cbm" never means tonnes.
-    if CUBIC.search(text):
-        # Cubic metres.
-        return "m3"
-    # Tonnes, or no unit.
-    return "mt" if TONNES.search(text) else ""
 
 
 def check_capacity(facts: Facts) -> Check:
@@ -152,7 +146,9 @@ def check_capacity(facts: Facts) -> Check:
         return Check(*line, text or NOT_FOUND, HAND, hint)
     # Enough room, or a mismatch.
     result = (
-        (PASS, "") if first_number(text) >= facts.need_mt else (FLAG, "The capacity is below the quantity.")
+        (PASS, "")
+        if amount_in(text, "mt") >= facts.need_mt
+        else (FLAG, "The capacity is below the quantity.")
     )
     # Result line.
     return Check(*line, text, *result)
@@ -181,11 +177,11 @@ def capacity_hint(text: str, need_mt: int | None) -> str:
     Scope:    default Q-S3-F04-1
     """
     # Nothing read.
-    if first_number(text) is None:
+    if not text:
         # Plain note.
         return "The capacity was not found. Check it in the Q88."
     # Unit the system does not compare.
-    if capacity_unit(text) != "mt":
+    if amount_in(text, "mt") is None:
         # Plain note.
         return "The capacity is not given in MT. The system does not convert it, so compare it by hand."
     # Contract figure missing, or nothing to say.
@@ -218,9 +214,9 @@ def cover_verdict(covers: list[tuple[str, str]], facts: Facts) -> tuple[str, str
     Scope:    defaults Q8 and Q-S3-F03-1
     """
     # Covers missing or ending before the day.
-    bad = covers_where(covers, lambda text: expired_or_missing(text, single_date(text), facts.on_date))
+    bad = covers_where(covers, lambda text: expired_or_missing(text, last_date(text), facts.on_date))
     # Covers with no expiry date read.
-    undated = covers_where(covers, lambda text: single_date(text) is None)
+    undated = covers_where(covers, lambda text: last_date(text) is None)
     # Flag first.
     if bad:
         # Name the covers.

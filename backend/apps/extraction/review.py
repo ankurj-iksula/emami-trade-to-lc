@@ -242,6 +242,18 @@ def is_checked(field: ExtractedField, high: float) -> bool:
     return field.review in CHECKED_REVIEWS or (field.review == "pending" and confident)
 
 
+def checked_by_person(field: ExtractedField) -> bool:
+    """Purpose:  Say whether a person confirmed or edited a field that has a value.
+    Inputs:   field - the field.
+    Output:   True only for a person's check; a confident reading alone never counts.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S3-A02-1 (the user confirms or edits every vessel field)
+    """
+    # A value, no open email difference, and a person's decision.
+    return bool(field.final_value) and not field.body_value and field.review in CHECKED_REVIEWS
+
+
 def field_view(field: ExtractedField, high: float) -> dict:
     """Purpose:  One field in the review screen's shape (TcField).
     Inputs:   field - the field; high - the confidence threshold.

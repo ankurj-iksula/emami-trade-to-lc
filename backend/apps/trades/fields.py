@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from apps.core.audit import Change
-from apps.core.engines.commands import Command, register
+from apps.core.engines.commands import Command, refuse, register
 from apps.core.errors import ValidationFailed
 from apps.core.roles import Area
 from apps.extraction import review
@@ -33,6 +33,8 @@ class ReviewedDoc:
     choices: dict[str, Callable[[Trade, object], Change]] = field(default_factory=dict)
     # What else must follow when a value changed, if anything.
     changed: Callable[[Trade, dict], None] | None = None
+    # A field with no value cannot be ticked; the user fills it (Q-S3-M01-1).
+    needs_value: bool = False
 
 
 # Plugged-in documents by the "doc" value of a command.
@@ -155,12 +157,18 @@ def check_field(trade: Trade, body: dict, _user) -> str:
     """Purpose:  Command checkField: the user agrees with the value.
     Inputs:   trade; body {"doc", "key"}; _user - unused.
     Output:   the audit sentence.
-    Errors:   see field_in.
+    Errors:   see field_in; InvalidTransition for an empty field of a document that needs every value.
     Security: none beyond the engine.
-    Scope:    BRD S1-M02
+    Scope:    BRD S1-M02; default Q-S3-M01-1
     """
+    # The field named.
+    item = field_in(trade, body)
+    # Nothing there to agree with.
+    if doc_of(body).needs_value and not item.final_value:
+        # Plain sentence.
+        refuse('This field is empty. Fill it in, or write "Not given".', code="FIELD_EMPTY")
     # Change through the engine.
-    return review.mark_checked(field_in(trade, body))
+    return review.mark_checked(item)
 
 
 def pick_value(trade: Trade, body: dict, _user) -> Change:

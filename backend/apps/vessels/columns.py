@@ -9,8 +9,8 @@ from collections.abc import Callable
 
 from apps.extraction import review
 from apps.masters.models import Vessel
-from apps.trades.values import first_number
-from apps.vessels.compliance import capacity_unit, digits_of
+from apps.vessels.compliance import digits_of
+from apps.vessels.figures import amount_in
 from apps.vessels.models import VesselNomination
 from apps.vessels.records import as_datetime
 
@@ -20,7 +20,10 @@ LINES_OF = {
     "cargo_capacity_m3": ("capacity",),
     "insurance_status": ("insurance",),
     "hm_insurance": ("insurance",),
-    "eta": ("insurance",),
+    "eta": ("insurance", "age"),
+    "discharge_port": ("port",),
+    "built_year": ("age",),
+    "demurrage": ("demurrage",),
     "classification_society": ("class",),
 }
 
@@ -33,12 +36,8 @@ def cubic_metres(text: str) -> int | None:
     Security: none.
     Scope:    BRD S3-F04; default Q-S3-F04-1 (no unit conversion)
     """
-    # Other units are not stored in this column.
-    if capacity_unit(text) != "m3":
-        # Not cubic metres.
-        return None
-    # Number, if any.
-    number = first_number(text)
+    # The figure in cubic metres, if any.
+    number = amount_in(text, "m3")
     # Whole cubic metres.
     return int(number) if number is not None else None
 
@@ -98,6 +97,10 @@ def follow_field(nomination: VesselNomination, key: str) -> None:
     """
     # Value in use now.
     value = review.values_of(nomination.extraction).get(key, "")
+    # Another port as written needs a new choice from the master.
+    if key == "discharge_port" and value != nomination.discharge_port:
+        # No port chosen.
+        nomination.port = None
     # Columns of this field.
     for column, content in COLUMNS.get(key, lambda _text: {})(value).items():
         # New content.

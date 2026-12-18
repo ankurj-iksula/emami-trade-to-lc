@@ -8,6 +8,7 @@ from apps.core.names import display_name
 from apps.extraction.models import Extraction
 from apps.mailbox.links import reading_trades
 from apps.mailbox.models import Attachment, DocumentKind, InboundEmail, OutboundEmail
+from apps.vessels.forwarded import is_forwarded
 from apps.vessels.timeline import candidates_for
 
 # Screen type and step of each document kind.
@@ -24,6 +25,8 @@ PURPOSE_TYPE = {OutboundEmail.Purpose.RFQ: ("quote", 4), OutboundEmail.Purpose.L
 INBOUND_STATE = {"received": "new", "classified": "new", "extracted": "done", "linked": "done"}
 # Screen state of each outbound status.
 OUTBOUND_STATE = {"sent": "done"}
+# Why a forwarded vessel email is not linked yet (Q-S3-M03-1).
+FORWARDED = "This email was forwarded. Confirm which trade it belongs to."
 # Longest body text sent to the screen.
 BODY_MAX = 20000
 
@@ -57,7 +60,7 @@ def inbound_mail(email: InboundEmail, linked=None) -> dict:
     # The trade a user chose, else the one the reading made.
     trade_id = email.trade_id or linked
     # First file; with none, the viewer shows the body text.
-    parts = file_parts(next(iter(email.attachments.all()), None))
+    parts = files_view(list(email.attachments.all()))
     # File id of the first file, else of the body.
     parts["fileId"] = parts["fileId"] or f"eml-{email.pk}"
     # Mail shape.
@@ -102,6 +105,18 @@ def inbound_head(email: InboundEmail) -> dict:
     }
 
 
+def files_view(items: list[Attachment]) -> dict:
+    """Purpose:  Every file of an email or upload, with the first one as the main file.
+    Inputs:   items - the stored files in the order attached.
+    Output:   the parts of file_parts for the first file, and "files" with the parts of each.
+    Errors:   none.
+    Security: the storage path is never sent.
+    Scope:    default Q-S4-D04-1 (a bank sends its cost statement next to its quote)
+    """
+    # Main file, and all of them.
+    return file_parts(next(iter(items), None)) | {"files": [file_parts(item) for item in items]}
+
+
 def file_parts(first: Attachment | None) -> dict:
     """Purpose:  The file of an email or upload in the Mail shape.
     Inputs:   first - the stored file, or None.
@@ -130,13 +145,11 @@ def upload_mail(item: Attachment, reading: tuple) -> dict:
     kind, trade_id = reading[0], reading[1] or item.trade_id
     # Screen type and step.
     kind_type, step = KIND_TYPE.get(kind, ("other", None))
-    # Who uploaded it.
-    who = item.uploaded_by.email if item.uploaded_by else ""
     # Mail shape; an upload has no body.
-    return file_parts(item) | {
+    return files_view([item]) | {
         "id": f"up-{item.pk}",
         "box": "in",
-        "from": who,
+        "from": getattr(item.uploaded_by, "email", ""),
         "name": "Uploaded by " + display_name(item.uploaded_by, "a user"),
         "subject": item.filename,
         "type": kind_type,
@@ -164,7 +177,7 @@ def outbound_mail(email: OutboundEmail) -> dict:
     # Screen type and step.
     kind_type, step = PURPOSE_TYPE.get(email.purpose, ("other", None))
     # Mail shape; a failed send says so in "kind".
-    return file_parts(None) | {
+    return files_view([]) | {
         "id": f"out-{email.pk}",
         "box": "out",
         "from": email.to_addresses,
@@ -213,6 +226,20 @@ def waits_for_trade(row: dict) -> bool:
     return row["type"] == "vu" and not row["trade"]
 
 
+def say_forwarded(row: dict) -> None:
+    """Purpose:  Say on a mail row that a forwarded vessel email waits for a user.
+    Inputs:   row - the Mail dict of an update that is not linked; changed in place.
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S3-M03-1 (it waits even when the vessel matches a trade)
+    """
+    # Forwards only.
+    if is_forwarded(row["subject"], row["body"]):
+        # Why it waits.
+        row["unlinkedReason"] = FORWARDED
+
+
 def with_candidates(rows: list[dict]) -> list[dict]:
     """Purpose:  Add the trades a user can pick from to every vessel update that is not linked.
     Inputs:   rows - Mail dicts of received emails.
@@ -223,6 +250,8 @@ def with_candidates(rows: list[dict]) -> list[dict]:
     """
     # Unlinked vessel updates by email id.
     waiting = {int(row["id"][3:]): row for row in filter(waits_for_trade, rows)}
+    # A forwarded one says why it waits.
+    list(map(say_forwarded, waiting.values()))
     # Their readings, oldest first so the newest wins.
     for reading in Extraction.objects.filter(email_id__in=waiting).order_by("pk"):
         # Trades with that vessel and an open voyage.

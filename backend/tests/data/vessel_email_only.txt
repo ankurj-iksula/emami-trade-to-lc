@@ -1,0 +1,6 @@
+Vessel Nomination
+Contract Ref: TST-SC-500
+Vessel Name: MT Test Star
+IMO Number: 9074729
+Discharge Port: Kandla
+ETA: 20 September 2025

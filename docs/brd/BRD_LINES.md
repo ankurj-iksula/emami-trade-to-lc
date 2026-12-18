@@ -1594,7 +1594,7 @@
   - What a 'mismatch' compares. - Open question Q-S3-A04-1
 - **Acceptance criteria:**
   - Given a Q88 whose insurance has expired against the date that Q8 defines, when the checklist runs, then the insurance item is flagged as expired.
-  - Given Q7 and Q8 are not answered, when the checklist runs, then the system applies no vessel-age, demurrage-ratio, last-cargo or approved-class rule.
+  - Given the administrator has not set a vessel-age limit, a demurrage limit or a list of approved class societies, when the checklist runs, then each of those lines shows 'check by hand' and needs a reason; no demurrage-ratio or last-cargo rule is applied.
   - Given a nomination whose values differ in a way Q-S3-A04-1 defines as a mismatch, when the checklist runs, then the item is flagged as a mismatch.
 - **Assumptions:**
   - Default for Q7: Only the four checks in the 9 June scope are built: IMO number, capacity, insurance and class. Vessel age and demurrage limits exist as admin settings that start empty; while a setting is empty, its line shows 'check by hand'.

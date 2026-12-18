@@ -52,12 +52,13 @@ def trade(db):
         contract_reference="TST-SC-500",
         quantity_mt=Decimal("5000"),
         tolerance="2%",
+        discharge_port="Kandla Port, India",
     )
 
 
 @pytest.fixture
 def confident(db):
-    # Readings at 60 percent count as checked, and the test society is approved.
+    # Readings at 60 percent count as confident; a vessel field still needs a person's check.
     set_setting("confidence_high", "50")
     # Approved class list.
     set_setting("approved_class_societies", "Test Class Register, Other Register")
@@ -85,6 +86,26 @@ def results(data: dict) -> dict:
     return {line["id"]: line["result"] for line in data["checks"]}
 
 
+def check_fields(client, trade) -> None:
+    # A person agrees with every vessel field.
+    for field in detail(client, trade)["nominations"][0]["fields"]:
+        # The port choice is not a field of the document.
+        if field["key"] != "portMaster":
+            # One command per field.
+            body = {"type": "checkField", "doc": "q88", "key": field["key"]}
+            # Accepted.
+            assert act(client, trade, body).status_code == 200, field["key"]
+
+
+def accept_lines(client, trade, *rules: str) -> None:
+    # A reason for each line.
+    for rule in rules:
+        # One command per line.
+        body = {"type": "ackCondition", "rule": rule, "reason": "Checked in the Q88"}
+        # Accepted.
+        assert act(client, trade, body).status_code == 200, rule
+
+
 def test_nomination_links_by_contract_reference(trade, api, mail_world, confident):
     """The nomination links by 'Ref Ctr', shows its fields and checks, and fills the trade card."""
     # Email arrives.
@@ -100,7 +121,15 @@ def test_nomination_links_by_contract_reference(trade, api, mail_world, confiden
     # Nomination shape.
     assert (data["nominations"][0]["linkState"], data["nominations"][0]["status"]) == ("auto", "pending")
     # The hull cover has no expiry date, so insurance stays a hand line (Q-S3-F03-1).
-    assert results(data) == {"imo": "pass", "capacity": "pass", "insurance": "hand", "class": "pass"}
+    assert results(data) == {
+        "imo": "pass",
+        "capacity": "pass",
+        "insurance": "hand",
+        "class": "pass",
+        "port": "pass",
+        "age": "hand",
+        "demurrage": "hand",
+    }
     # Nomination email opens the timeline.
     assert data["vesselEmails"][0]["kind"] == "nomination"
 
@@ -109,8 +138,10 @@ def test_flagged_lines(trade, api, mail_world, confident):
     """A bad check digit, a small capacity, expired cover and an unknown society are flagged."""
     # Flagged nomination.
     nominate(mail_world, "vessel_nomination_flagged.txt")
-    # Every line flagged.
-    assert set(results(detail(api, trade)).values()) == {"flag"}
+    # The results.
+    found = results(detail(api, trade))
+    # Each of the four checks is flagged.
+    assert [found[rule] for rule in ("imo", "capacity", "insurance", "class")] == ["flag"] * 4
 
 
 def test_check_by_hand_lines():
@@ -136,8 +167,12 @@ def test_approval_needs_a_reason_for_each_open_line(trade, api, mail_world, conf
     """Approval is refused (409) while a line is open, and allowed once it is accepted with a reason."""
     # Email arrives.
     nominate(mail_world)
+    # Every field checked, and the two lines without a limit accepted.
+    check_fields(api, trade)
+    # Age and demurrage.
+    accept_lines(api, trade, "age", "demurrage")
     # Insurance still open.
-    assert act(api, trade, {"type": "approveStep", "step": 3}).status_code == 409
+    assert "Insurance" in act(api, trade, {"type": "approveStep", "step": 3}).json()["detail"]
     # A pass line cannot be accepted.
     assert act(api, trade, {"type": "ackCondition", "rule": "imo", "reason": "Seen"}).status_code == 409
     # A reason is needed.
@@ -145,7 +180,7 @@ def test_approval_needs_a_reason_for_each_open_line(trade, api, mail_world, conf
     # Accepted with a reason.
     ack = {"type": "ackCondition", "rule": "insurance", "reason": "Hull cover seen in the Q88"}
     # Sent.
-    assert act(api, trade, ack).json()["accepted"] == {"insurance": "Hull cover seen in the Q88"}
+    assert act(api, trade, ack).json()["accepted"]["insurance"] == "Hull cover seen in the Q88"
     # Now it approves.
     assert act(api, trade, {"type": "approveStep", "step": 3}).status_code == 200
     # Nomination approved and Step 4 open.
@@ -153,21 +188,19 @@ def test_approval_needs_a_reason_for_each_open_line(trade, api, mail_world, conf
 
 
 def test_every_vessel_field_needs_a_check(trade, api, mail_world):
-    """With no confident reading, each field is checked through the shared field commands (doc q88)."""
-    # No reading counts as checked.
-    set_setting("confidence_high", "101")
+    """A confident reading does not count: a person checks each field (doc q88)."""
+    # Every reading is confident.
+    set_setting("confidence_high", "1")
     # Email arrives.
     nominate(mail_world)
     # Every hand line accepted.
-    for rule in ("capacity", "insurance", "class", "imo"):
+    for rule in ("capacity", "insurance", "class", "imo", "port", "age", "demurrage"):
         # Some lines pass and are refused; that is fine here.
         act(api, trade, {"type": "ackCondition", "rule": rule, "reason": "Checked in the Q88"})
     # Fields still open.
     assert "vessel field" in act(api, trade, {"type": "approveStep", "step": 3}).json()["detail"]
     # Check each field.
-    for field in detail(api, trade)["nominations"][0]["fields"]:
-        # One command per field.
-        assert act(api, trade, {"type": "checkField", "doc": "q88", "key": field["key"]}).status_code == 200
+    check_fields(api, trade)
     # Now it approves.
     assert act(api, trade, {"type": "approveStep", "step": 3}).status_code == 200
 
@@ -268,8 +301,10 @@ def test_port_change_and_voyage_close(trade, api, mail_world, confident):
     assert VesselNomination.objects.get().discharge_port == "Haldia"
     # Not approved yet: the voyage cannot close.
     assert act(api, trade, {"type": "closeVoyage", "reason": "Discharged"}).status_code == 409
-    # Accept the hand line and approve.
-    act(api, trade, {"type": "ackCondition", "rule": "insurance", "reason": "Hull cover seen"})
+    # The new port is not the contract's, so it needs a reason too.
+    accept_lines(api, trade, "insurance", "age", "demurrage", "port")
+    # Every field checked.
+    check_fields(api, trade)
     # Approve.
     assert act(api, trade, {"type": "approveStep", "step": 3}).status_code == 200
     # Close the voyage.

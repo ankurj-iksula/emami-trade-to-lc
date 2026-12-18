@@ -72,6 +72,7 @@ SPECS = {
     ),
     "ports": (
         ("name", "name", p.text("Name", 120, required=True)),
+        ("code", "code", p.text("Port code", 10)),
         (
             "type",
             "kind",

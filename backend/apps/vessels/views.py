@@ -9,7 +9,8 @@ Scope: SOW step 3; BRD S3-W04, S3-A03, S3-A07
 from apps.core.names import display_name
 from apps.extraction import review
 from apps.trades.models import Trade
-from apps.vessels.checklist import check_view, checks_of, insurance_view, values_of
+from apps.vessels import port_choice
+from apps.vessels.checklist import check_view, checks_of, email_imo, insurance_view, values_of
 from apps.vessels.models import VesselNomination
 from apps.vessels.records import current_nomination, day_of, when_text
 from apps.vessels.timeline import timeline_of
@@ -53,8 +54,13 @@ def fields_view(nomination: VesselNomination) -> list[dict]:
         return []
     # Threshold once.
     high = review.high_threshold()
-    # Engine shape (includes "found" and "bodyValue").
-    return [review.field_view(field, high) for field in nomination.extraction.fields.all()]
+    # Engine shape, where only a person's check counts as checked.
+    rows = [
+        review.field_view(field, high) | {"checked": review.checked_by_person(field)}
+        for field in nomination.extraction.fields.all()
+    ]
+    # The choice from the port master joins them.
+    return port_choice.with_choice(nomination, rows)
 
 
 def nomination_view(nomination: VesselNomination) -> dict:
@@ -74,6 +80,8 @@ def nomination_view(nomination: VesselNomination) -> dict:
             "imo": nomination.imo_number or None,
             "emailImo": email_imo(nomination),
             "dischargePort": nomination.discharge_port or None,
+            "portName": getattr(nomination.port, "name", None),
+            "portCode": getattr(nomination.port, "code", None),
             "contractRef": nomination.reference or None,
             "linkState": "confirmed" if nomination.link_confirmed else "auto",
             "fields": fields_view(nomination),
@@ -82,24 +90,6 @@ def nomination_view(nomination: VesselNomination) -> dict:
         }
         | decision_view(nomination)
     )
-
-
-def email_imo(nomination: VesselNomination) -> str | None:
-    """Purpose:  The IMO number the nomination email gives when it differs from the Q88.
-    Inputs:   nomination - the nomination.
-    Output:   the email's IMO number, or None when they agree or only one gives it.
-    Errors:   none.
-    Security: none.
-    Scope:    Q-S3-A04-1; default Q2 (the file value is used, the email value is shown)
-    """
-    # Nothing read.
-    if nomination.extraction is None:
-        # No value.
-        return None
-    # The IMO field, if read.
-    field = nomination.extraction.fields.filter(key="imo_number").first()
-    # Its body value, when it differs from the file.
-    return (field.body_value or None) if field else None
 
 
 def source_view(nomination: VesselNomination) -> dict:
@@ -154,7 +144,7 @@ def section(trade: Trade, _user) -> dict:
     # Nomination in play.
     current = current_nomination(trade)
     # Every nomination of the trade, newest first.
-    nominations = trade.nominations.select_related("extraction__email", "decided_by").order_by("-pk")
+    nominations = trade.nominations.select_related("extraction__email", "decided_by", "port").order_by("-pk")
     # Screen shapes.
     return {
         "nominations": [nomination_view(item) for item in nominations],

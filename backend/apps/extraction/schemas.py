@@ -108,6 +108,7 @@ VESSEL_NOMINATION = (
     FieldSpec("sire_last", "Last SIRE Inspection", "Compliance", ("SIRE",)),
     FieldSpec("discharge_port", "Discharge Port", "Voyage", ("Port of Discharge",)),
     FieldSpec("eta", "ETA", "Voyage"),
+    FieldSpec("demurrage", "Demurrage Rate (USD per day)", "Voyage", ("Demurrage", "Demurrage Rate")),
 )
 
 # Step 3: follow-up emails (discharge, ETA, ETD).

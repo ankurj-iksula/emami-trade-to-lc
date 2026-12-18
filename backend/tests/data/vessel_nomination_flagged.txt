@@ -14,3 +14,4 @@ Last Drydock: 10 March 2024
 Last SIRE Inspection: 05 May 2025
 Discharge Port: Kandla
 ETA: 20 September 2025
+Demurrage: USD 18,000 per day

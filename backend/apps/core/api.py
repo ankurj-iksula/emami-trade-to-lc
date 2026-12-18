@@ -13,6 +13,8 @@ from rest_framework.views import exception_handler
 from apps.core.errors import AppError, NotFound, ValidationFailed
 from apps.extraction.readers import kind_of_file
 
+# Document files that cannot be read here but may be kept, for example an old Word Q88 (Q-S3-A02-2).
+STORED_ONLY = (".doc", ".rtf", ".odt", ".txt", ".csv", ".xls", ".xlsx", ".ods", ".msg", ".eml")
 # Structured API log.
 log = logging.getLogger("trade_lc.api")
 
@@ -57,9 +59,10 @@ def get_or_404(queryset, pk):
     return record
 
 
-def read_upload(request) -> dict:
+def read_upload(request, keep_unread: bool = False) -> dict:
     """Purpose:  Check and read the file a user uploaded.
-    Inputs:   request - request with a "file" part.
+    Inputs:   request - request with a "file" part; keep_unread - documents the system cannot read
+              are kept too, and the user types the fields.
     Output:   {"name", "content_type", "content"}.
     Errors:   ValidationFailed when the file is missing, too large or of an unsupported type.
     Security: OWASP A04 unrestricted upload - type and size are checked before anything is stored.
@@ -74,23 +77,28 @@ def read_upload(request) -> dict:
     # Declared type, empty when the browser sent none.
     content_type = upload.content_type or ""
     # Size and type rules.
-    check_upload(upload.name, content_type, upload.size)
+    check_upload(upload.name, content_type, upload.size, keep_unread)
     # File parts.
     return {"name": upload.name, "content_type": content_type, "content": upload.read()}
 
 
-def check_upload(name: str, content_type: str, size_bytes: int) -> None:
-    """Purpose:  Refuse an upload that is too large or not a readable document type.
-    Inputs:   name - file name; content_type - declared type; size_bytes - file size.
+def check_upload(name: str, content_type: str, size_bytes: int, keep_unread: bool = False) -> None:
+    """Purpose:  Refuse an upload that is too large or not a document type.
+    Inputs:   name - file name; content_type - declared type; size_bytes - file size;
+              keep_unread - other known document files are kept too.
     Output:   none.
     Errors:   ValidationFailed.
-    Security: OWASP A04 unrestricted upload.
-    Scope:    SOW step 2 (manual upload)
+    Security: OWASP A04 unrestricted upload - known document types only, never a program.
+    Scope:    SOW step 2 (manual upload); default Q-S3-A02-2
     """
     # Size limit.
     if size_bytes > settings.MAX_UPLOAD_BYTES:
         # Refuse.
         raise ValidationFailed(code="UPLOAD_TOO_LARGE", message="The file must be 20 MB or smaller.")
+    # Documents kept without reading.
+    if keep_unread and name.lower().endswith(STORED_ONLY):
+        # Fine.
+        return
     # Readable types only.
     if kind_of_file(name, content_type) == "other":
         # Refuse.

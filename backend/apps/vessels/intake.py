@@ -15,10 +15,14 @@ from apps.extraction.models import Extraction
 from apps.extraction.routing import link_email
 from apps.trades.links import trade_by_contract, trade_by_tc
 from apps.trades.models import Trade
+from apps.vessels import latest_q88
 from apps.vessels.columns import columns_of
 from apps.vessels.models import VesselEvent, VesselNomination
 from apps.vessels.records import current_nomination
+from apps.vessels.timeline import forget_lines
 
+# Checklist lines that compare the vessel with the contract.
+CONTRACT_LINES = ("capacity", "port")
 # Contract reference as written in nomination emails, for example "Ref Ctr 520/123".
 REF_CTR = re.compile(r"\bRef\.?\s*Ctr\.?\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9/\-]{2,40})", re.IGNORECASE)
 
@@ -94,6 +98,10 @@ def detach(extraction: Extraction, _user) -> None:
     Security: OWASP A04 - a decided vessel is never moved; A09 - the history keeps it.
     Scope:    default Q-S3-F09-1 (a user links it by hand)
     """
+    # A later Q88 only leaves its nomination, which keeps its first reading.
+    if latest_q88.give_back(extraction):
+        # Done.
+        return
     # The linked record of this reading.
     nomination = extraction.nominations.filter(trade__isnull=False).select_related("trade").first()
     # Nothing linked.
@@ -191,27 +199,63 @@ def link(nomination: VesselNomination, trade: Trade | None, confirmed: bool = Fa
     return True
 
 
+def named_trade(extraction: Extraction, refs: list[str]) -> Trade | None:
+    """Purpose:  The single trade a nomination names, by contract reference, else by TC number.
+    Inputs:   extraction - the nomination reading; refs - its contract references.
+    Output:   the trade, or None.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S3-F09-1
+    """
+    # Contract reference first, then the TC number in the subject or body.
+    return trade_by_contract(refs) or trade_by_tc(refs + email_texts(extraction))
+
+
 def on_vessel_nomination(extraction: Extraction, trade: Trade | None = None) -> VesselNomination:
     """Purpose:  Store a nomination email and link it to its trade when exactly one trade matches.
     Inputs:   extraction - the nomination reading; trade - the trade a user chose on a hand upload
               (for example a Q88), else None.
-    Output:   the new nomination, linked or not.
+    Output:   the new nomination, linked or not; the open one when this is a later Q88 of its vessel.
     Errors:   none.
     Security: OWASP A09 - the system action is audited.
-    Scope:    BRD S3-W01, S3-A01, S3-A02, S3-F09; defaults Q6, Q-S3-A02-1, Q-S3-F09-1
+    Scope:    BRD S3-W01, S3-A01, S3-A02, S3-F09; defaults Q6, Q-S3-A02-1, Q-S3-F09-1, Q-S3-A04-1
     """
     # References written in the nomination.
     refs = references(extraction)
+    # A user's choice, else the single trade the nomination names.
+    found = trade or named_trade(extraction, refs)
+    # A later document about a vessel that is already nominated and still open.
+    earlier = latest_q88.open_match(extraction, found)
+    # It joins that nomination.
+    if earlier is not None:
+        # Compared with the first reading.
+        return latest_q88.attach(earlier, extraction, confirmed=trade is not None)
     # The record of this reading when it waited unlinked, else a new one; a substitute never overwrites.
     nomination = extraction.nominations.filter(trade=None).first() or first_seen(extraction, refs)
-    # A user's choice, else the contract reference, else the TC number.
-    found = trade or trade_by_contract(refs) or trade_by_tc(refs + email_texts(extraction))
     # Linked only to a single match; a user's choice counts as confirmed.
     if link(nomination, found, confirmed=trade is not None):
         # History of the trade.
         record_action(None, "VESSEL_NOMINATED", nomination, f"Nomination received: {nomination.vessel_name}")
     # The nomination.
     return nomination
+
+
+def forget_contract_lines(nomination: VesselNomination | None) -> None:
+    """Purpose:  Withdraw the reasons of the two lines that compare the vessel with the contract.
+    Inputs:   nomination - the nomination in play, or None.
+    Output:   none.
+    Errors:   none.
+    Security: OWASP A04 - a reason given before the contract was approved never covers its values.
+    Scope:    defaults Q6, Q-S3-A05-1
+    """
+    # Nothing nominated yet.
+    if nomination is None:
+        # Done.
+        return
+    # Every other reason stays.
+    forget_lines(nomination, CONTRACT_LINES)
+    # Save two columns.
+    nomination.save(update_fields=["acks", "updated_at"])
 
 
 def link_waiting(trade: Trade, _user) -> None:
@@ -222,6 +266,8 @@ def link_waiting(trade: Trade, _user) -> None:
     Security: none.
     Scope:    default Q6 (stored first, linked when possible)
     """
+    # Reasons given before the contract was approved do not cover its quantity and port.
+    forget_contract_lines(current_nomination(trade))
     # Without a reference nothing can match.
     if not trade.contract_reference:
         # Nothing to link.

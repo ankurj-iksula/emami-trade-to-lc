@@ -328,6 +328,8 @@ class Port(models.Model):
 
     # Port name, for example Kandla.
     name = models.CharField(max_length=120, unique=True)
+    # Port code the administrator gives (Q-S3-F06-1); no outside code list is loaded.
+    code = models.CharField(max_length=10, blank=True)
     # Load, discharge or both.
     kind = models.CharField(max_length=10, choices=Kind.choices, default=Kind.DISCHARGE)
     # Maximum draft in metres.

@@ -18,10 +18,16 @@ from apps.core.views import require_admin, require_setup_view
 from apps.masters.models import AppSetting
 from apps.masters.parsers import is_text
 
-# Rule id: setting key, name, criterion with {limit}, largest limit. Only limits the scope names
-# (Q7: vessel age); the SIRE and drydock settings feed no check, so they are not shown.
+# Rule id: setting key, name, criterion with {limit}, largest limit. Only the limits Q7 names (vessel
+# age and demurrage); the SIRE and drydock settings feed no check, so they are not shown.
 RULES = {
     "age": ("vessel_max_age_years", "Vessel age", "Vessel is at most {limit} years old.", 100),
+    "demurrage": (
+        "vessel_max_demurrage_usd",
+        "Demurrage",
+        "Demurrage is at most {limit} USD per day.",
+        1_000_000,
+    ),
 }
 # Criterion shown while a limit is empty.
 BY_HAND = "No limit set: this is checked by hand."

@@ -127,12 +127,12 @@ def ack_condition(trade: Trade, body: dict, _user) -> str:
     """Purpose:  Command ackCondition: accept a flagged or check-by-hand line with a reason, or withdraw it.
     Inputs:   trade; body {"rule", "reason" (null withdraws)}; _user - unused.
     Output:   audit sentence with the reason.
-    Errors:   InvalidTransition when Step 3 is not open or the line is a pass; NotFound.
+    Errors:   InvalidTransition after Step 3 or when the line is a pass; NotFound.
     Security: OWASP A09 - the reason is kept in the audit trail.
-    Scope:    BRD S3-A05; default Q-S3-A05-1
+    Scope:    BRD S3-A05; defaults Q-S3-A05-1, Q6 (reviewed before Step 3 opens)
     """
-    # Step 3 must be open.
-    steps.must_be_open(trade, VESSEL_STEP)
+    # Before approval only.
+    not_done(trade)
     # Nomination in play and the line named.
     nomination, rule = open_nomination(trade), str(body["rule"])[:64]
     # Withdraw.
@@ -243,8 +243,12 @@ def accept_port_change(trade: Trade, body: dict, _user) -> str:
         refuse("This port change cannot be accepted. It is not found, already accepted or names no port.")
     # Earlier port, then the new one.
     nomination, earlier = event.nomination, event.nomination.discharge_port
-    # New port on the vessel record.
-    VesselNomination.objects.filter(pk=nomination.pk).update(discharge_port=event.port)
+    # New port on the vessel record; its match in the port master is chosen again.
+    nomination.discharge_port, nomination.port = event.port, None
+    # A reason given for the earlier port does not cover the new one.
+    nomination.acks.pop("port", None)
+    # Save the record.
+    nomination.save(update_fields=["discharge_port", "port", "acks", "updated_at"])
     # The change is decided.
     VesselEvent.objects.filter(pk=event.pk).update(accepted_at=timezone.now())
     # Audit sentence.

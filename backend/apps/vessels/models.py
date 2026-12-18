@@ -12,7 +12,7 @@ from django.db import models
 from apps.core.models import TrackedModel
 from apps.extraction.models import Extraction
 from apps.mailbox.models import InboundEmail
-from apps.masters.models import Vessel
+from apps.masters.models import Port, Vessel
 from apps.trades.models import Trade
 
 
@@ -52,6 +52,8 @@ class VesselNomination(TrackedModel):
     classification_society = models.CharField(max_length=120, blank=True)
     # Discharge port as written.
     discharge_port = models.CharField(max_length=200, blank=True)
+    # Matching record of the port master, chosen by a user (Q-S3-F06-1).
+    port = models.ForeignKey(Port, null=True, blank=True, on_delete=models.PROTECT, related_name="+")
     # Latest estimated arrival.
     eta = models.DateTimeField(null=True, blank=True)
     # Latest estimated departure.
@@ -61,6 +63,10 @@ class VesselNomination(TrackedModel):
     # Fields read from the nomination email and Q88.
     extraction = models.ForeignKey(
         Extraction, null=True, blank=True, on_delete=models.PROTECT, related_name="nominations"
+    )
+    # First reading, kept when a later Q88 of the same vessel took its place (Q-S3-A04-1).
+    earlier_extraction = models.ForeignKey(
+        Extraction, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
     # Review state.
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING, db_index=True)
@@ -128,6 +134,12 @@ class VesselEvent(models.Model):
     )
     # Plain sentence shown on the timeline.
     note = models.CharField(max_length=300, blank=True)
+    # Original sender of an email a colleague forwarded (Q-S3-M03-1); empty otherwise.
+    original_sender = models.CharField(max_length=254, blank=True)
+    # When the original was sent; empty when not forwarded or not readable.
+    original_at = models.DateTimeField(null=True, blank=True)
+    # The original date of a forwarded email was not readable, so the forward date is used.
+    date_unsure = models.BooleanField(default=False)
     # When a user accepted a port change; empty otherwise.
     accepted_at = models.DateTimeField(null=True, blank=True)
 

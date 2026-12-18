@@ -198,6 +198,7 @@ def port_view(row: Port) -> dict:
     return {
         "id": str(row.pk),
         "name": row.name,
+        "code": row.code or None,
         "country": "",
         "type": row.get_kind_display(),
         "draft": None if row.max_draft_m is None else float(row.max_draft_m),

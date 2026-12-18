@@ -20,6 +20,7 @@ NAMES = (
     ("High confidence", "high"),
     ("Low confidence", "medium"),
     ("Vessel age", "age"),
+    ("Demurrage", "demurrage"),
     ("Approved class", "classSocieties"),
     ("OGL", "oglStatuses"),
     ("Reference rates", "referenceRates"),
@@ -143,6 +144,10 @@ SAVERS = (
     (("applicant", "rfqCc"), lambda values: save_company(pick(values, "applicant", "rfqCc"), None)),
     (("high", "medium"), save_confidence),
     (("age",), lambda values: set_limit("age", {"on": True, "limit": wb.amount(values["age"])}, None)),
+    (
+        ("demurrage",),
+        lambda values: set_limit("demurrage", {"on": True, "limit": wb.amount(values["demurrage"])}, None),
+    ),
     (("classSocieties", "oglStatuses", "referenceRates"), save_choices),
     (("subject", "body"), save_rfq),
     (("reports",), refuse_reports),

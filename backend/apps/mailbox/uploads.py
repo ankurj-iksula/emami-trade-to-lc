@@ -23,6 +23,8 @@ from apps.mailbox.mails import KIND_TYPE, upload_mail
 from apps.trades.models import Trade
 from apps.trades.steps import STEP_AREA
 
+# Kinds stored also when the file cannot be read; the user then types the fields (Q-S3-A02-2).
+STORED_KINDS = ("q88", "vessel_nomination")
 # HTTP status of a stored upload.
 CREATED = 201
 
@@ -165,7 +167,7 @@ def upload(request: Request) -> Response:
     # Change right of the kind's step.
     require_change(request.user, STEP_AREA[upload_step(kind)])
     # Trade and file, both checked.
-    trade, file = chosen_trade(request.data.get("trade")), read_upload(request)
+    trade, file = chosen_trade(request.data.get("trade")), read_upload(request, kind in STORED_KINDS)
     # Kept as it is, or read and routed.
     mail = (
         keep_upload(file, trade, request.user)

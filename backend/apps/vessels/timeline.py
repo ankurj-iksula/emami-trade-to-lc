@@ -18,6 +18,7 @@ from apps.extraction.models import Extraction
 from apps.extraction.routing import link_email
 from apps.trades.models import Trade
 from apps.trades.values import first_number
+from apps.vessels.forwarded import Original, is_forwarded, original_of
 from apps.vessels.models import VesselEvent, VesselNomination
 from apps.vessels.records import (
     LIVE,
@@ -41,6 +42,8 @@ KIND_WORDS = (
 )
 # Screen name of each stored kind.
 KIND_VIEW = {VesselEvent.Kind.PORT_CHANGE: "portChange"}
+# Checklist lines judged on the arrival date.
+ETA_LINES = ("insurance", "age")
 # Most live nominations compared by name.
 LIVE_LIMIT = 500
 
@@ -131,18 +134,19 @@ def add_event(nomination: VesselNomination, extraction: Extraction) -> VesselEve
     values = review.values_of(extraction)
     # Kind from the update type, else the subject.
     kind = event_kind(values.get("event_kind") or getattr(extraction.email, "subject", ""))
-    # Date the email gives, else when it arrived.
-    when = as_datetime(values.get("event_date", "")) or getattr(extraction.email, "received_at", None)
+    # Date the email gives, else when it was sent or arrived.
+    when = as_datetime(values.get("event_date", "")) or sent_at(extraction.email)
     # Event row.
     event = VesselEvent.objects.create(
         nomination=nomination,
         kind=kind,
-        event_at=when or datetime.now(UTC),
+        event_at=when,
         quantity_mt=first_number(values.get("quantity_mt", "")),
         port=values.get("port", "")[:200],
         source_email=extraction.email,
         extraction=extraction,
-        note=describe(kind, when or datetime.now(UTC), values),
+        note=describe(kind, when, values),
+        **original_columns(forward_of(extraction.email)),
     )
     # Latest ETA, ETD and discharged total.
     apply_event(nomination, event)
@@ -156,6 +160,74 @@ def add_event(nomination: VesselNomination, extraction: Extraction) -> VesselEve
     return event
 
 
+def forward_of(email) -> Original | None:
+    """Purpose:  The original sender and date when an email is a forward.
+    Inputs:   email - the stored email, or None for an uploaded file.
+    Output:   the Original; None when it was not forwarded.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S3-M03-1
+    """
+    # Not an email, or not a forward.
+    if email is None or not is_forwarded(email.subject, email.body_text):
+        # Sent as it is.
+        return None
+    # From the forwarded header.
+    return original_of(email.body_text)
+
+
+def sent_at(email) -> datetime:
+    """Purpose:  When a follow-up email was sent: the original date of a forward, else its arrival.
+    Inputs:   email - the stored email, or None for an uploaded file.
+    Output:   the moment; now for an uploaded file.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S3-M03-1
+    """
+    # Original date of a forward, when readable.
+    original = getattr(forward_of(email), "sent_at", None)
+    # Else its arrival, else now.
+    return original or getattr(email, "received_at", datetime.now(UTC))
+
+
+def original_columns(original: Original | None) -> dict:
+    """Purpose:  The event columns that keep a forward's original sender and date.
+    Inputs:   original - the Original, or None when not forwarded.
+    Output:   column to value; {} when not forwarded.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S3-M03-1 (the event is flagged when the date is not readable)
+    """
+    # Nothing to keep.
+    if original is None:
+        # No columns.
+        return {}
+    # Sender, date and the flag.
+    return {
+        "original_sender": original.sender,
+        "original_at": original.sent_at,
+        "date_unsure": original.sent_at is None,
+    }
+
+
+def forget_lines(nomination: VesselNomination, rules: tuple[str, ...]) -> None:
+    """Purpose:  Withdraw the reasons of some checklist lines on a vessel that is not decided yet.
+    Inputs:   nomination - the nomination, saved by the caller; rules - the line ids.
+    Output:   none.
+    Errors:   none.
+    Security: OWASP A04 - a reason given for an earlier value never covers the new one.
+    Scope:    default Q-S3-A05-1 (the reasons of an approved vessel stay as given)
+    """
+    # A decided vessel keeps its reasons.
+    if nomination.status != VesselNomination.Status.PENDING:
+        # Done.
+        return
+    # Each line.
+    for rule in rules:
+        # Its reason, if any.
+        nomination.acks.pop(rule, None)
+
+
 def apply_event(nomination: VesselNomination, event: VesselEvent) -> None:
     """Purpose:  Keep the nomination's latest ETA, ETD and discharged total current.
     Inputs:   nomination - the nomination; event - the new event.
@@ -164,14 +236,22 @@ def apply_event(nomination: VesselNomination, event: VesselEvent) -> None:
     Security: none.
     Scope:    BRD S3-F07, S3-F08 (latest ETA shown on the trade)
     """
-    # Latest arrival estimate.
-    nomination.eta = event.event_at if event.kind == VesselEvent.Kind.ETA else nomination.eta
-    # Latest departure estimate.
-    nomination.etd = event.event_at if event.kind == VesselEvent.Kind.ETD else nomination.etd
-    # Running discharged total.
-    nomination.discharged_mt += (event.quantity_mt or 0) if event.kind == VesselEvent.Kind.DISCHARGE else 0
-    # Save the three values.
-    nomination.save(update_fields=["eta", "etd", "discharged_mt", "updated_at"])
+    # Arrival estimate.
+    if event.kind == VesselEvent.Kind.ETA:
+        # Latest one.
+        nomination.eta = event.event_at
+        # A reason given for the earlier arrival date does not cover the new one.
+        forget_lines(nomination, ETA_LINES)
+    # Departure estimate.
+    elif event.kind == VesselEvent.Kind.ETD:
+        # Latest one.
+        nomination.etd = event.event_at
+    # Cargo discharged.
+    elif event.kind == VesselEvent.Kind.DISCHARGE:
+        # Running total.
+        nomination.discharged_mt += event.quantity_mt or 0
+    # Save the values.
+    nomination.save(update_fields=["eta", "etd", "discharged_mt", "acks", "updated_at"])
 
 
 def voyage_of(trade: Trade) -> VesselNomination:
@@ -242,8 +322,13 @@ def on_vessel_update(extraction: Extraction, trade: Trade | None = None) -> Vess
     Output:   the new event, or None when the email stays unlinked.
     Errors:   see voyage_of.
     Security: none.
-    Scope:    BRD S3-W09, S3-A06; defaults Q-S3-A06-1 (unlinked list; nothing deleted), Q-S3-F01-1
+    Scope:    BRD S3-W09, S3-A06; defaults Q-S3-A06-1 (unlinked list; nothing deleted), Q-S3-F01-1,
+              Q-S3-M03-1
     """
+    # A forwarded email takes effect only after a user confirms its trade (Q-S3-M03-1).
+    if trade is None and forward_of(extraction.email) is not None:
+        # Waits in the unlinked list.
+        return None
     # The chosen trade's vessel, else the one with that name.
     nomination = voyage_of(trade) if trade else target_of(review.values_of(extraction).get("vessel_name", ""))
     # No single match: the email and its reading stay for a user to link.
@@ -296,22 +381,40 @@ def event_view(event: VesselEvent) -> dict:
         "qtyMt": float(event.quantity_mt) if event.quantity_mt is not None else None,
         "port": event.port or None,
         "accepted": event.accepted_at is not None,
+        "dateUnsure": event.date_unsure,
     }
+
+
+def forwarder_of(event: VesselEvent) -> str | None:
+    """Purpose:  Who forwarded the email of an event.
+    Inputs:   event - the event with its email.
+    Output:   the forwarder's address; None when the email was not forwarded.
+    Errors:   none.
+    Security: shown next to the original sender, which is only as true as the forwarded text.
+    Scope:    default Q-S3-M03-1
+    """
+    # Only a forward has an original sender or an unsure date.
+    return event.source_email.sender if event.original_sender or event.date_unsure else None
 
 
 def email_parts(event: VesselEvent) -> dict:
     """Purpose:  When, from whom and from which mail a timeline event came.
     Inputs:   event - the event with its email.
-    Output:   {"t", "from", "mailId"}; the event date and no sender when there is no email.
+    Output:   {"t", "from", "mailId", "forwardedBy"}; the event date and no sender without an email.
     Errors:   none.
-    Security: none.
-    Scope:    BRD S3-A07
+    Security: a forwarded email shows who forwarded it next to the original sender it claims.
+    Scope:    BRD S3-A07; default Q-S3-M03-1
     """
     # The email, if any.
     email = event.source_email
     # No email: the event date only.
     if email is None:
         # Parts.
-        return {"t": when_text(event.event_at), "from": "", "mailId": None}
-    # Parts from the email.
-    return {"t": when_text(email.received_at), "from": email.sender, "mailId": f"in-{email.pk}"}
+        return {"t": when_text(event.event_at), "from": "", "mailId": None, "forwardedBy": None}
+    # Parts from the email; a forward shows its original sender and date when readable.
+    return {
+        "t": when_text(event.original_at or email.received_at),
+        "from": event.original_sender or email.sender,
+        "mailId": f"in-{email.pk}",
+        "forwardedBy": forwarder_of(event),
+    }
