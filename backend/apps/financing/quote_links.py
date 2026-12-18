@@ -7,19 +7,42 @@ Scope: BRD S4-W04, S4-D02, S4-A04; default Q-S4-A04-1 in docs/OPEN_QUESTIONS.md
 import re
 
 from django.conf import settings
+from django.db.models import Q
 
 from apps.extraction import review
 from apps.extraction.models import Extraction
-from apps.financing.models import BankAllocation, BankQuote
+from apps.financing.models import BankAllocation
 from apps.financing.records import LIVE
 from apps.mailbox.models import InboundEmail
 from apps.mailbox.outbound import domain_of
 from apps.trades.models import Trade
 
-# Reference an RFQ subject may carry: RFQ-<trade id>-<bank id>.
-REFERENCE = re.compile(r"\bRFQ-(\d{1,9})-(\d{1,9})\b", re.IGNORECASE)
+# Reference the server puts in every RFQ subject: RFQ-<trade id>-<bank id>-<request id>. RFQs sent
+# before the request id was added carry the first two numbers only.
+REFERENCE = re.compile(r"\bRFQ-(\d{1,9})-(\d{1,9})(?:-(\d{1,9}))?\b", re.IGNORECASE)
+# A reference with its brackets, to take it out of a subject.
+WRITTEN_REFERENCE = re.compile(r"\s*\[?\bRFQ-\d{1,9}-\d{1,9}(?:-\d{1,9})?\b\]?", re.IGNORECASE)
+# Longest email subject.
+SUBJECT_LIMIT = 500
 # Reply and forward prefixes in front of a subject.
 PREFIX = re.compile(r"^\s*(?:(?:re|aw|fw|fwd)\s*:\s*)+", re.IGNORECASE)
+
+
+def with_reference(subject: str, line: BankAllocation) -> str:
+    """Purpose:  Put the RFQ reference of a bank line into an RFQ subject.
+    Inputs:   subject - the subject the user saw; line - the bank line the RFQ is for.
+    Output:   the subject ending in this line's reference, once; any other reference is taken out, so two
+              banks never share a subject.
+    Errors:   none.
+    Security: the reference holds record ids only.
+    Scope:    BRD S4-A03, S4-A04; default Q-S4-A04-1
+    """
+    # Trade, bank and request together name one line.
+    reference = f"[RFQ-{line.request.trade_id}-{line.bank_id}-{line.request_id}]"
+    # The user's own words.
+    words = WRITTEN_REFERENCE.sub("", subject).strip()
+    # The reference is never cut off.
+    return f"{words[: SUBJECT_LIMIT - len(reference) - 1]} {reference}".strip()
 
 
 def base_subject(subject: str) -> str:
@@ -37,24 +60,40 @@ def base_subject(subject: str) -> str:
 def by_thread(email: InboundEmail) -> BankAllocation | None:
     """Purpose:  Find the RFQ line a reply belongs to through its email thread.
     Inputs:   email - the reply.
-    Output:   the line when exactly one fits, else None.
+    Output:   the line, also one of a closed request, or None.
     Errors:   none.
     Security: none.
     Scope:    BRD S4-D02 (a reply links only to the request it answers); default Q-S4-A04-1
     """
-    # An earlier reply in the same conversation already linked to a quote.
-    earlier = BankQuote.objects.filter(source_email__conversation_id=email.conversation_id).exclude(
-        source_email=email
-    )
+    # The thread id of the reply.
+    thread = email.conversation_id
     # Thread ids are only compared when there is one.
-    quote = earlier.select_related("allocation").first() if email.conversation_id else None
-    # Same thread, same line.
-    if quote is not None:
-        # Found.
-        return quote.allocation
+    if not thread:
+        # No thread.
+        return None
+    # An earlier reply in the same thread; the reply itself is no proof.
+    earlier = Q(reply_email__conversation_id=thread) & ~Q(reply_email=email)
+    # A quote may hold an older reply than its line does.
+    quoted = Q(quote__source_email__conversation_id=thread) & ~Q(quote__source_email=email)
+    # Newest line of that thread, found through the RFQ itself or an earlier reply.
+    return (
+        BankAllocation.objects.filter(Q(rfq_conversation_id=thread) | earlier | quoted)
+        .order_by("-pk")
+        .first()
+    )
+
+
+def by_subject(subject: str) -> BankAllocation | None:
+    """Purpose:  Find the line of an RFQ sent before references were added, by its whole subject.
+    Inputs:   subject - the reply's subject.
+    Output:   the line when exactly one fits, else None.
+    Errors:   none.
+    Security: none.
+    Scope:    default Q-S4-A04-1
+    """
     # A reply to the RFQ keeps the RFQ's subject.
     lines = BankAllocation.objects.filter(
-        rfq_email__subject__iexact=base_subject(email.subject), request__status__in=LIVE
+        rfq_email__subject__iexact=base_subject(subject), request__status__in=LIVE
     )
     # Only an unambiguous match counts.
     return lines.first() if lines.count() == 1 else None
@@ -63,7 +102,8 @@ def by_thread(email: InboundEmail) -> BankAllocation | None:
 def by_reference(subject: str) -> BankAllocation | None:
     """Purpose:  Find the RFQ line from an RFQ reference in the subject.
     Inputs:   subject - the reply's subject.
-    Output:   the line, or None.
+    Output:   the line, or None. The request id in the reference decides; without one (older RFQs) the
+              trade's live request does.
     Errors:   none.
     Security: OWASP A03 - digits only from the subject.
     Scope:    default Q-S4-A04-1
@@ -74,9 +114,11 @@ def by_reference(subject: str) -> BankAllocation | None:
     if match is None:
         # Not found.
         return None
-    # Line of that trade and bank on a live request.
+    # The named request, or any live one.
+    which = {"request_id": int(match.group(3))} if match.group(3) else {"request__status__in": LIVE}
+    # Line of that trade and bank.
     return BankAllocation.objects.filter(
-        request__trade_id=int(match.group(1)), bank_id=int(match.group(2)), request__status__in=LIVE
+        request__trade_id=int(match.group(1)), bank_id=int(match.group(2)), **which
     ).first()
 
 
@@ -94,6 +136,18 @@ def from_bank(sender: str, bank_address: str) -> bool:
     return bool(domain) and domain_of(sender) == domain
 
 
+def answers(line: BankAllocation | None, sender: str) -> bool:
+    """Purpose:  Say whether a matched line may take a reply.
+    Inputs:   line - the matched line, or None; sender - who sent the reply.
+    Output:   True for a line of a live request when the reply comes from that bank's own domain.
+    Errors:   none.
+    Security: OWASP A04/A07 - see from_bank.
+    Scope:    BRD S4-D02, S4-M04; default Q-S4-A04-1
+    """
+    # A reply to a closed request's RFQ is not a quote for the new one.
+    return line is not None and line.request.status in LIVE and from_bank(sender, line.bank.rfq_email)
+
+
 def match_line(extraction: Extraction) -> BankAllocation | None:
     """Purpose:  Find the RFQ line a bank reply answers.
     Inputs:   extraction - the reading of the reply.
@@ -104,10 +158,14 @@ def match_line(extraction: Extraction) -> BankAllocation | None:
     """
     # The email it came in.
     email = extraction.email
-    # Thread first, then the reference.
-    line = (by_thread(email) or by_reference(email.subject)) if email is not None else None
-    # Only a reply from the bank's own domain counts; anything else waits for Treasury.
-    return line if line is not None and from_bank(email.sender, line.bank.rfq_email) else None
+    # A file uploaded by hand.
+    if email is None:
+        # Nothing to match.
+        return None
+    # Thread first, then the reference, then the whole subject of an older RFQ.
+    line = by_thread(email) or by_reference(email.subject) or by_subject(email.subject)
+    # Anything else waits for Treasury.
+    return line if answers(line, email.sender) else None
 
 
 def lines_on(trade: Trade) -> list[BankAllocation]:

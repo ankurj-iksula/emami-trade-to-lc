@@ -2,17 +2,22 @@
 Treasury sees and may change each bank's RFQ email on screen and presses send; only then is it
 queued through the outbound email engine. One RFQ goes to each bank on the allocation (the bank
 that will issue that tranche's LC). Nothing is sent without this user command.
-Scope: SOW step 4, BRD S4-W03, S4-A03, S4-M01; defaults Q-S4-A03-1, Q-S4-M01-1, Q-S4-W03-1, D17
+Scope: SOW step 4, BRD S4-W03, S4-A03, S4-M01; defaults Q-S4-A03-1, Q-S4-A04-1, Q-S4-A06-2, Q-S4-M01-1,
+       Q-S4-W03-1, D17
 """
+
+from dataclasses import replace
 
 from apps.core.engines.commands import refuse
 from apps.core.errors import ValidationFailed
 from apps.financing.allocation import bank_of
 from apps.financing.models import BankAllocation
+from apps.financing.quote_links import with_reference
 from apps.financing.records import open_request, refresh_status
 from apps.mailbox import outbound
 from apps.mailbox.models import OutboundEmail
 from apps.masters.models import Bank
+from apps.masters.rfq_templates import missing_wording
 from apps.trades.models import Trade
 
 # Longest body accepted, in characters.
@@ -27,18 +32,20 @@ def missing_setup(bank: Bank) -> str:
     Output:   the plain sentence, or "" when everything is there.
     Errors:   none.
     Security: none.
-    Scope:    default Q-S4-M01-1 (no RFQ without a contact address and a template)
+    Scope:    default Q-S4-M01-1 (no RFQ without a contact address and an RFQ text)
     """
     # Contact address in the Bank Master.
     if not bank.rfq_email:
         # Plain sentence.
         return f"Add the RFQ contact address for {bank.name} in the Bank Master first."
-    # The bank's RFQ email template.
-    if not bank.rfq_template:
-        # Plain sentence.
-        return f"Choose the RFQ email template for {bank.name} in the Bank Master first."
-    # Ready.
-    return ""
+    # The bank's own RFQ wording, or the shared one.
+    gaps = missing_wording(bank)
+    # Name each part, for example "the RFQ subject and the RFQ text".
+    return (
+        f"Write {' and '.join(gaps)} in the email templates first, for all banks or for {bank.name}."
+        if gaps
+        else ""
+    )
 
 
 def recipients(email: dict, bank: Bank) -> tuple[str, ...]:
@@ -87,7 +94,7 @@ def text_of(email: dict, key: str, limit: int) -> str:
 
 
 def draft_of(body: dict, bank: Bank, trade: Trade) -> outbound.Draft:
-    """Purpose:  The email to queue, exactly as the user saw and changed it.
+    """Purpose:  The email to queue, as the user saw and changed it.
     Inputs:   body - the command body with "email"; bank - the bank; trade - the trade.
     Output:   the draft.
     Errors:   ValidationFailed for a bad draft or an attachment (RFQs carry none).
@@ -150,11 +157,25 @@ def send_rfq(trade: Trade, body: dict, user) -> str:
     line = rfq_line(trade, bank)
     # Draft checked before anything is stored.
     draft = draft_of(body, bank, trade)
-    # Queued; the send job records the outcome.
-    line.rfq_email = outbound.queue(draft, user)
-    # Save one column.
-    line.save(update_fields=["rfq_email", "updated_at"])
+    # The server adds the reference the bank's reply is matched by.
+    draft = replace(draft, subject=with_reference(draft.subject, line))
+    # Queued; the send job records the outcome. The quantity asked for marks a later change of the split.
+    line.rfq_email, line.rfq_mt, line.rfq_conversation_id = outbound.queue(draft, user), line.allocated_mt, ""
+    # Save these columns.
+    line.save(update_fields=["rfq_email", "rfq_mt", "rfq_conversation_id", "updated_at"])
     # Request status follows.
     refresh_status(line.request)
     # Audit sentence.
     return f"Sent RFQ to {bank.name} ({', '.join(draft.to)})"
+
+
+def note_conversation(email: OutboundEmail, conversation: str) -> None:
+    """Purpose:  Keep the conversation id of a sent RFQ, so its reply is matched by thread.
+    Inputs:   email - the RFQ email; conversation - the id the mail client gave, or "".
+    Output:   none.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S4-A04; default Q-S4-A04-1
+    """
+    # The line this RFQ is still the newest for.
+    BankAllocation.objects.filter(rfq_email=email).update(rfq_conversation_id=conversation[:255])

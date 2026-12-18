@@ -1,5 +1,6 @@
 """Module: financing / submission, approval, return and reopening of the bank allocation.
-One Treasury user submits the allocation; a different user approves it (four eyes). Approval goes
+One Treasury user submits the allocation; a user who neither submitted it nor entered or changed the
+split or a quote approves it (four eyes). Approval goes
 through the step engine (steps.approve), and its checks live in the Step 4 readiness function and
 approval hook, so approveAllocation and a plain approveStep 4 obey the same rules.
 Scope: SOW step 4, BRD S4-W06, S4-W07, S4-A06, S4-A07, S4-M03;
@@ -9,6 +10,7 @@ Scope: SOW step 4, BRD S4-W06, S4-W07, S4-A06, S4-A07, S4-M03;
 from django.utils import timezone
 
 from apps.core.engines.commands import refuse
+from apps.core.models import AuditEntry
 from apps.extraction import review
 from apps.extraction.models import Extraction
 from apps.financing.allocation import mt, split_open
@@ -16,6 +18,29 @@ from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
 from apps.financing.records import live_request, open_request, refresh_status
 from apps.trades import steps
 from apps.trades.models import Trade
+
+# Audit actions of the commands that enter or change the split or a quote (apps/financing/wiring.py).
+EDIT_ACTIONS = ("CMD_addAllocationBank", "CMD_removeAllocationBank", "CMD_setAllocation", "CMD_editQuote")
+
+
+def editors_of(request: FinancingRequest) -> set[int]:
+    """Purpose:  The users who entered or changed the split or a quote of a financing request.
+    Inputs:   request - the financing request.
+    Output:   user ids.
+    Errors:   none.
+    Security: OWASP A04 four eyes - read from the audit trail, which users cannot change.
+    Scope:    BRD S4-A06; default Q-S4-A06-1
+    """
+    # Edit commands on the trade since this request was opened, by anyone.
+    rows = AuditEntry.objects.filter(
+        record_type="trades.Trade",
+        record_id=str(request.trade_id),
+        action__in=EDIT_ACTIONS,
+        created_at__gte=request.created_at,
+        actor__isnull=False,
+    )
+    # Their users.
+    return set(rows.values_list("actor_id", flat=True))
 
 
 def summary(request: FinancingRequest) -> str:
@@ -88,8 +113,8 @@ def approved(trade: Trade, user) -> None:
     """Purpose:  Hook on Step 4 approval: check the second user, then mark the allocation approved.
     Inputs:   trade - the trade; user - who approves.
     Output:   none.
-    Errors:   InvalidTransition (409) when the approver submitted it; the step engine's transaction
-              then undoes the whole approval.
+    Errors:   InvalidTransition (409) when the approver submitted it, or entered or changed the split or
+              a quote; the step engine's transaction then undoes the whole approval.
     Security: OWASP A01 - four eyes on the bank split.
     Scope:    BRD S4-W06, S4-A06, S4-M03; default Q-S4-A06-1
     """
@@ -99,11 +124,12 @@ def approved(trade: Trade, user) -> None:
     if request is None:
         # Done.
         return
-    # The approver must not be the submitter.
-    if request.submitted_by_id == user.pk:
+    # The approver must not have submitted or changed it.
+    if user.pk in editors_of(request) | {request.submitted_by_id}:
         # Plain sentence.
         refuse(
-            "A different user must approve the allocation from the one who submitted it.", code="SAME_USER"
+            "A different user must approve the allocation. You entered, changed or submitted it.",
+            code="SAME_USER",
         )
     # Approved by this user now.
     request.status, request.approved_by, request.approved_at = (

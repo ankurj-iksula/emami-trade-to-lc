@@ -9,9 +9,9 @@ Scope: SOW step 4, BRD S4-D01, S4-W05, S4-W07, S4-A05, S4-F01..S4-F10, S4-M04;
 from apps.core.names import display_name
 from apps.core.roles import Area, can_view
 from apps.financing.closed import closed_state, newest_closed
-from apps.financing.models import BankAllocation, BankQuote, FinancingRequest
+from apps.financing.models import BankAllocation, FinancingRequest
+from apps.financing.quote_views import blank, number, quote_view, when, without_costs
 from apps.financing.records import live_request
-from apps.financing.terms import shown
 from apps.mailbox.models import OutboundEmail
 from apps.trades.models import Trade
 
@@ -24,119 +24,8 @@ STATUS_VIEW = {
     FinancingRequest.Status.APPROVED: "approved",
     FinancingRequest.Status.SUBSTITUTED: "closed",
 }
-# Readers that mean the quote came from a scanned file.
-SCANNED_READERS = frozenset({"document_intelligence"})
-
-
-# Quote values only financing viewers see (default Q-S6-A06-1).
-COST_KEYS = ("fundingCode", "confPct", "marginPct", "refRate")
 # Rows joined to each bank line for the screen.
 LINE_JOINS = ("bank", "rfq_email", "quote__source_email", "quote__extraction")
-
-
-def when(value) -> str | None:
-    """Purpose:  A time as ISO text to the minute.
-    Inputs:   value - a datetime or None.
-    Output:   the text or None.
-    Errors:   none.
-    Security: none.
-    Scope:    SOW step 4
-    """
-    # Empty stays empty.
-    return value.isoformat(timespec="minutes") if value else None
-
-
-def number(value) -> float | None:
-    """Purpose:  A stored decimal as a plain number for the screen.
-    Inputs:   value - a Decimal or None.
-    Output:   the number or None.
-    Errors:   none.
-    Security: none.
-    Scope:    SOW step 4
-    """
-    # Empty stays empty.
-    return float(value) if value is not None else None
-
-
-def source_of(quote: BankQuote) -> str:
-    """Purpose:  Where a quote came from: the email body, an attachment, a scanned file, or by hand.
-    Inputs:   quote - the quote with its reading joined.
-    Output:   "email", "attachment", "scanned" or "hand".
-    Errors:   none.
-    Security: none.
-    Scope:    default Q-S4-A04-3 (a quote typed by hand shows that it was)
-    """
-    # No reading: typed by Treasury.
-    if quote.extraction is None:
-        # By hand.
-        return "hand"
-    # Read from a file, or from the body.
-    if quote.extraction.attachment_id is None and quote.extraction.reader in ("", "email_body"):
-        # Email body.
-        return "email"
-    # Scanned files go through OCR.
-    return "scanned" if quote.extraction.reader in SCANNED_READERS else "attachment"
-
-
-def quote_view(line: BankAllocation) -> dict | None:
-    """Purpose:  One bank's quote in the Quote shape, or None when the bank has none.
-    Inputs:   line - the allocation line with its quote joined.
-    Output:   the Quote dict or None.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S4-W05, S4-A05; defaults Q-S4-A06-2 (quantity changed), Q-S4-F04-1
-    """
-    # The quote, if any.
-    quote = getattr(line, "quote", None)
-    # Not replied yet.
-    if quote is None:
-        # Shown empty for the bank.
-        return None
-    # Screen shape; empty values are null.
-    return {
-        "bank": str(line.bank_id),
-        "source": source_of(quote),
-        **mail_parts(quote),
-        "fundingCode": blank(quote.funding_code),
-        "confPct": number(quote.confirmation_cost_pct),
-        "tenorDays": quote.tenor_days,
-        "marginPct": number(quote.margin_pct),
-        "refRate": blank(quote.reference_rate),
-        "validUntil": shown(quote.valid_until),
-        "remarks": blank(quote.remarks),
-        "edits": quote.edits,
-        "qtyChanged": quote.quoted_mt is not None and quote.quoted_mt != line.allocated_mt,
-    }
-
-
-def mail_parts(quote: BankQuote) -> dict:
-    """Purpose:  The reply email of a quote and when it arrived (or when it was typed).
-    Inputs:   quote - the quote with its email joined.
-    Output:   {"mailId", "receivedAt"}.
-    Errors:   none.
-    Security: none.
-    Scope:    BRD S4-A08
-    """
-    # The reply email, if any.
-    email = quote.source_email
-    # Typed quotes have no email.
-    if email is None:
-        # Time it was started.
-        return {"mailId": None, "receivedAt": when(quote.created_at)}
-    # Mail id as the mailbox screen names it.
-    return {"mailId": f"in-{email.pk}", "receivedAt": when(email.received_at)}
-
-
-def blank(text: str) -> str | None:
-    """Purpose:  Empty text as null for the screen.
-    Inputs:   text - stored text.
-    Output:   the text, or None when empty.
-    Errors:   none.
-    Security: none.
-    Scope:    SOW step 4 (unknown values are null, never invented)
-    """
-    # Empty reads as null.
-    return text or None
 
 
 def rfq_state(line: BankAllocation) -> str:
@@ -147,8 +36,8 @@ def rfq_state(line: BankAllocation) -> str:
     Security: OWASP A10 - a failed send is never shown as sent.
     Scope:    BRD S4-A03 (failed RFQ not shown as sent); default Q-S4-A04-3
     """
-    # A reply arrived.
-    if getattr(getattr(line, "quote", None), "source_email_id", None):
+    # The newest reply answers the newest RFQ.
+    if has_reply(line):
         # Received.
         return "received"
     # Never sent.
@@ -157,6 +46,22 @@ def rfq_state(line: BankAllocation) -> str:
         return "none"
     # Sent, or failed in the mailbox.
     return "failed" if line.rfq_email.status == OutboundEmail.Status.FAILED else "sent"
+
+
+def has_reply(line: BankAllocation) -> bool:
+    """Purpose:  Say whether the bank answered its newest RFQ.
+    Inputs:   line - the allocation line with its RFQ email joined.
+    Output:   True when a reply arrived after the newest RFQ went out, or with no RFQ at all.
+    Errors:   none.
+    Security: none.
+    Scope:    BRD S4-A04; default Q-S4-A04-3
+    """
+    # No reply yet, or a reply nobody asked for through the system.
+    if line.reply_at is None or line.rfq_email is None:
+        # The reply alone decides.
+        return line.reply_at is not None
+    # A reply to an older RFQ does not answer the newest one.
+    return line.reply_at >= (line.rfq_email.sent_at or line.rfq_email.created_at)
 
 
 def sent_at(email: OutboundEmail) -> str | None:
@@ -184,21 +89,49 @@ def rfq_emails(lines: list[BankAllocation]) -> dict[str, OutboundEmail]:
 
 
 def rfq_parts(lines: list[BankAllocation]) -> dict:
-    """Purpose:  The rfq, rfqSentAt and rfqMail maps of the Financing shape.
+    """Purpose:  The RFQ and reply maps of the Financing shape.
     Inputs:   lines - the active lines.
-    Output:   {"rfq", "rfqSentAt", "rfqMail"}.
+    Output:   {"rfq", "rfqSentAt", "rfqMail", "rfqQty", "replyAt", "replyMail"}, each by bank id.
     Errors:   none.
     Security: none.
     Scope:    default Q-S4-A04-3 (send date and reply state per bank)
     """
     # Bank id to RFQ email, for lines that have one.
     sent = rfq_emails(lines)
-    # Three maps.
+    # The RFQ maps, then the reply maps.
     return {
         "rfq": {str(line.bank_id): rfq_state(line) for line in lines},
         "rfqSentAt": {bank: sent_at(email) for bank, email in sent.items()},
         "rfqMail": {bank: f"out-{email.pk}" for bank, email in sent.items()},
+    } | reply_parts(lines)
+
+
+def reply_parts(lines: list[BankAllocation]) -> dict:
+    """Purpose:  The quantity asked for and the newest reply of each bank.
+    Inputs:   lines - the active lines.
+    Output:   {"rfqQty", "replyAt", "replyMail"}, each by bank id; null when not known.
+    Errors:   none.
+    Security: none.
+    Scope:    defaults Q-S4-A04-3, Q-S4-A06-2
+    """
+    # One map per value.
+    return {
+        "rfqQty": {str(line.bank_id): number(line.rfq_mt) for line in lines},
+        "replyAt": {str(line.bank_id): when(line.reply_at) for line in lines},
+        "replyMail": {str(line.bank_id): reply_mail(line) for line in lines},
     }
+
+
+def reply_mail(line: BankAllocation) -> str | None:
+    """Purpose:  The mailbox id of a bank's newest reply.
+    Inputs:   line - the allocation line.
+    Output:   "in-<id>", or None without a reply email.
+    Errors:   none.
+    Security: the mailbox API checks the financing view right itself.
+    Scope:    default Q-S4-A04-3
+    """
+    # Shown also when the reply's values are not used.
+    return f"in-{line.reply_email_id}" if line.reply_email_id else None
 
 
 def people(request: FinancingRequest) -> dict:
@@ -278,17 +211,3 @@ def financing_section(trade: Trade, user) -> dict:
     view = financing_view(trade, request)
     # Costs only for financing viewers.
     return {"financing": view if can_view(user, Area.FINANCING) else without_costs(view)}
-
-
-def without_costs(view: dict) -> dict:
-    """Purpose:  The financing shape with every quote's cost values set to null.
-    Inputs:   view - the full Financing dict.
-    Output:   a copy whose quotes hold no funding code, confirmation cost, margin or reference rate.
-    Errors:   none.
-    Security: OWASP A01 - default Q-S6-A06-1.
-    Scope:    SOW step 4
-    """
-    # Each quote without its costs; banks that have not replied stay null.
-    quotes = {bank: quote and quote | dict.fromkeys(COST_KEYS) for bank, quote in view["quotes"].items()}
-    # Same shape.
-    return view | {"quotes": quotes}
