@@ -67,6 +67,14 @@ release() {
   compose build web && compose build frontend && compose up -d --no-build --remove-orphans && healthy
 }
 
+# Check the database, worker, PDF service and file store of the live version, and add the lines to the
+# status file. A failed check does not undo the deploy: the site is up, and the line says what to fix.
+self_check() {
+  local lines
+  lines="$(compose exec -T web python manage.py self_check || true)"
+  printf '%s\n' "$lines" | tee -a "$STATUS_FILE"
+}
+
 # Start the version that ran before. $1 is its commit. Database changes are not undone.
 go_back() {
   git reset -q --hard "$1"
@@ -101,6 +109,7 @@ main() {
     docker image prune -f > /dev/null || true
     docker builder prune -f --filter until=72h > /dev/null || true
     report "LIVE ${new:0:7}"
+    self_check
     exit 0
   fi
   compose logs --tail 60 web || true

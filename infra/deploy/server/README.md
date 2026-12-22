@@ -6,6 +6,9 @@ https://trade2lc.iksulalive.com/deploy-status.txt (`DEPLOYING`, `LIVE` or `FAILE
 
 - Before each update the database is saved in `/var/backups/trade-lc` (newest 10 files).
 - If the new version does not start, the version before it is started again. Database changes are not undone.
+- After each deploy a self-check runs and adds its lines to the status page: the database, the background
+  worker, the PDF service, the file store, and which outside services still use their local stand-in.
+  `CHECKS OK` means all passed. A failed check does not undo the deploy; its line says what to look at.
 - Only people who may push to `workshop` can change the server, because the deploy runs as root.
 
 ## One-time setup
@@ -29,6 +32,7 @@ sudo docker compose -f docker-compose.prod.yml exec web python manage.py creates
 ## Look at the log, or try a failed version again
 
 ```
+sudo docker compose -f /opt/trade-lc/app/docker-compose.prod.yml exec web python manage.py self_check
 sudo journalctl -u trade-lc-deploy -n 100
 sudo rm /var/lib/trade-lc/tried
 ```
