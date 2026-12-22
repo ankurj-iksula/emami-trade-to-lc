@@ -110,9 +110,9 @@ The rule-based reader is weaker than Azure OpenAI. A user can correct each field
 
 | Check | Result on 18 December |
 |---|---|
-| Backend tests (pytest) | 640 passed on SQLite. 630 passed on PostgreSQL 16, before the last small fixes |
+| Backend tests (pytest) | 646 passed on SQLite. 630 passed on PostgreSQL 16, before the last small fixes |
 | Lint (ruff) | Clean |
-| Coding standard checker | 284 files, 0 findings |
+| Coding standard checker | 288 files, 0 findings |
 | Missing database migrations | None |
 | Start on an empty database | Works; the first administrator can open the masters and settings |
 | Master Excel file | The filled file passes the check with no error: 5 suppliers, 9 banks, 8 bank documents, 2 commodities, 6 ports, 2 vessels, 7 users and 3 settings. It is not loaded yet |

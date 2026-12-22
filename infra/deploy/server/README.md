@@ -8,6 +8,10 @@ https://trade2lc.iksulalive.com/deploy-status.txt (`DEPLOYING`, `LIVE` or `FAILE
 - If the new version does not start, the version before it is started again. Database changes are not undone.
 - After each deploy a self-check runs and adds its lines to the status page: the database, the background
   worker, the PDF service, the file store, and which outside services still use their local stand-in.
+  Then a signed-in walk: made-up users sign in on the password page, open the data of every screen,
+  make every Excel export and report, and take a made-up LC pack to its LC number with its Word and PDF
+  files. The walk runs in one database transaction that is always undone, with files and mail in a
+  temporary folder, so it leaves nothing behind and sends nothing.
   `CHECKS OK` means all passed. A failed check does not undo the deploy; its line says what to look at.
 - Only people who may push to `workshop` can change the server, because the deploy runs as root.
 

@@ -10,7 +10,8 @@ export const keys = {
   me: ['me'], mailbox: ['mailbox'], masters: ['masters'], rules: ['rules'], users: ['users'], roles: ['roles'],
   templates: ['templates'], audit: ['audit'], reports: ['reports'], trades: ['trades'], mails: ['mails'], lcs: ['lcs'], lists: ['lists'], company: ['company'], plan: ['plan'],
   planLine: (id: string) => ['plan', 'line', id], planColumns: (version: string) => ['plan', 'columns', version],
-  trade: (id: string) => ['trade', id], mis: (f: MisFilters) => ['mis', f],
+  // "1" and "T-1" name the same trade, so a typed address and the screen's own commands share one entry.
+  trade: (id: string) => ['trade', /^\d+$/.test(id) ? `T-${id}` : id], mis: (f: MisFilters) => ['mis', f],
 } as const;
 
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: api.me, staleTime: Infinity });
